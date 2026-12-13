@@ -115,6 +115,7 @@ object TelegramEngine {
     @Volatile private var metadataSendInFlight: Boolean = false
     private val metadataRetryScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
     private val metadataRetryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+    private val transferNoticeQueue = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
 
@@ -1483,15 +1484,31 @@ object TelegramEngine {
         val oldItem = previous.firstOrNull { it.id == id }
         val newItem = updated.firstOrNull { it.id == id }
         if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" && newItem.status in setOf("COMPLETED", "FAILED", "PAUSED")) {
-            val activeUploads = updated.any { it.direction == "UPLOAD" && it.status == "RUNNING" }
-            if (newItem.status != "COMPLETED" || !activeUploads) mutableState.value = mutableState.value.copy(
-                transferNoticeTitle = when (newItem.status) { "COMPLETED" -> "Upload berhasil"; "PAUSED" -> "Upload dijeda"; else -> "Upload gagal" },
-                transferNoticeMessage = newItem.message)
+            enqueueTransferNotice(
+                when (newItem.status) { "COMPLETED" -> "Upload berhasil"; "PAUSED" -> "Upload dijeda"; else -> "Upload gagal" },
+                newItem.message
+            )
         }
         syncTransferForegroundNotification()
     }
 
-    fun dismissTransferNotice() { mutableState.value = mutableState.value.copy(transferNoticeTitle = null, transferNoticeMessage = "") }
+    @Synchronized
+    private fun enqueueTransferNotice(title: String, message: String) {
+        if (mutableState.value.transferNoticeTitle == null) {
+            mutableState.value = mutableState.value.copy(transferNoticeTitle = title, transferNoticeMessage = message)
+        } else {
+            transferNoticeQueue.add(title to message)
+        }
+    }
+
+    @Synchronized
+    fun dismissTransferNotice() {
+        val next = transferNoticeQueue.poll()
+        mutableState.value = mutableState.value.copy(
+            transferNoticeTitle = next?.first,
+            transferNoticeMessage = next?.second.orEmpty()
+        )
+    }
 
     private fun syncTransferForegroundNotification() {
         val context = appContext ?: return
