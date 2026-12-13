@@ -31,6 +31,7 @@ object TelegramEngine {
         val channelChatId: Long? = null,
         val isCreatingChannel: Boolean = false,
         val isSyncingFiles: Boolean = false,
+        val hasMoreHistory: Boolean = false,
         val syncMessage: String = "File belum disinkronkan.",
         val channelFiles: List<CloudFileRecord> = emptyList(),
         val folders: List<VirtualFolder> = emptyList(),
@@ -379,6 +380,7 @@ object TelegramEngine {
             }
             val savedCursor = loadHistoryCursor(chatId)
             val startsAtBeginning = savedCursor == 0L
+            mutableState.value = mutableState.value.copy(hasMoreHistory = !startsAtBeginning)
             loadChannelHistoryPage(
                 activeClient = activeClient,
                 chatId = chatId,
@@ -469,6 +471,7 @@ object TelegramEngine {
                 } else {
                     clearHistoryCursor(chatId)
                 }
+                mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
                 val note = when {
                     reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
                     startsAtBeginning -> {
