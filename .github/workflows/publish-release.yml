@@ -49,12 +49,11 @@ jobs:
           VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           TAG="v${VERSION}-build.${RUN_NUMBER}"
           sha256sum "$APK" > release-assets/SHA256SUMS.txt
+          NOTES="Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: ${HEAD_SHA}. APK ini adalah build debug untuk pengujian; APK debug tidak menjamin kompatibilitas update dengan APK release bertanda tangan keystore permanen."
           gh release create "$TAG" \
             "$APK#iOCLOUD-debug.apk" \
             "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" \
             --target "$HEAD_SHA" \
             --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" \
             --prerelease \
-            --notes "Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: $HEAD_SHA.
-
-**Catatan:** APK ini adalah build debug untuk pengujian. APK debug tidak menjamin kompatibilitas update dengan APK release yang ditandatangani menggunakan keystore permanen. Rilis produksi akan diterbitkan setelah signing release permanen dikonfigurasi."
+            --notes "$NOTES"
