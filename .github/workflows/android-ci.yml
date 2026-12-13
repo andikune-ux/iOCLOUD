@@ -52,12 +52,18 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$TDLIB_ARCHIVE" -C "$RUNNER_TEMP/tdlib-runtime"
           bash scripts/prepare-tdlib-runtime.sh "$RUNNER_TEMP/tdlib-runtime"
       - name: Build
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: iocloud-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocloud-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   unit-test:
