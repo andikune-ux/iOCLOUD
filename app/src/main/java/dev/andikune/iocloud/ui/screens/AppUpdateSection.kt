@@ -76,7 +76,7 @@ private object UpdateManager {
             return try {
                 val code=connection.responseCode
                 val stream=if(code in 200..299) connection.inputStream else connection.errorStream
-                val response=stream?.bufferedReader()?.use{it.readText()}?.take(1600).orEmpty()
+                val response=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
                 if(code !in 200..299) {
                     val details=listOfNotNull(
                         connection.getHeaderField("X-RateLimit-Remaining")?.let{"rate-limit-remaining=$it"},
@@ -84,7 +84,7 @@ private object UpdateManager {
                         connection.getHeaderField("Retry-After")?.let{"retry-after=$it"},
                         connection.getHeaderField("X-GitHub-Request-Id")?.let{"request-id=$it"}
                     ).joinToString(", ")
-                    throw IllegalStateException("HTTP $code${if(details.isNotBlank())" ($details)" else ""}${if(response.isNotBlank())": $response" else ""}")
+                    throw IllegalStateException("HTTP $code${if(details.isNotBlank())" ($details)" else ""}${if(response.isNotBlank())": ${response.take(1600)}" else ""}")
                 }
                 response
             } finally { connection.disconnect() }
