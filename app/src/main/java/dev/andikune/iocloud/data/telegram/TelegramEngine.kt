@@ -1196,24 +1196,29 @@ object TelegramEngine {
         }
     }
 
-    fun cancelUpload() {
-        val activeClient = client
-        pendingUploadPaths.keys().toList().forEach { fileId ->
-            runCatching {
-                localIndex().all(includeTrash = true)
-                    .firstOrNull { it.telegramFileId == fileId }
-                    ?.let { record -> deleteChannelMessageIfVerified(mutableState.value.channelChatId ?: 0L, record.telegramMessageId) }
-            }
-            pendingUploadPaths.remove(fileId)?.delete()
-            pendingUploadHistoryIds.remove(fileId)?.let {
-                updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
-            }
+    fun cancelUpload(historyId: String? = null) {
+        val activeItems = readTransferHistory().filter {
+            it.direction == "UPLOAD" && it.status == "RUNNING" && (historyId == null || it.id == historyId)
         }
-        uploadPreparationIds.keys().toList().forEach {
-            updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
-            uploadPreparationIds.remove(it)
+        activeItems.forEach { item ->
+            item.telegramFileId?.let { fileId ->
+                client?.send(TdApi.CancelUploadFile(fileId)) { }
+                pendingUploadPaths.remove(fileId)
+                pendingUploadHistoryIds.remove(fileId)
+                pendingUploadFolderIds.remove(fileId)
+                pendingUploadNames.remove(fileId)
+                uploadSampleBytes.remove(fileId)
+                uploadSampleAt.remove(fileId)
+                finalizingUploadFileIds.remove(fileId)
+            }
+            uploadPreparationIds.remove(item.id)
+            item.localPath?.let { runCatching { File(it).delete() } }
+            updateTransferHistory(item.id, status = "CANCELLED", message = "Upload dibatalkan.")
         }
-        mutableState.value = mutableState.value.copy(isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+        mutableState.value = mutableState.value.copy(
+            isUploadingFile = readTransferHistory().any { it.direction == "UPLOAD" && it.status == "RUNNING" },
+            uploadProgress = 0, uploadMessage = "Upload dibatalkan."
+        )
     }
 
     private fun finishUploadCancelled(historyId: String) {
