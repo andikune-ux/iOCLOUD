@@ -47,24 +47,49 @@ internal class LocalFileIndexDatabase(context: Context) :
         // Schema changes must be additive and preserve user data.
     }
 
-    fun readFiles(): MutableList<CloudFileRecord> {
+    fun readFiles(includeTrash: Boolean = false): MutableList<CloudFileRecord> =
+        readFilesWhere(if (includeTrash) null else "deleted_at IS NULL", null)
+
+    fun readFilesInFolder(folderId: String?): MutableList<CloudFileRecord> =
+        if (folderId == null) readFilesWhere("folder_id IS NULL AND deleted_at IS NULL", null)
+        else readFilesWhere("folder_id = ? AND deleted_at IS NULL", arrayOf(folderId))
+
+    fun readTrash(): MutableList<CloudFileRecord> =
+        readFilesWhere("deleted_at IS NOT NULL", null, "deleted_at DESC")
+
+    private fun readFilesWhere(
+        selection: String?,
+        selectionArgs: Array<String>?,
+        orderBy: String = "created_at DESC"
+    ): MutableList<CloudFileRecord> {
         val result = mutableListOf<CloudFileRecord>()
         readableDatabase.query(
-            "cloud_files", null, null, null, null, null, "created_at DESC"
+            "cloud_files", null, selection, selectionArgs, null, null, orderBy
         ).use { cursor ->
+            val id = cursor.getColumnIndexOrThrow("id")
+            val messageId = cursor.getColumnIndexOrThrow("message_id")
+            val name = cursor.getColumnIndexOrThrow("name")
+            val mime = cursor.getColumnIndexOrThrow("mime_type")
+            val size = cursor.getColumnIndexOrThrow("size_bytes")
+            val fileId = cursor.getColumnIndexOrThrow("file_id")
+            val thumbnail = cursor.getColumnIndexOrThrow("thumbnail_file_id")
+            val duration = cursor.getColumnIndexOrThrow("duration_seconds")
+            val folder = cursor.getColumnIndexOrThrow("folder_id")
+            val deleted = cursor.getColumnIndexOrThrow("deleted_at")
+            val created = cursor.getColumnIndexOrThrow("created_at")
             while (cursor.moveToNext()) {
                 result += CloudFileRecord(
-                    id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
-                    telegramMessageId = cursor.getLong(cursor.getColumnIndexOrThrow("message_id")),
-                    fileName = cursor.getString(cursor.getColumnIndexOrThrow("name")),
-                    mimeType = cursor.getString(cursor.getColumnIndexOrThrow("mime_type")),
-                    sizeBytes = cursor.getLong(cursor.getColumnIndexOrThrow("size_bytes")),
-                    telegramFileId = cursor.getInt(cursor.getColumnIndexOrThrow("file_id")),
-                    thumbnailFileId = cursor.getInt(cursor.getColumnIndexOrThrow("thumbnail_file_id")).takeIf { !cursor.isNull(cursor.getColumnIndexOrThrow("thumbnail_file_id")) },
-                    durationSeconds = cursor.getInt(cursor.getColumnIndexOrThrow("duration_seconds")).takeIf { !cursor.isNull(cursor.getColumnIndexOrThrow("duration_seconds")) },
-                    folderId = cursor.getString(cursor.getColumnIndexOrThrow("folder_id")),
-                    deletedAt = cursor.getLong(cursor.getColumnIndexOrThrow("deleted_at")).takeIf { !cursor.isNull(cursor.getColumnIndexOrThrow("deleted_at")) },
-                    createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
+                    id = cursor.getString(id),
+                    telegramMessageId = cursor.getLong(messageId),
+                    fileName = cursor.getString(name),
+                    mimeType = cursor.getString(mime),
+                    sizeBytes = cursor.getLong(size),
+                    telegramFileId = cursor.getInt(fileId),
+                    thumbnailFileId = cursor.getInt(thumbnail).takeUnless { cursor.isNull(thumbnail) },
+                    durationSeconds = cursor.getInt(duration).takeUnless { cursor.isNull(duration) },
+                    folderId = cursor.getString(folder),
+                    deletedAt = cursor.getLong(deleted).takeUnless { cursor.isNull(deleted) },
+                    createdAt = cursor.getLong(created)
                 )
             }
         }
