@@ -1152,10 +1152,27 @@ object TelegramEngine {
             updateTransferHistory(historyId, status = "PAUSED", message = "Channel belum siap. Tekan Lanjutkan.")
             return
         }
+        if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING" ||
+            cancelledUploadHistoryIds.containsKey(historyId)
+        ) {
+            finalizingUploadFileIds.remove(file.id)
+            return
+        }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
             finalizingUploadFileIds.remove(file.id)
             val message = result as? TdApi.Message
+            if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED" ||
+                cancelledUploadHistoryIds.containsKey(historyId)
+            ) {
+                if (message != null) deleteChannelMessageIfVerified(chatId, message.id)
+                pendingUploadPaths.remove(file.id)?.delete()
+                pendingUploadHistoryIds.remove(file.id)
+                pendingUploadFolderIds.remove(file.id)
+                pendingUploadNames.remove(file.id)
+                cancelledUploadHistoryIds.remove(historyId)
+                return@send
+            }
             val record = message?.let(::toCloudFileRecord)?.copy(folderId = pendingUploadFolderIds[file.id])
             if (record == null) {
                 val error = result as? TdApi.Error
@@ -1334,6 +1351,24 @@ object TelegramEngine {
         cancelledUploadHistoryIds.remove(historyId)
         uploadPreparationIds.remove(historyId)
         mutableState.value = mutableState.value.copy(isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+    }
+
+    fun pauseTransfersForSystemLimit() {
+        val running = readTransferHistory().filter { it.status == "RUNNING" }
+        running.filter { it.direction == "UPLOAD" }.forEach { pauseUpload(it.id) }
+        val downloads = running.filter { it.direction == "DOWNLOAD" }
+        if (downloads.isNotEmpty()) {
+            cancelDownload()
+            downloads.drop(1).forEach {
+                updateTransferHistory(it.id, status = "PAUSED", message = "Transfer dijeda oleh batas waktu Android. Tekan Lanjutkan.")
+            }
+        }
+        if (running.isNotEmpty()) {
+            mutableState.value = mutableState.value.copy(
+                transferNoticeTitle = "Transfer dijeda",
+                transferNoticeMessage = "Android membatasi durasi layanan transfer latar belakang. Transfer tersimpan dan dapat dilanjutkan dari Riwayat Transfer."
+            )
+        }
     }
 
     fun cancelDownload() {
