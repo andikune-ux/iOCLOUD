@@ -1392,9 +1392,9 @@ object TelegramEngine {
             }
         }
         if (running.isNotEmpty()) {
-            mutableState.value = mutableState.value.copy(
-                transferNoticeTitle = "Transfer dijeda",
-                transferNoticeMessage = "Android membatasi durasi layanan transfer latar belakang. Transfer tersimpan dan dapat dilanjutkan dari Riwayat Transfer."
+            enqueueTransferNotice(
+                "Transfer dijeda",
+                "Android membatasi durasi layanan transfer latar belakang. Transfer tersimpan dan dapat dilanjutkan dari Riwayat Transfer."
             )
         }
     }
