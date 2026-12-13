@@ -24,6 +24,12 @@ jobs:
           echo "Android CI conclusion: ${{ github.event.workflow_run.conclusion }}"
           echo "Android CI branch: ${{ github.event.workflow_run.head_branch }}"
 
+      - name: Checkout exact successful commit
+        if: github.event.workflow_run.conclusion == 'success'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
       - name: Download APK from the successful CI run
         if: github.event.workflow_run.conclusion == 'success'
         uses: actions/download-artifact@v4
@@ -33,12 +39,6 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           name: iocloud-debug-apk
           path: release-assets
-
-      - name: Checkout exact successful commit
-        if: github.event.workflow_run.conclusion == 'success'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Publish release and checksum
         if: github.event.workflow_run.conclusion == 'success'
