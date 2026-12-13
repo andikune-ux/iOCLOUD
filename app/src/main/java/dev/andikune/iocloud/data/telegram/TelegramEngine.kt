@@ -57,7 +57,7 @@ object TelegramEngine {
     @Volatile private var databaseDirectory = ""
     @Volatile private var filesDirectory = ""
     @Volatile private var databaseKey: ByteArray = byteArrayOf()
-    @Volatile private var currentUserId: Int? = null
+    @Volatile private var currentUserId: Long? = null
     @Volatile private var channelCheckInProgress = false
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
@@ -209,7 +209,7 @@ object TelegramEngine {
     }
 
     private fun searchForIocloudChannel(activeClient: Client) {
-        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, 100)) { result ->
+        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, null, 100)) { result ->
             channelCheckInProgress = false
             if (result !is TdApi.Chats) {
                 setChannelUnavailable((result as? TdApi.Error)?.message?.let { "Pencarian channel gagal: $it" }
