@@ -94,6 +94,9 @@ object TelegramEngine {
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String?>()
+    private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val uploadPreparationIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val uploadSampleBytes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -687,61 +690,27 @@ object TelegramEngine {
                             return@verifyPublishPermission
                         }
                         mutableState.value = mutableState.value.copy(uploadMessage = "Mengirim " + safeName + " ke iOCLOUD…")
-                        val document = TdApi.InputDocument(TdApi.InputFileLocal(localFile.absolutePath), null, false)
-                        val content = TdApi.InputMessageDocument(document, null)
-                        activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
-                            if (cancelledUploadHistoryIds.contains(historyId)) {
-                                val cancelledMessage = sendResult as? TdApi.Message
-                                cancelledMessage?.let { deleteChannelMessageIfVerified(chatId, it.id) }
-                                localFile.delete()
-                                finishUploadCancelled(historyId)
+                        activeClient.send(TdApi.UploadFile(
+                            TdApi.InputFileLocal(localFile.absolutePath), TdApi.FileTypeDocument(), 32
+                        )) { uploadResult ->
+                            val file = uploadResult as? TdApi.File
+                            if (file == null) {
+                                val error = uploadResult as? TdApi.Error
+                                finishUploadFailure("Telegram gagal memulai upload: " + (error?.message ?: "respons file tidak valid"), historyId)
                                 return@send
                             }
-                            val message = sendResult as? TdApi.Message
-                            val record = message?.let(::toCloudFileRecord)?.copy(folderId = folderId)
-                            if (message == null || record == null) {
-                                localFile.delete()
-                                val error = sendResult as? TdApi.Error
-                                val message = error?.message?.let { "Telegram menolak upload: " + it }
-                                    ?: "Telegram tidak mengembalikan data file yang valid."
-                                updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
-                                finishUploadFailure(message, historyId)
-                                refreshChannelFiles()
-                                return@send
-                            }
-                            runCatching {
-                                val index = localIndex()
-                                index.upsert(record)
-                                if (record.folderId != null) publishFileState(record)
-                                pendingUploadPaths[record.telegramFileId] = localFile
-                                pendingUploadHistoryIds[record.telegramFileId] = historyId
-                                uploadPreparationIds.remove(historyId)
-                                uploadSampleBytes[record.telegramFileId] = 0L
-                                uploadSampleAt[record.telegramFileId] = System.currentTimeMillis()
-                                updateTransferHistory(historyId, cloudFileId = record.id, fileName = record.fileName, message = "Mengunggah ${record.fileName}…")
-                                publishLocalIndex(index, "File dikirim; menunggu konfirmasi upload Telegram.")
-                                val uploaded = (message.content as? TdApi.MessageDocument)?.document?.document
-                                if (uploaded?.remote?.isUploadingCompleted == true) {
-                                    pendingUploadPaths.remove(record.telegramFileId)?.delete()
-                                    pendingUploadHistoryIds.remove(record.telegramFileId)
-                                    updateTransferHistory(historyId, status = "COMPLETED", progress = 100, message = "Upload selesai.")
-                                    mutableState.value = mutableState.value.copy(
-                                        isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 100,
-                                        uploadMessage = "Upload selesai: " + record.fileName
-                                    )
-                                } else {
-                                    mutableState.value = mutableState.value.copy(
-                                        isUploadingFile = true, uploadMessage = "Mengunggah " + record.fileName + "…"
-                                    )
-                                }
-                            }.onFailure { error ->
-                                localFile.delete()
-                                pendingUploadPaths.remove(record.telegramFileId)
-                                pendingUploadHistoryIds.remove(record.telegramFileId)
-                                val message = error.message ?: "Indeks file gagal diperbarui."
-                                updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
-                                finishUploadFailure(message, historyId)
-                            }
+                            pendingUploadPaths[file.id] = localFile
+                            pendingUploadHistoryIds[file.id] = historyId
+                            pendingUploadFolderIds[file.id] = folderId
+                            pendingUploadNames[file.id] = safeName
+                            uploadPreparationIds.remove(historyId)
+                            uploadSampleBytes[file.id] = file.remote.uploadedSize
+                            uploadSampleAt[file.id] = System.currentTimeMillis()
+                            updateTransferHistory(historyId, telegramFileId = file.id,
+                                totalBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()).coerceAtLeast(localFile.length()),
+                                message = "Mengunggah " + safeName + " ke iOCLOUD…")
+                            if (file.remote.isUploadingCompleted) completeUploadFile(file)
+                            else handleUploadFileUpdate(file)
                         }
                     }
                 }
@@ -1088,17 +1057,96 @@ object TelegramEngine {
         )
     }
 
+    private fun completeUploadFile(file: TdApi.File) {
+        val historyId = pendingUploadHistoryIds[file.id] ?: return
+        if (finalizingUploadFileIds.putIfAbsent(file.id, true) != null) return
+        val activeClient = client ?: run {
+            finalizingUploadFileIds.remove(file.id)
+            updateTransferHistory(historyId, status = "PAUSED", message = "Upload selesai di cloud; menunggu koneksi untuk menyimpan ke channel.")
+            return
+        }
+        val chatId = mutableState.value.channelChatId ?: run {
+            finalizingUploadFileIds.remove(file.id)
+            updateTransferHistory(historyId, status = "PAUSED", message = "Channel belum siap. Tekan Lanjutkan.")
+            return
+        }
+        val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
+        activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
+            finalizingUploadFileIds.remove(file.id)
+            val message = result as? TdApi.Message
+            val record = message?.let(::toCloudFileRecord)?.copy(folderId = pendingUploadFolderIds[file.id])
+            if (record == null) {
+                val error = result as? TdApi.Error
+                updateTransferHistory(historyId, status = "FAILED",
+                    message = "Upload sudah selesai, tetapi Telegram gagal menyimpan file ke channel: " + (error?.message ?: "respons tidak valid"))
+                return@send
+            }
+            runCatching {
+                val index = localIndex()
+                index.upsert(record)
+                if (record.folderId != null) publishFileState(record)
+                publishLocalIndex(index, "Upload selesai: " + record.fileName)
+            }.onFailure { error ->
+                updateTransferHistory(historyId, status = "FAILED", cloudFileId = record.id,
+                    message = error.message ?: "Indeks file gagal diperbarui.")
+                return@send
+            }
+            pendingUploadPaths.remove(file.id)?.delete()
+            pendingUploadHistoryIds.remove(file.id)
+            pendingUploadFolderIds.remove(file.id)
+            pendingUploadNames.remove(file.id)
+            uploadSampleBytes.remove(file.id)
+            uploadSampleAt.remove(file.id)
+            updateTransferHistory(historyId, status = "COMPLETED", progress = 100,
+                transferredBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()),
+                speedBytesPerSecond = 0L, etaSeconds = 0L, cloudFileId = record.id,
+                fileName = record.fileName, message = "Upload berhasil: " + record.fileName)
+            refreshChannelFiles()
+        }
+    }
+
+    fun pauseUpload(historyId: String) {
+        val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return
+        if (item.direction != "UPLOAD" || item.status != "RUNNING") return
+        item.telegramFileId?.let { client?.send(TdApi.CancelUploadFile(it)) { } }
+        updateTransferHistory(historyId, status = "PAUSED",
+            message = "Upload dijeda. Progres dan file sementara disimpan; tekan Lanjutkan.")
+    }
+
+    fun retryUpload(historyId: String): Boolean {
+        val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return false
+        if (item.direction != "UPLOAD" || item.status !in setOf("FAILED", "PAUSED", "CANCELLED")) return false
+        val file = item.localPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L } ?: return false
+        val chatId = mutableState.value.channelChatId ?: return false
+        val activeClient = client ?: return false
+        updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan upload dari file sementara…")
+        activeClient.send(TdApi.UploadFile(TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32)) { result ->
+            val tdFile = result as? TdApi.File
+            if (tdFile == null) {
+                val error = result as? TdApi.Error
+                updateTransferHistory(historyId, status = "FAILED",
+                    message = "Upload tidak dapat dilanjutkan: " + (error?.message ?: "file tidak dikenali"))
+                return@send
+            }
+            pendingUploadPaths[tdFile.id] = file
+            pendingUploadHistoryIds[tdFile.id] = historyId
+            pendingUploadFolderIds[tdFile.id] = item.folderId
+            pendingUploadNames[tdFile.id] = item.fileName
+            uploadSampleBytes[tdFile.id] = tdFile.remote.uploadedSize
+            uploadSampleAt[tdFile.id] = System.currentTimeMillis()
+            updateTransferHistory(historyId, telegramFileId = tdFile.id,
+                totalBytes = tdFile.size.toLong().coerceAtLeast(tdFile.expectedSize.toLong()).coerceAtLeast(file.length()))
+            if (tdFile.remote.isUploadingCompleted) completeUploadFile(tdFile) else handleUploadFileUpdate(tdFile)
+        }
+        return true
+    }
+
     private fun handleUploadFileUpdate(file: TdApi.File) {
         if (!pendingUploadPaths.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
         val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.remote.isUploadingCompleted) {
-            pendingUploadPaths.remove(file.id)?.delete()
-            pendingUploadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Upload selesai.") }
-            uploadSampleBytes.remove(file.id); uploadSampleAt.remove(file.id)
-            mutableState.value = mutableState.value.copy(
-                isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 100, uploadMessage = "Upload selesai."
-            )
+            completeUploadFile(file)
         } else {
             pendingUploadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunggah file ke iOCLOUD… $progress%") }
             val now = System.currentTimeMillis()
