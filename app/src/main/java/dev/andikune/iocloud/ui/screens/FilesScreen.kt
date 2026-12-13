@@ -256,7 +256,6 @@ private fun MediaPreviewDialog(
     fileName: String,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(
@@ -277,9 +276,11 @@ private fun MediaPreviewDialog(
                         } else Text("Gambar tidak dapat ditampilkan.")
                     }
                     mimeType.startsWith("video/") -> {
+                        var videoView by remember(path) { mutableStateOf<VideoView?>(null) }
                         AndroidView(
                             factory = { viewContext ->
                                 VideoView(viewContext).apply {
+                                    videoView = this
                                     setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
                                     setVideoPath(path)
                                     setOnPreparedListener { it.isLooping = false; start() }
@@ -287,27 +288,33 @@ private fun MediaPreviewDialog(
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)
                         )
+                        DisposableEffect(path) {
+                            onDispose { runCatching { videoView?.stopPlayback() } }
+                        }
                     }
                     mimeType.startsWith("audio/") -> {
                         var ready by remember(path) { mutableStateOf(false) }
                         var playing by remember(path) { mutableStateOf(false) }
+                        var playbackError by remember(path) { mutableStateOf(false) }
                         val player = remember(path) { MediaPlayer() }
                         DisposableEffect(player, path) {
-                            player.setOnPreparedListener {
-                                ready = true
-                            }
-                            player.setOnCompletionListener {
+                            player.setOnPreparedListener { ready = true }
+                            player.setOnCompletionListener { playing = false }
+                            player.setOnErrorListener { _, _, _ ->
+                                playbackError = true
+                                ready = false
                                 playing = false
+                                true
                             }
                             runCatching {
                                 player.setDataSource(path)
                                 player.prepareAsync()
-                            }.onFailure { ready = false }
+                            }.onFailure { playbackError = true }
                             onDispose { runCatching { player.release() } }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(38.dp))
-                            Text(if (ready) "Audio siap diputar" else "Menyiapkan audio…")
+                            Text(when { playbackError -> "Audio tidak dapat diputar."; ready -> "Audio siap diputar"; else -> "Menyiapkan audio…" })
                         }
                         Button(
                             onClick = {
