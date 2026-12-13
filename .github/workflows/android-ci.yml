@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: iocloud-android-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   tdlib-runtime:
     name: Build TDLib for Android 6 (API 23)
