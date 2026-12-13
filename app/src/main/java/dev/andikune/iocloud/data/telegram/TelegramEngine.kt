@@ -1127,7 +1127,7 @@ object TelegramEngine {
         }.getOrDefault(emptyList())
         val retained = current.filter { raw ->
             val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
-            queued?.entityId != event.entityId
+            queued?.entityId != event.entityId || queued.kind.startsWith("folder_") != event.kind.startsWith("folder_")
         }
         val array = org.json.JSONArray()
         (retained + event.toJson()).forEach(array::put)
@@ -1145,7 +1145,7 @@ object TelegramEngine {
         val array = org.json.JSONArray()
         current.filter { raw ->
             val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
-            queued?.entityId != event.entityId || queued.updatedAt > event.updatedAt
+            queued?.entityId != event.entityId || queued.kind.startsWith("folder_") != event.kind.startsWith("folder_") || queued.updatedAt > event.updatedAt
         }.forEach(array::put)
         prefs.edit().putString("events", array.toString()).commit()
     }
@@ -1402,6 +1402,7 @@ object TelegramEngine {
                     channelMessage = "Channel iOCLOUD terhubung dan izin pengiriman file terverifikasi.",
                     isCreatingChannel = false, isBusy = false
                 )
+                flushMetadataOutbox()
                 refreshChannelFiles()
             }
     }
