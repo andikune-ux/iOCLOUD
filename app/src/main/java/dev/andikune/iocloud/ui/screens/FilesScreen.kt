@@ -72,7 +72,7 @@ fun FilesScreen() {
                 }
                 Text("Belum ada koneksi cloud", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Hubungkan akun Telegram melalui Pengaturan. Folder virtual dan file dari Saved Messages akan muncul di sini.",
+                    "Hubungkan akun Telegram melalui Pengaturan. File dari channel khusus iOCLOUD akan muncul di sini setelah sinkronisasi tersedia.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -80,7 +80,7 @@ fun FilesScreen() {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text("Folder akan ditampilkan setelah sinkronisasi pertama.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Folder virtual akan tersedia setelah pengelolaan file diaktifkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
