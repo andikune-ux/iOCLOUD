@@ -3,6 +3,11 @@ package dev.andikune.iocloud.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
+import android.media.MediaPlayer
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -143,27 +148,19 @@ fun FilesScreen() {
                         onDelete = { pendingDelete = file },
                         onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
                         onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) },
-                        onPreview = { TelegramEngine.previewImage(file.id) })
+                        onPreview = { TelegramEngine.previewMedia(file.id) })
                 }
             }
         }
     }
 
     telegram.previewImagePath?.let { previewPath ->
-        val bitmap = remember(previewPath) { decodePreviewBitmap(previewPath)?.asImageBitmap() }
-        Dialog(onDismissRequest = { TelegramEngine.dismissImagePreview() }) {
-            Card(shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Pratinjau gambar", style = MaterialTheme.typography.titleMedium)
-                    if (bitmap != null) {
-                        Image(bitmap = bitmap, contentDescription = "Pratinjau gambar", modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), contentScale = ContentScale.Fit)
-                    } else {
-                        Text("Gambar tidak dapat ditampilkan.")
-                    }
-                    TextButton(onClick = { TelegramEngine.dismissImagePreview() }, modifier = Modifier.align(Alignment.End)) { Text("Tutup") }
-                }
-            }
-        }
+        MediaPreviewDialog(
+            path = previewPath,
+            mimeType = telegram.previewMimeType,
+            fileName = telegram.previewFileName,
+            onDismiss = { TelegramEngine.dismissImagePreview() }
+        )
     }
     if (folderDialog) {
         AlertDialog(
@@ -241,11 +238,94 @@ private fun FileRow(
                     OutlinedButton(onClick = onRestore) { Text("Pulihkan") }
                     TextButton(onClick = onDelete) { Text("Hapus permanen") }
                 } else {
-                    if (file.mimeType.startsWith("image/")) TextButton(onClick = onPreview) { Text("Pratinjau") }
+                    if (file.mimeType.startsWith("image/") || file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/")) TextButton(onClick = onPreview) { Text("Putar / Pratinjau") }
                     TextButton(onClick = onDownload) { Text("Unduh") }
                     TextButton(onClick = onTrash) { Text("Ke sampah") }
                     folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
                     if (file.folderId != null) TextButton(onClick = { onMove(null) }) { Text("Keluarkan") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaPreviewDialog(
+    path: String,
+    mimeType: String,
+    fileName: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(fileName, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                when {
+                    mimeType.startsWith("image/") -> {
+                        val bitmap = remember(path) { decodePreviewBitmap(path)?.asImageBitmap() }
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = fileName,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else Text("Gambar tidak dapat ditampilkan.")
+                    }
+                    mimeType.startsWith("video/") -> {
+                        AndroidView(
+                            factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                                    setVideoPath(path)
+                                    setOnPreparedListener { it.isLooping = false; start() }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)
+                        )
+                    }
+                    mimeType.startsWith("audio/") -> {
+                        var ready by remember(path) { mutableStateOf(false) }
+                        var playing by remember(path) { mutableStateOf(false) }
+                        val player = remember(path) { MediaPlayer() }
+                        DisposableEffect(player, path) {
+                            player.setOnPreparedListener {
+                                ready = true
+                            }
+                            player.setOnCompletionListener {
+                                playing = false
+                            }
+                            runCatching {
+                                player.setDataSource(path)
+                                player.prepareAsync()
+                            }.onFailure { ready = false }
+                            onDispose { runCatching { player.release() } }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(38.dp))
+                            Text(if (ready) "Audio siap diputar" else "Menyiapkan audio…")
+                        }
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    if (playing) player.pause() else player.start()
+                                    playing = !playing
+                                }
+                            },
+                            enabled = ready
+                        ) {
+                            Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
+                            Text(if (playing) "Jeda" else "Putar")
+                        }
+                    }
+                    else -> Text("Format media ini belum didukung untuk pratinjau.")
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Tutup")
                 }
             }
         }
