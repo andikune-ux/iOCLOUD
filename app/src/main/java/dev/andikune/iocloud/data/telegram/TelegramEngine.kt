@@ -122,13 +122,15 @@ object TelegramEngine {
     fun connect(context: Context) {
         val app = context.applicationContext
         appContext = app
-        refreshTransferHistory()
+        // Reconcile stale RUNNING records only when initializing a fresh TDLib client.
+        // connect() is also called from Settings; doing this before the guard paused live uploads.
         if (client != null || mutableState.value.stage == AuthStage.READY ||
             mutableState.value.stage == AuthStage.INITIALIZING ||
             mutableState.value.stage == AuthStage.WAITING_PHONE ||
             mutableState.value.stage == AuthStage.WAITING_CODE ||
             mutableState.value.stage == AuthStage.WAITING_PASSWORD
         ) return
+        refreshTransferHistory()
 
         val store = TelegramCredentialsStore(app)
         val credentials = try {
