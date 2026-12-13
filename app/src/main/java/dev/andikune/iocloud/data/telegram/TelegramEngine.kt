@@ -463,7 +463,7 @@ object TelegramEngine {
                 )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
-                    nextProcessed, maxMessages, pageSize, seenMessageIds
+                    nextProcessed, maxMessages, pageSize, seenMessageIds, startsAtBeginning
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
