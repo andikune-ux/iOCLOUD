@@ -304,6 +304,11 @@ class LocalFileIndex(context: Context) {
         return removed
     }
 
+    /** Closes the SQLite helper when an owning component or test scope is finished. */
+    fun close() {
+        database.close()
+    }
+
     @Synchronized
     fun clearIndex() {
         database.replaceFiles(emptyList())
