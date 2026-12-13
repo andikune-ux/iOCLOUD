@@ -79,6 +79,8 @@ object TelegramEngine {
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var currentUploadHistoryId: String? = null
+    @Volatile private var uploadCancellationRequested = false
+    @Volatile private var currentDownloadFileId: Int? = null
 
 
     @Synchronized
@@ -474,6 +476,7 @@ object TelegramEngine {
 
         val historyId = java.util.UUID.randomUUID().toString()
         currentUploadHistoryId = historyId
+        uploadCancellationRequested = false
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis()))
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
@@ -512,6 +515,12 @@ object TelegramEngine {
                     }
                 }
                 check(stagedFile!!.length() > 0L) { "File kosong tidak dapat diunggah." }
+                if (uploadCancellationRequested) {
+                    stagedFile!!.delete()
+                    updateTransferHistory(historyId, status = "CANCELLED", message = "Upload dibatalkan.")
+                    finishUploadCancelled()
+                    return@Thread
+                }
                 val localFile = stagedFile!!
                 activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
                     val chat = chatResult as? TdApi.Chat
@@ -521,6 +530,10 @@ object TelegramEngine {
                         return@send
                     }
                     verifyPublishPermission(chatId) { allowed ->
+                        if (uploadCancellationRequested) {
+                            localFile.delete()
+                            return@verifyPublishPermission
+                        }
                         if (!allowed) {
                             localFile.delete()
                             finishUploadFailure("Izin admin untuk mengirim file tidak tersedia.")
@@ -653,6 +666,10 @@ object TelegramEngine {
             pendingPreviewFiles[record.telegramFileId] = target
             pendingPreviewMetadata[record.telegramFileId] = record.mimeType to record.fileName
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
+                if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
+                    activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
+                    return@send
+                }
                 val file = result as? TdApi.File
                 if (file == null) {
                     pendingPreviewFiles.remove(record.telegramFileId)
@@ -702,6 +719,7 @@ object TelegramEngine {
         val chatId = current.channelChatId ?: return
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
+        currentDownloadFileId = record.telegramFileId
         mutableState.value = current.copy(isDownloadingFile = true, downloadProgress = 0, downloadMessage = "Memeriksa channel sebelum mengunduh...")
         activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
             val chat = chatResult as? TdApi.Chat
@@ -792,6 +810,7 @@ object TelegramEngine {
                 val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Lokasi tujuan tidak dapat dibuka.")
                 source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
                 pendingDownloadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Download selesai.") }
+                currentDownloadFileId = null
                 mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 100, downloadMessage = "Download selesai dan file disimpan ke lokasi pilihan.")
             } catch (error: Exception) {
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
@@ -806,6 +825,7 @@ object TelegramEngine {
     }
 
     private fun finishDownloadFailure(message: String) {
+        currentDownloadFileId = null
         pendingDownloadHistoryIds.entries.toList().forEach { entry ->
             pendingDownloadHistoryIds.remove(entry.key)
             updateTransferHistory(entry.value, status = "FAILED", progress = 0, message = message)
@@ -845,23 +865,32 @@ object TelegramEngine {
 
 
     fun cancelUpload() {
-        val entry = pendingUploadPaths.entries.firstOrNull() ?: return
-        val fileId = entry.key
+        uploadCancellationRequested = true
         val activeClient = client
-        if (activeClient != null) activeClient.send(TdApi.CancelUploadFile(fileId)) { }
-        pendingUploadPaths.remove(fileId)?.delete()
-        pendingUploadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.") }
-        currentUploadHistoryId?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan."); currentUploadHistoryId = null }
+        pendingUploadPaths.keys.toList().forEach { fileId ->
+            activeClient?.send(TdApi.CancelUploadFile(fileId)) { }
+            pendingUploadPaths.remove(fileId)?.delete()
+            pendingUploadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.") }
+        }
+        currentUploadHistoryId?.let {
+            updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
+            currentUploadHistoryId = null
+        }
+        mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+    }
+
+    private fun finishUploadCancelled() {
+        currentUploadHistoryId = null
         mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
     }
 
     fun cancelDownload() {
-        val entry = pendingDownloadDestinations.entries.firstOrNull() ?: return
-        val fileId = entry.key
+        val fileId = currentDownloadFileId ?: pendingDownloadDestinations.keys.firstOrNull() ?: return
         val activeClient = client
-        if (activeClient != null) activeClient.send(TdApi.CancelDownloadFile(fileId, false)) { }
+        activeClient?.send(TdApi.CancelDownloadFile(fileId, false)) { }
         pendingDownloadDestinations.remove(fileId)
         pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Download dibatalkan.") }
+        currentDownloadFileId = null
         mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = "Download dibatalkan.")
     }
 
