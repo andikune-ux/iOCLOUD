@@ -210,7 +210,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     pendingDelete?.let { file ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Hapus permanen?") },
+            title = { DeveloperSelectionContainer(developerModeEnabled) { Text("Hapus permanen?") } },
             text = { DeveloperSelectionContainer(developerModeEnabled) { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") } },
             confirmButton = {
                 TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
