@@ -622,6 +622,7 @@ object TelegramEngine {
                             runCatching {
                                 val index = localIndex()
                                 index.upsert(record)
+                                if (record.folderId != null) publishFileState(record)
                                 pendingUploadPaths[record.telegramFileId] = localFile
                                 pendingUploadHistoryIds[record.telegramFileId] = historyId
                                 updateTransferHistory(historyId, cloudFileId = record.id, fileName = record.fileName, message = "Mengunggah ${record.fileName}…")
