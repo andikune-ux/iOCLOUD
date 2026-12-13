@@ -9,6 +9,8 @@ import android.widget.VideoView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,19 +80,19 @@ fun FilesScreen() {
                     Text(" Folder baru")
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 120.dp)) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = selectedFolderId == null, onClick = { selectedFolderId = null }, label = { Text("Semua") })
-                        telegram.folders.forEach { folder ->
-                            FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
-                            IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
-                            }
-                            IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
-                            }
-                        }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(selected = selectedFolderId == null, onClick = { selectedFolderId = null }, label = { Text("Semua") })
+                telegram.folders.forEach { folder ->
+                    FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
+                    IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
+                    }
+                    IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
                     }
                 }
             }
