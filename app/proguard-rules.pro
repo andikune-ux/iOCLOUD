@@ -1,1 +1,5 @@
-# Keep app-specific rules here when Telegram TDLib is integrated.
+# TDLib uses JNI and dynamically dispatched API objects.
+-keep class org.drinkless.tdlib.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
