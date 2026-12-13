@@ -623,7 +623,7 @@ object TelegramEngine {
 
         val historyId = java.util.UUID.randomUUID().toString()
         uploadPreparationIds[historyId] = true
-        addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString()))
+        addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString(), folderId = folderId))
         runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
@@ -714,6 +714,7 @@ object TelegramEngine {
                                 finishUploadFailure("Telegram gagal memulai upload: " + (error?.message ?: "respons file tidak valid"), historyId)
                                 return@send
                             }
+                            updateTransferHistory(historyId, telegramFileId = file.id)
                             val uploadState = readTransferHistory().firstOrNull { it.id == historyId }?.status
                             if (uploadState != "RUNNING") {
                                 activeClient.send(TdApi.CancelUploadFile(file.id)) { }
@@ -1141,7 +1142,15 @@ object TelegramEngine {
     fun pauseUpload(historyId: String) {
         val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return
         if (item.direction != "UPLOAD" || item.status != "RUNNING") return
-        item.telegramFileId?.let { client?.send(TdApi.CancelUploadFile(it)) { } }
+        item.telegramFileId?.let { fileId ->
+            client?.send(TdApi.CancelUploadFile(fileId)) { }
+            pendingUploadPaths.remove(fileId)
+            pendingUploadHistoryIds.remove(fileId)
+            pendingUploadFolderIds.remove(fileId)
+            pendingUploadNames.remove(fileId)
+            uploadSampleBytes.remove(fileId)
+            uploadSampleAt.remove(fileId)
+        }
         updateTransferHistory(historyId, status = "PAUSED",
             message = "Upload dijeda. Progres dan file sementara disimpan; tekan Lanjutkan.")
     }
@@ -1295,7 +1304,7 @@ object TelegramEngine {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
         val items = readTransferHistory().filterNot { it.id == item.id }
-        persistTransferHistory(prefs, (listOf(item) + items).take(50))
+        persistTransferHistory(prefs, (listOf(item) + items).take(200))
     }
 
     @Synchronized
@@ -1359,7 +1368,8 @@ object TelegramEngine {
         val items = readTransferHistory().map { item ->
             if (item.status == "RUNNING") item.copy(
                 status = "PAUSED",
-                message = "Aplikasi dimulai ulang. Unduhan parsial dipertahankan; tekan Lanjutkan.",
+                message = if (item.direction == "UPLOAD") "Aplikasi dimulai ulang. Bagian upload tersimpan; tekan Lanjutkan." else "Aplikasi dimulai ulang. Unduhan parsial dipertahankan; tekan Lanjutkan.",
+                speedBytesPerSecond = 0L, etaSeconds = null,
                 updatedAt = System.currentTimeMillis()
             ) else item
         }
