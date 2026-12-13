@@ -365,7 +365,8 @@ object TelegramEngine {
                 cursorMessageId = 0L,
                 processedMessages = 0,
                 maxMessages = limit.coerceIn(100, 1000),
-                pageSize = 100
+                pageSize = 100,
+                seenMessageIds = mutableSetOf()
             )
         }
     }
@@ -381,7 +382,8 @@ object TelegramEngine {
         cursorMessageId: Long,
         processedMessages: Int,
         maxMessages: Int,
-        pageSize: Int
+        pageSize: Int,
+        seenMessageIds: MutableSet<Long>
     ) {
         activeClient.send(
             TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
@@ -407,6 +409,7 @@ object TelegramEngine {
                 return@send
             }
 
+            seenMessageIds.addAll(pageMessages.map { it.id })
             val nextProcessed = processedMessages + pageMessages.size
             val nextCursor = pageMessages.minOfOrNull { it.id } ?: 0L
             val canContinue = page.messages.size >= pageSize &&
@@ -421,15 +424,19 @@ object TelegramEngine {
                 )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
-                    nextProcessed, maxMessages, pageSize
+                    nextProcessed, maxMessages, pageSize, seenMessageIds
                 )
             } else {
-                val note = if (nextProcessed >= maxMessages) {
+                val reachedLimit = nextProcessed >= maxMessages
+                val note = if (reachedLimit) {
                     "Batas sinkronisasi $maxMessages pesan tercapai."
                 } else {
-                    "Riwayat channel selesai diperiksa."
+                    val removed = fileIndex.removeMessagesMissingFromChannel(seenMessageIds)
+                    if (removed > 0) "$removed file yang sudah tidak ada di channel dibersihkan dari indeks. "
+                    else ""
                 }
-                finishChannelSync(fileIndex, "$note ${fileIndex.all().size} file terindeks.")
+                val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
+                finishChannelSync(fileIndex, "$completion ${fileIndex.all(includeTrash = true).size} file terindeks.")
             }
         }
     }
