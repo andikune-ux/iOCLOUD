@@ -1,0 +1,11 @@
+# Local signing material - never commit private keys or passwords
+/keystore.properties
+*.jks
+*.keystore
+
+# Android / Gradle outputs
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
