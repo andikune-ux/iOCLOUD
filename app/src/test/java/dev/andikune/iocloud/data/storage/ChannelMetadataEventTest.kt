@@ -21,12 +21,19 @@ class ChannelMetadataEventTest {
             updatedAt = 1_800_000_000_100L,
             actorId = "device-a"
         )
+        assertEquals(original, ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + original.toJson()))
+    }
 
-        val parsed = ChannelMetadataEvent.parse(
-            ChannelMetadataEvent.PREFIX + original.toJson()
+    @Test
+    fun permanentDeleteTombstoneRoundTrips() {
+        val original = ChannelMetadataEvent(
+            kind = "file_delete",
+            entityId = "123456",
+            telegramMessageId = 123456L,
+            updatedAt = 1_800_000_000_100L,
+            actorId = "device-a"
         )
-
-        assertEquals(original, parsed)
+        assertEquals(original, ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + original.toJson()))
     }
 
     @Test
@@ -40,11 +47,7 @@ class ChannelMetadataEventTest {
             updatedAt = 1_800_000_000_100L,
             actorId = "device-b"
         )
-
-        assertEquals(
-            original,
-            ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + original.toJson())
-        )
+        assertEquals(original, ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + original.toJson()))
     }
 
     @Test
