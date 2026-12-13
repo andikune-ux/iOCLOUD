@@ -39,6 +39,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/iocloud-tdlib-runtime-cache
           key: tdlib-runtime-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v2
+      # Reuse the earlier full-build cache if it exists, then migrate its
+      # finished outputs into the smaller runtime-only cache automatically.
+      - name: Restore legacy TDLib build cache
+        if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/iocloud-tdlib-build
+          key: tdlib-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v1
       - name: Install TDLib native build tools
         if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
         run: sudo apt-get install --yes gperf php-cli ninja-build
