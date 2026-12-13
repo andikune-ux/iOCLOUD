@@ -577,9 +577,7 @@ object TelegramEngine {
                         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
                             if (cancelledUploadHistoryIds.contains(historyId)) {
                                 val cancelledMessage = sendResult as? TdApi.Message
-                                cancelledMessage?.let(::toCloudFileRecord)?.let { cancelledRecord ->
-                                    activeClient.send(TdApi.CancelUploadFile(cancelledRecord.telegramFileId)) { }
-                                }
+                                cancelledMessage?.let { deleteChannelMessageIfVerified(chatId, it.id) }
                                 localFile.delete()
                                 finishUploadCancelled(historyId)
                                 return@send
@@ -905,11 +903,24 @@ object TelegramEngine {
     }
 
 
+    private fun deleteChannelMessageIfVerified(chatId: Long, messageId: Long) {
+        val activeClient = client ?: return
+        if (chatId == 0L || messageId <= 0L) return
+        activeClient.send(TdApi.GetChat(chatId)) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat != null && chat.id == chatId && isExactChannel(chat)) {
+                activeClient.send(TdApi.DeleteMessages(chatId, longArrayOf(messageId), true)) { }
+            }
+        }
+    }
+
     fun cancelUpload() {
         val activeClient = client
         val alreadySentHistoryIds = pendingUploadHistoryIds.values.toSet()
         pendingUploadPaths.keys.toList().forEach { fileId ->
-            activeClient?.send(TdApi.CancelUploadFile(fileId)) { }
+            localIndex().all(includeTrash = true)
+                .firstOrNull { it.telegramFileId == fileId }
+                ?.let { record -> deleteChannelMessageIfVerified(mutableState.value.channelChatId ?: 0L, record.telegramMessageId) }
             pendingUploadPaths.remove(fileId)?.delete()
             pendingUploadHistoryIds.remove(fileId)?.let {
                 updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
