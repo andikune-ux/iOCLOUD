@@ -10,7 +10,10 @@ on:
 permissions:
   contents: read
 
-# Each push gets its own run; build, tests, and lint execute concurrently without cancelling or queuing behind another push.
+# Keep one current main-branch validation; superseded commits are cancelled, while build, tests, and lint remain parallel jobs.
+concurrency:
+  group: iocloud-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
