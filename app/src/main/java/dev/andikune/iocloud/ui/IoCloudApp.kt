@@ -1,8 +1,4 @@
 package dev.andikune.iocloud.ui
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
