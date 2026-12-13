@@ -2,6 +2,9 @@ package dev.andikune.iocloud.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,12 +141,29 @@ fun FilesScreen() {
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
                         onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
-                        onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) })
+                        onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) },
+                        onPreview = { TelegramEngine.previewImage(file.id) })
                 }
             }
         }
     }
 
+    telegram.previewImagePath?.let { previewPath ->
+        val bitmap = remember(previewPath) { BitmapFactory.decodeFile(previewPath)?.asImageBitmap() }
+        Dialog(onDismissRequest = { TelegramEngine.dismissImagePreview() }) {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pratinjau gambar", style = MaterialTheme.typography.titleMedium)
+                    if (bitmap != null) {
+                        Image(bitmap = bitmap, contentDescription = "Pratinjau gambar", modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp))
+                    } else {
+                        Text("Gambar tidak dapat ditampilkan.")
+                    }
+                    TextButton(onClick = { TelegramEngine.dismissImagePreview() }, modifier = Modifier.align(Alignment.End)) { Text("Tutup") }
+                }
+            }
+        }
+    }
     if (folderDialog) {
         AlertDialog(
             onDismissRequest = { folderDialog = false },
@@ -194,7 +215,8 @@ private fun FileRow(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     onMove: (String?) -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onPreview: () -> Unit
 ) {
     val icon = when {
         file.mimeType.startsWith("image/") -> Icons.Outlined.Image
@@ -218,6 +240,7 @@ private fun FileRow(
                     OutlinedButton(onClick = onRestore) { Text("Pulihkan") }
                     TextButton(onClick = onDelete) { Text("Hapus permanen") }
                 } else {
+                    if (file.mimeType.startsWith("image/")) TextButton(onClick = onPreview) { Text("Pratinjau") }
                     TextButton(onClick = onDownload) { Text("Unduh") }
                     TextButton(onClick = onTrash) { Text("Ke sampah") }
                     folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
