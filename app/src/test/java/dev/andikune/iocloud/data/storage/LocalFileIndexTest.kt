@@ -376,6 +376,27 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun equalTimestampMetadataUsesStableActorIdTieBreaker() {
+        val index = newIndex()
+        index.upsert(record())
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state", entityId = "10", telegramMessageId = 10L,
+            name = "winner-z.pdf", updatedAt = 2_000L, actorId = "device-z"
+        ))
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state", entityId = "10", telegramMessageId = 10L,
+            name = "older-a.pdf", updatedAt = 2_000L, actorId = "device-a"
+        ))
+        assertEquals("winner-z.pdf", index.all().single().fileName)
+
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state", entityId = "10", telegramMessageId = 10L,
+            name = "winner-zz.pdf", updatedAt = 2_000L, actorId = "device-zz"
+        ))
+        assertEquals("winner-zz.pdf", index.all().single().fileName)
+    }
+
+    @Test
     fun remotePermanentDeleteTombstoneRemovesFileAndPreventsResurrection() {
         val index = newIndex()
         index.upsert(record())
