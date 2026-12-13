@@ -56,9 +56,21 @@ jobs:
             fi
           done
           KEYSTORE_PATH="$RUNNER_TEMP/iocloud-permanent-release.jks"
-          printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          # GitHub Secret may be pasted with line breaks; remove whitespace before decoding.
+          if ! printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::IOCLOUD_KEYSTORE_BASE64 bukan Base64 yang valid."
+            exit 1
+          fi
           chmod 600 "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Keystore hasil decode kosong."
+            exit 1
+          fi
+          # Validate the existing store password and alias before Gradle starts.
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env IOCLOUD_STORE_PASSWORD -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore tidak dapat dibuka dengan STORE_PASSWORD lama atau KEY_ALIAS tidak ditemukan. Tidak ada kunci pengganti yang dibuat."
+            exit 1
+          fi
           {
             echo "IOCLOUD_STORE_FILE=$KEYSTORE_PATH"
             echo "IOCLOUD_STORE_PASSWORD=$IOCLOUD_STORE_PASSWORD"
