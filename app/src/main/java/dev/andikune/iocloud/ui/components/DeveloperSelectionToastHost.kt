@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun DeveloperSelectionToastHost(
+    enabled: Boolean,
     message: String?,
     onDismiss: () -> Unit
 ) {
@@ -44,7 +45,7 @@ fun DeveloperSelectionToastHost(
                 .widthIn(max = 360.dp)
                 .clipToBounds()
         ) {
-            DeveloperSelectionContainer(enabled = true) {
+            DeveloperSelectionContainer(enabled = enabled) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.inverseSurface,
