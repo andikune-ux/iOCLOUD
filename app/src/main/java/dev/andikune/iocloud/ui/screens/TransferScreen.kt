@@ -161,7 +161,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             if (telegram.transferHistory.isEmpty()) {
                 Text("Belum ada riwayat transfer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                telegram.transferHistory.take(20).forEach { item ->
+                telegram.transferHistory.take(50).forEach { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -257,7 +257,7 @@ private fun TransferTypeCard(
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (active || progress > 0) {
+            if (active) {
                 LinearProgressIndicator(
                     progress = (progress.coerceIn(0, 100) / 100f),
                     modifier = Modifier.fillMaxWidth()
@@ -292,7 +292,7 @@ private fun TransferActivity(
                 Text(if (active) "$progress%" else "Status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (active || progress == 100) {
+        if (active) {
             LinearProgressIndicator(
                 progress = (progress.coerceIn(0, 100) / 100f),
                 modifier = Modifier.fillMaxWidth()
