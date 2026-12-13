@@ -998,17 +998,17 @@ object TelegramEngine {
                 }
                 val file = result as? TdApi.File
                 if (file == null) {
-                    pendingDownloadDestinations.remove(record.telegramFileId)
+                    pendingDownloadDestinations.remove(record.telegramFileId)?.let { DownloadLocationManager.discard(context, it) }
                     val error = result as? TdApi.Error
                     val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
-                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message) }
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message, clearDestinationUri = true) }
                     finishDownloadFailure(message)
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
                 } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
-                    pendingDownloadDestinations.remove(record.telegramFileId)
+                    pendingDownloadDestinations.remove(record.telegramFileId)?.let { DownloadLocationManager.discard(context, it) }
                     val message = "Telegram tidak menyediakan salinan file yang dapat diunduh. Sinkronkan ulang channel lalu coba lagi."
-                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message, clearDestinationUri = true) }
                     finishDownloadFailure(message)
                 } else {
                     mutableState.value = mutableState.value.copy(
@@ -1059,7 +1059,12 @@ object TelegramEngine {
         if (file.local.isDownloadingCompleted) {
             completeDownload(file)
         } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
-            pendingDownloadDestinations.remove(file.id)
+            pendingDownloadDestinations.remove(file.id)?.let { destination ->
+                appContext?.let { DownloadLocationManager.discard(it, destination) }
+            }
+            pendingDownloadHistoryIds.remove(file.id)?.let {
+                updateTransferHistory(it, status = "FAILED", progress = progress, message = "Download dihentikan Telegram karena file tidak lagi tersedia.", clearDestinationUri = true)
+            }
             finishDownloadFailure("Download dihentikan Telegram karena file tidak lagi tersedia.")
         } else {
             pendingDownloadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunduh… $progress%") }
@@ -1423,7 +1428,8 @@ object TelegramEngine {
         etaSeconds: Long? = null,
         localPath: String? = null,
         telegramFileId: Int? = null,
-        folderId: String? = null
+        folderId: String? = null,
+        clearDestinationUri: Boolean = false
     ) {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
@@ -1442,6 +1448,7 @@ object TelegramEngine {
                 localPath = localPath ?: item.localPath,
                 telegramFileId = telegramFileId ?: item.telegramFileId,
                 folderId = folderId ?: item.folderId,
+                destinationUri = if (clearDestinationUri) null else item.destinationUri,
                 updatedAt = System.currentTimeMillis()
             )
         }
