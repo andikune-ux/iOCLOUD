@@ -1,4 +1,7 @@
 package dev.andikune.iocloud.ui.screens
+import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
+import androidx.compose.material3.Switch
+import android.widget.Toast
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,7 @@ import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { TelegramCredentialsStore(context) }
     val telegramState by TelegramEngine.state.collectAsState()
@@ -67,13 +70,15 @@ fun SettingsScreen() {
         }
     }
 
+    DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    )
+    } {
         Text("Pengaturan", style = MaterialTheme.typography.headlineMedium)
 
         Card(shape = RoundedCornerShape(20.dp)) {
@@ -291,6 +296,47 @@ fun SettingsScreen() {
                 }
                 if (status.isNotBlank()) {
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Mode Developer", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Izinkan teks pada layar iOCLOUD diseleksi dan disalin dengan menekan lalu menahan teks.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Izinkan salin teks layar", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (developerModeEnabled) "Aktif • teks dapat diseleksi dan disalin"
+                            else "Nonaktif • seleksi teks tambahan dimatikan",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = developerModeEnabled,
+                        onCheckedChange = { enabled ->
+                            onDeveloperModeChanged(enabled)
+                            Toast.makeText(
+                                context,
+                                if (enabled) "Mode Dev aktif. Teks layar dapat diseleksi dan disalin."
+                                else "Mode Dev nonaktif.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
                 }
             }
         }
