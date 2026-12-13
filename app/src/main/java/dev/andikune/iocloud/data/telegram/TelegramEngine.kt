@@ -101,6 +101,8 @@ object TelegramEngine {
     private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String?>()
     private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+    private val uploadFinalizationTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val uploadFinalizationSequence = java.util.concurrent.atomic.AtomicLong(0L)
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val uploadPreparationIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val uploadPreparationExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
@@ -1169,12 +1171,16 @@ object TelegramEngine {
     private fun completeUploadFile(file: TdApi.File) {
         val historyId = pendingUploadHistoryIds[file.id] ?: return
         if (finalizingUploadFileIds.putIfAbsent(file.id, true) != null) return
+        val finalizationToken = uploadFinalizationSequence.incrementAndGet()
+        uploadFinalizationTokens[file.id] = finalizationToken
         val activeClient = client ?: run {
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
             finalizingUploadFileIds.remove(file.id)
             updateTransferHistory(historyId, status = "PAUSED", message = "Upload selesai di cloud; menunggu koneksi untuk menyimpan ke channel.")
             return
         }
         val chatId = mutableState.value.channelChatId ?: run {
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
             finalizingUploadFileIds.remove(file.id)
             updateTransferHistory(historyId, status = "PAUSED", message = "Channel belum siap. Tekan Lanjutkan.")
             return
@@ -1182,13 +1188,21 @@ object TelegramEngine {
         if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING" ||
             cancelledUploadHistoryIds.containsKey(historyId)
         ) {
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
             finalizingUploadFileIds.remove(file.id)
             return
         }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
-            finalizingUploadFileIds.remove(file.id)
             val message = result as? TdApi.Message
+            if (uploadFinalizationTokens[file.id] != finalizationToken) {
+                // A pause/cancel/resume invalidated this callback. Never let an old send
+                // complete a newer attempt; remove only the stale Telegram message.
+                if (message != null) deleteChannelMessageIfVerified(chatId, message.id)
+                return@send
+            }
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
+            finalizingUploadFileIds.remove(file.id)
             val finalStatus = readTransferHistory().firstOrNull { it.id == historyId }?.status
             if (finalStatus == "CANCELLED" || cancelledUploadHistoryIds.containsKey(historyId)) {
                 if (message != null) deleteChannelMessageIfVerified(chatId, message.id)
@@ -1258,6 +1272,8 @@ object TelegramEngine {
         uploadPreparationIds.remove(historyId)
         item.telegramFileId?.let { fileId ->
             client?.send(TdApi.CancelPreliminaryUploadFile(fileId)) { }
+            uploadFinalizationTokens.remove(fileId)
+            finalizingUploadFileIds.remove(fileId)
             pendingUploadPaths.remove(fileId)
             pendingUploadHistoryIds.remove(fileId)
             pendingUploadFolderIds.remove(fileId)
@@ -1371,6 +1387,7 @@ object TelegramEngine {
                 pendingUploadNames.remove(fileId)
                 uploadSampleBytes.remove(fileId)
                 uploadSampleAt.remove(fileId)
+                uploadFinalizationTokens.remove(fileId)
                 finalizingUploadFileIds.remove(fileId)
             }
             uploadPreparationIds.remove(item.id)
