@@ -669,6 +669,12 @@ object TelegramEngine {
         }.start()
     }
 
+    fun dismissImagePreview() {
+        val path = mutableState.value.previewImagePath
+        if (!path.isNullOrBlank()) runCatching { File(path).delete() }
+        mutableState.value = mutableState.value.copy(previewImagePath = null, previewMessage = "")
+    }
+
     private fun finishDownloadFailure(message: String) {
         mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = message)
     }
