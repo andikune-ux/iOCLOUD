@@ -20,6 +20,8 @@ data class ChannelMetadataEvent(
     init {
         require(kind in setOf("folder_upsert", "folder_delete", "file_state"))
         require(entityId.isNotBlank())
+        if (kind == "folder_upsert") require(!name.isNullOrBlank())
+        if (kind == "file_state") require(telegramMessageId > 0L && entityId == telegramMessageId.toString())
         require(updatedAt > 0L)
         require(actorId.isNotBlank())
     }
