@@ -1033,7 +1033,7 @@ object TelegramEngine {
                     downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = 0L
                 )
             } catch (error: Exception) {
-                DownloadLocationManager.discard(context, destination)
+                // Keep the pending destination URI so a retry can reuse the same file entry.
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
             }
         }.start()

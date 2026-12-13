@@ -14,6 +14,7 @@ import java.util.Locale
 
 object DownloadLocationManager {
     private const val ROOT = "iOCLOUD"
+    private fun collection() = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     fun category(fileName: String, mimeType: String?): String {
         val name = fileName.substringAfterLast('/').lowercase(Locale.ROOT)
@@ -45,7 +46,7 @@ object DownloadLocationManager {
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        return context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Folder tujuan iOCLOUD gagal dibuat.")
+        return context.contentResolver.insert(collection(), values) ?: error("Folder tujuan iOCLOUD gagal dibuat.")
     }
 
     private fun uniqueName(context: Context, name: String, relativePath: String): String {
