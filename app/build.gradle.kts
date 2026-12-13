@@ -1,7 +1,59 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Release signing is deliberately external to the APK and source repository.
+// Values can come from keystore.properties (local only), Gradle properties,
+// or IOCLOUD_* environment variables supplied by a trusted build environment.
+val signingProperties = Properties().apply {
+    val propertiesFile = rootProject.file("keystore.properties")
+    if (propertiesFile.isFile) {
+        propertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(propertyName: String, environmentName: String): String? =
+    providers.gradleProperty(propertyName).orNull
+        ?: providers.environmentVariable(environmentName).orNull
+        ?: signingProperties.getProperty(propertyName)
+        ?: signingProperties.getProperty(environmentName)
+
+val releaseStorePath = signingValue("storeFile", "IOCLOUD_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "IOCLOUD_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "IOCLOUD_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "IOCLOUD_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    group = "verification"
+    description = "Memastikan keystore permanen tersedia sebelum build release."
+    doLast {
+        check(hasReleaseSigning) {
+            """
+            Signing release iOCLOUD belum dikonfigurasi.
+            Siapkan keystore permanen dan isi keystore.properties (lokal)
+            atau IOCLOUD_STORE_FILE, IOCLOUD_STORE_PASSWORD,
+            IOCLOUD_KEY_ALIAS, dan IOCLOUD_KEY_PASSWORD pada lingkungan build.
+            Jangan pernah memasukkan private keystore atau password ke APK/repo publik.
+            """.trimIndent()
+        }
+        check(file(releaseStorePath!!).isFile) {
+            "File keystore tidak ditemukan pada IOCLOUD_STORE_FILE/storeFile: $releaseStorePath"
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(validateReleaseSigning)
 }
 
 android {
@@ -20,9 +72,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                null
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
