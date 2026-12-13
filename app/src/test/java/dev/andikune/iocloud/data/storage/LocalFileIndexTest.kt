@@ -223,6 +223,15 @@ class LocalFileIndexTest {
             updatedAt = 1_000L,
             actorId = "device-b"
         ))
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            telegramMessageId = 10L,
+            folderId = "stale-folder",
+            deletedAt = null,
+            updatedAt = 2_000L,
+            actorId = "offline-device"
+        ))
         index.upsert(record().copy(fileName = "stale-history.jpg"))
 
         assertTrue(index.all(includeTrash = true).isEmpty())
