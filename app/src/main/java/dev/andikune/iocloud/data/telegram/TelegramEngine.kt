@@ -86,6 +86,7 @@ object TelegramEngine {
     private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     @Volatile private var currentDownloadFileId: Int? = null
     @Volatile private var previewGeneration: Long = 0L
+    @Volatile private var metadataSendInFlight: Boolean = false
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
 
@@ -1152,8 +1153,9 @@ object TelegramEngine {
         prefs.edit().putString("events", array.toString()).commit()
     }
 
+    @Synchronized
     private fun flushMetadataOutbox() {
-        if (!mutableState.value.networkConnected || !mutableState.value.channelConnected) return
+        if (metadataSendInFlight || !mutableState.value.networkConnected || !mutableState.value.channelConnected) return
         val prefs = runCatching { metadataOutboxPreferences() }.getOrNull() ?: return
         val rawEvents = runCatching {
             val array = org.json.JSONArray(prefs.getString("events", "[]"))
@@ -1162,6 +1164,7 @@ object TelegramEngine {
         val event = rawEvents.firstOrNull()?.let {
             ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + it)
         } ?: return
+        metadataSendInFlight = true
         sendMetadataEvent(event)
     }
 
@@ -1181,6 +1184,7 @@ object TelegramEngine {
         activeClient.send(TdApi.GetChat(chatId)) { result ->
             val chat = result as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                metadataSendInFlight = false
                 mutableState.value = mutableState.value.copy(
                     channelConnected = false,
                     channelChatId = null,
@@ -1190,6 +1194,7 @@ object TelegramEngine {
             }
             verifyPublishPermission(chatId) { allowed ->
                 if (!allowed) {
+                    metadataSendInFlight = false
                     mutableState.value = mutableState.value.copy(
                         syncMessage = "Izin mengirim metadata ke channel iOCLOUD tidak tersedia. Perubahan disimpan untuk dicoba lagi."
                     )
@@ -1203,11 +1208,13 @@ object TelegramEngine {
                 )
                 activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
                     if (sendResult !is TdApi.Message) {
+                        metadataSendInFlight = false
                         val error = sendResult as? TdApi.Error
                         mutableState.value = mutableState.value.copy(
                             syncMessage = "Metadata belum tersinkron: ${error?.message ?: "Telegram belum menerima perubahan."}. Akan dicoba lagi."
                         )
                     } else {
+                        metadataSendInFlight = false
                         removeMetadataEvent(event)
                         mutableState.value = mutableState.value.copy(
                             syncMessage = "Perubahan metadata tersimpan di channel iOCLOUD."
