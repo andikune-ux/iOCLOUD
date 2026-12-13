@@ -78,12 +78,14 @@ object TelegramEngine {
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    @Volatile private var currentUploadHistoryId: String? = null
 
 
     @Synchronized
     fun connect(context: Context) {
         val app = context.applicationContext
         appContext = app
+        refreshTransferHistory()
         if (client != null || mutableState.value.stage == AuthStage.READY ||
             mutableState.value.stage == AuthStage.INITIALIZING ||
             mutableState.value.stage == AuthStage.WAITING_PHONE ||
@@ -471,6 +473,7 @@ object TelegramEngine {
         }
 
         val historyId = java.util.UUID.randomUUID().toString()
+        currentUploadHistoryId = historyId
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis()))
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
@@ -551,6 +554,7 @@ object TelegramEngine {
                                     pendingUploadPaths.remove(record.telegramFileId)?.delete()
                                     pendingUploadHistoryIds.remove(record.telegramFileId)
                                     updateTransferHistory(historyId, status = "COMPLETED", progress = 100, message = "Upload selesai.")
+                                    currentUploadHistoryId = null
                                     mutableState.value = mutableState.value.copy(
                                         isUploadingFile = false, uploadProgress = 100,
                                         uploadMessage = "Upload selesai: " + record.fileName
@@ -802,6 +806,10 @@ object TelegramEngine {
     }
 
     private fun finishDownloadFailure(message: String) {
+        pendingDownloadHistoryIds.entries.toList().forEach { entry ->
+            pendingDownloadHistoryIds.remove(entry.key)
+            updateTransferHistory(entry.value, status = "FAILED", progress = 0, message = message)
+        }
         mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = message)
     }
 
@@ -812,6 +820,7 @@ object TelegramEngine {
         if (file.remote.isUploadingCompleted) {
             pendingUploadPaths.remove(file.id)?.delete()
             pendingUploadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Upload selesai.") }
+            currentUploadHistoryId = null
             mutableState.value = mutableState.value.copy(
                 isUploadingFile = false, uploadProgress = 100, uploadMessage = "Upload selesai."
             )
@@ -825,6 +834,10 @@ object TelegramEngine {
     }
 
     private fun finishUploadFailure(message: String) {
+        currentUploadHistoryId?.let { id ->
+            updateTransferHistory(id, status = "FAILED", progress = 0, message = message)
+            currentUploadHistoryId = null
+        }
         mutableState.value = mutableState.value.copy(
             isUploadingFile = false, uploadProgress = 0, uploadMessage = message
         )
@@ -838,6 +851,7 @@ object TelegramEngine {
         if (activeClient != null) activeClient.send(TdApi.CancelUploadFile(fileId)) { }
         pendingUploadPaths.remove(fileId)?.delete()
         pendingUploadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.") }
+        currentUploadHistoryId?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan."); currentUploadHistoryId = null }
         mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
     }
 
@@ -879,6 +893,10 @@ object TelegramEngine {
             )
         }
         persistTransferHistory(prefs, updated)
+    }
+
+    fun refreshTransferHistory() {
+        mutableState.value = mutableState.value.copy(transferHistory = readTransferHistory())
     }
 
     private fun readTransferHistory(): List<TransferHistoryItem> {
