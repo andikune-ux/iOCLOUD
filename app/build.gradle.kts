@@ -62,7 +62,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.andikune.iocloud"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 35
         versionCode = 4
         versionName = "0.1.3"
@@ -85,7 +85,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -115,6 +116,15 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
     }
 
     packaging {
