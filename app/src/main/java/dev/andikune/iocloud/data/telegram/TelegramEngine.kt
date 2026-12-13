@@ -44,6 +44,11 @@ object TelegramEngine {
         val isDownloadingFile: Boolean = false,
         val downloadProgress: Int = 0,
         val downloadMessage: String = "",
+        val downloadFileName: String = "",
+        val downloadSpeedBytesPerSecond: Long = 0L,
+        val downloadEtaSeconds: Long? = null,
+        val downloadDownloadedBytes: Long = 0L,
+        val downloadTotalBytes: Long = 0L,
         val previewImagePath: String? = null,
         val previewMimeType: String = "",
         val previewFileName: String = "",
@@ -60,7 +65,8 @@ object TelegramEngine {
         val status: String,
         val progress: Int,
         val message: String,
-        val updatedAt: Long
+        val updatedAt: Long,
+        val destinationUri: String? = null
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -85,6 +91,9 @@ object TelegramEngine {
     @Volatile private var currentUploadHistoryId: String? = null
     private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     @Volatile private var currentDownloadFileId: Int? = null
+    @Volatile private var lastDownloadSampleBytes: Long = 0L
+    @Volatile private var lastDownloadSampleAt: Long = 0L
+    @Volatile private var currentDownloadName: String = ""
     @Volatile private var previewGeneration: Long = 0L
     @Volatile private var metadataSendInFlight: Boolean = false
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -872,25 +881,40 @@ object TelegramEngine {
         }.start()
     }
 
-    fun downloadFile(fileId: String, destinationUri: Uri) {
+    fun downloadFile(fileId: String, destinationUri: Uri, existingHistoryId: String? = null) {
         val current = mutableState.value
         val activeClient = client ?: return
         val chatId = current.channelChatId ?: return
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
         currentDownloadFileId = record.telegramFileId
-        mutableState.value = current.copy(isDownloadingFile = true, downloadProgress = 0, downloadMessage = "Memeriksa channel sebelum mengunduh...")
+        currentDownloadName = record.fileName
+        lastDownloadSampleBytes = 0L
+        lastDownloadSampleAt = System.currentTimeMillis()
+        mutableState.value = current.copy(
+            isDownloadingFile = true, downloadProgress = 0,
+            downloadMessage = "Memeriksa channel sebelum mengunduh...",
+            downloadFileName = record.fileName, downloadSpeedBytesPerSecond = 0L,
+            downloadEtaSeconds = null, downloadDownloadedBytes = 0L,
+            downloadTotalBytes = record.sizeBytes
+        )
         activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
             val chat = chatResult as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
                 finishDownloadFailure("Channel iOCLOUD tidak valid. Download dibatalkan.")
                 return@send
             }
-            val historyId = java.util.UUID.randomUUID().toString()
+            val historyId = existingHistoryId ?: java.util.UUID.randomUUID().toString()
             pendingDownloadHistoryIds[record.telegramFileId] = historyId
-            addTransferHistory(TransferHistoryItem(historyId, "DOWNLOAD", record.fileName, record.id, "RUNNING", 0, "Menyiapkan download…", System.currentTimeMillis()))
+            val historyItem = TransferHistoryItem(
+                historyId, "DOWNLOAD", record.fileName, record.id, "RUNNING", 0,
+                "Menyiapkan download…", System.currentTimeMillis(), destinationUri.toString()
+            )
+            if (existingHistoryId == null) addTransferHistory(historyItem)
+            else updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan unduhan yang tersimpan.")
             pendingDownloadDestinations[record.telegramFileId] = destinationUri
-            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
+            runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(appContext ?: return@send, record.fileName, 0, 0L, null) }
+            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 32, 0L, 0L, false)) { result ->
                 if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
                     activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
                     return@send
@@ -900,7 +924,7 @@ object TelegramEngine {
                     pendingDownloadDestinations.remove(record.telegramFileId)
                     val error = result as? TdApi.Error
                     val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
-                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message) }
                     finishDownloadFailure(message)
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
@@ -941,18 +965,36 @@ object TelegramEngine {
         }
         if (!pendingDownloadDestinations.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
-        val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
+        val downloaded = file.local.downloadedSize.coerceAtLeast(0L)
+        val progress = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+        val now = System.currentTimeMillis()
+        val elapsed = (now - lastDownloadSampleAt).coerceAtLeast(1L)
+        val delta = (downloaded - lastDownloadSampleBytes).coerceAtLeast(0L)
+        val speed = if (elapsed >= 700L) delta * 1000L / elapsed else mutableState.value.downloadSpeedBytesPerSecond
+        if (elapsed >= 700L) {
+            lastDownloadSampleBytes = downloaded
+            lastDownloadSampleAt = now
+        }
+        val remaining = (total - downloaded).coerceAtLeast(0L)
+        val eta = if (speed > 0L && remaining > 0L) remaining / speed else null
+        val name = currentDownloadName.ifBlank { mutableState.value.downloadFileName.ifBlank { "File iOCLOUD" } }
+        runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, name, progress, speed, eta) } }
         if (file.local.isDownloadingCompleted) {
             completeDownload(file)
         } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
             pendingDownloadDestinations.remove(file.id)
             finishDownloadFailure("Download dihentikan Telegram karena file tidak lagi tersedia.")
         } else {
-            pendingDownloadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunduh file dari iOCLOUD… $progress%") }
+            pendingDownloadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunduh… $progress%") }
             mutableState.value = mutableState.value.copy(
                 isDownloadingFile = true,
                 downloadProgress = progress,
-                downloadMessage = "Mengunduh file dari iOCLOUD... " + progress + "%"
+                downloadMessage = "Mengunduh " + name,
+                downloadFileName = name,
+                downloadSpeedBytesPerSecond = speed,
+                downloadEtaSeconds = eta,
+                downloadDownloadedBytes = downloaded,
+                downloadTotalBytes = total
             )
         }
     }
@@ -975,7 +1017,12 @@ object TelegramEngine {
                 source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
                 pendingDownloadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Download selesai.") }
                 currentDownloadFileId = null
-                mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 100, downloadMessage = "Download selesai dan file disimpan ke lokasi pilihan.")
+                runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
+                mutableState.value = mutableState.value.copy(
+                    isDownloadingFile = false, downloadProgress = 100,
+                    downloadMessage = "Download selesai dan file siap digunakan.",
+                    downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = 0L
+                )
             } catch (error: Exception) {
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
             }
@@ -1007,7 +1054,11 @@ object TelegramEngine {
             pendingDownloadHistoryIds.remove(entry.key)
             updateTransferHistory(entry.value, status = "FAILED", progress = 0, message = message)
         }
-        mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = message)
+        appContext?.let { runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(it) } }
+        mutableState.value = mutableState.value.copy(
+            isDownloadingFile = false, downloadMessage = message,
+            downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = null
+        )
     }
 
     private fun handleUploadFileUpdate(file: TdApi.File) {
@@ -1085,9 +1136,28 @@ object TelegramEngine {
         val activeClient = client
         activeClient?.send(TdApi.CancelDownloadFile(fileId, false)) { }
         pendingDownloadDestinations.remove(fileId)
-        pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Download dibatalkan.") }
+        pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "PAUSED", message = "Unduhan dijeda. File parsial dipertahankan untuk dilanjutkan.") }
         currentDownloadFileId = null
-        mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = "Download dibatalkan.")
+        appContext?.let { runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(it) } }
+        mutableState.value = mutableState.value.copy(
+            isDownloadingFile = false, downloadMessage = "Download dijeda. Tekan Lanjutkan untuk meneruskan unduhan.",
+            downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = null
+        )
+    }
+
+    fun retryDownload(historyId: String) {
+        val item = mutableState.value.transferHistory.firstOrNull { it.id == historyId }
+            ?: readTransferHistory().firstOrNull { it.id == historyId } ?: return
+        if (item.direction != "DOWNLOAD") return
+        val destination = item.destinationUri?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: run {
+            mutableState.value = mutableState.value.copy(downloadMessage = "Lokasi tujuan lama tidak tersedia. Pilih lokasi penyimpanan baru.")
+            return
+        }
+        val recordId = item.cloudFileId ?: return
+        val record = mutableState.value.channelFiles.firstOrNull { it.id == recordId } ?: return
+        if (item.status == "PAUSED" || item.status == "FAILED" || item.status == "CANCELLED") {
+            downloadFile(record.id, destination, item.id)
+        }
     }
 
     @Synchronized
@@ -1126,8 +1196,8 @@ object TelegramEngine {
     fun refreshTransferHistory() {
         val items = readTransferHistory().map { item ->
             if (item.status == "RUNNING") item.copy(
-                status = "FAILED",
-                message = "Proses terhenti saat aplikasi tidak aktif. Silakan coba lagi.",
+                status = "PAUSED",
+                message = "Aplikasi dimulai ulang. Unduhan parsial dipertahankan; tekan Lanjutkan.",
                 updatedAt = System.currentTimeMillis()
             ) else item
         }
@@ -1154,7 +1224,8 @@ object TelegramEngine {
                     status = item.getString("status"),
                     progress = item.optInt("progress"),
                     message = item.optString("message"),
-                    updatedAt = item.optLong("updated_at")
+                    updatedAt = item.optLong("updated_at"),
+                    destinationUri = item.optString("destination_uri").takeIf { it.isNotBlank() }
                 )
             }
         }.getOrDefault(emptyList())
@@ -1175,6 +1246,7 @@ object TelegramEngine {
                 put("progress", item.progress)
                 put("message", item.message)
                 put("updated_at", item.updatedAt)
+                put("destination_uri", item.destinationUri)
             })
         }
         prefs.edit().putString("items", array.toString()).apply()

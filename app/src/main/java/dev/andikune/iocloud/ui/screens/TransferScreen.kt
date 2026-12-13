@@ -129,10 +129,14 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 if (downloading || hasDownloadStatus) {
                     TransferActivity(
-                        title = "Download",
+                        title = telegram.downloadFileName.ifBlank { "Download" },
                         message = telegram.downloadMessage.ifBlank { "Menyiapkan download…" },
                         progress = telegram.downloadProgress,
-                        active = downloading
+                        active = downloading,
+                        speed = telegram.downloadSpeedBytesPerSecond,
+                        etaSeconds = telegram.downloadEtaSeconds,
+                        downloadedBytes = telegram.downloadDownloadedBytes,
+                        totalBytes = telegram.downloadTotalBytes
                     )
                 }
                 if (!uploading && !downloading && !hasUploadStatus && !hasDownloadStatus) {
@@ -181,6 +185,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                         "RUNNING" -> "Berjalan"
                                         "COMPLETED" -> "Selesai"
                                         "CANCELLED" -> "Dibatalkan"
+                                        "PAUSED" -> "Dijeda"
                                         else -> "Gagal"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -194,18 +199,11 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                 )
                             }
                             Text(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (item.status == "FAILED" || item.status == "CANCELLED") {
+                            if (item.status == "FAILED" || item.status == "CANCELLED" || item.status == "PAUSED") {
                                 TextButton(onClick = {
                                     if (item.direction == "UPLOAD") retryUploadPicker.launch(arrayOf("*/*"))
-                                    else {
-                                        val id = item.cloudFileId
-                                        if (id != null && telegram.channelFiles.any { it.id == id }) {
-                                            retryDownloadId = id
-                                            val file = telegram.channelFiles.first { it.id == id }
-                                            retryDownloadPicker.launch(file.fileName)
-                                        }
-                                    }
-                                }) { Text("Coba lagi") }
+                                    else TelegramEngine.retryDownload(item.id)
+                                }) { Text(if (item.status == "PAUSED") "Lanjutkan" else "Coba lagi") }
                             }
                         }
                     }
@@ -257,7 +255,11 @@ private fun TransferActivity(
     title: String,
     message: String,
     progress: Int,
-    active: Boolean
+    active: Boolean,
+    speed: Long = 0L,
+    etaSeconds: Long? = null,
+    downloadedBytes: Long = 0L,
+    totalBytes: Long = 0L
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
@@ -279,5 +281,36 @@ private fun TransferActivity(
             )
         }
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (active || progress == 100) {
+            val sizeLine = if (totalBytes > 0L) "${formatTransferBytes(downloadedBytes)} / ${formatTransferBytes(totalBytes)}" else ""
+            val speedLine = if (speed > 0L) "${formatTransferBytes(speed)}/s" else "Menghitung kecepatan…"
+            val etaLine = etaSeconds?.let { " · Sisa ${formatTransferEta(it)}" } ?: ""
+            Text(
+                listOf(sizeLine, speedLine + etaLine).filter { it.isNotBlank() }.joinToString("  •  "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun formatTransferBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    while (value >= 1024.0 && index < units.lastIndex) { value /= 1024.0; index++ }
+    return String.format(java.util.Locale.US, "%.1f %s", value, units[index])
+}
+
+private fun formatTransferEta(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    val hours = safe / 3600L
+    val minutes = (safe % 3600L) / 60L
+    val secs = safe % 60L
+    return when {
+        hours > 0L -> "${hours}j ${minutes}m"
+        minutes > 0L -> "${minutes}m ${secs}d"
+        else -> "${secs}d"
     }
 }
