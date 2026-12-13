@@ -248,7 +248,12 @@ private fun FileRow(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                    Text(formatBytes(file.sizeBytes) + " • " + file.mimeType, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    val mediaDetails = buildList {
+                        add(formatBytes(file.sizeBytes))
+                        if (file.durationSeconds != null) add(formatDuration(file.durationSeconds))
+                        add(file.mimeType)
+                    }.joinToString(" • ")
+                    Text(mediaDetails, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -382,4 +387,16 @@ private fun formatBytes(bytes: Long): String {
     var unit = -1
     while (value >= 1024.0 && unit < units.lastIndex) { value /= 1024.0; unit++ }
     return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
+}
+
+
+private fun formatDuration(seconds: Int): String {
+    val minutes = seconds / 60
+    val remainder = seconds % 60
+    val hours = minutes / 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes % 60, remainder)
+    } else {
+        "%d:%02d".format(minutes, remainder)
+    }
 }

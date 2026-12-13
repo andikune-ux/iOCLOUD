@@ -27,7 +27,8 @@ class LocalFileIndexTest {
     private fun record(
         folderId: String? = null,
         deletedAt: Long? = null,
-        thumbnailFileId: Int? = 71
+        thumbnailFileId: Int? = 71,
+        durationSeconds: Int? = 125
     ) = CloudFileRecord(
         id = "telegram:1:10",
         telegramMessageId = 10L,
@@ -36,6 +37,7 @@ class LocalFileIndexTest {
         sizeBytes = 1024L,
         telegramFileId = 70,
         thumbnailFileId = thumbnailFileId,
+        durationSeconds = durationSeconds,
         folderId = folderId,
         deletedAt = deletedAt,
         createdAt = 100L
@@ -50,6 +52,7 @@ class LocalFileIndexTest {
         val restored = index.all().single()
         assertEquals(folder.id, restored.folderId)
         assertEquals(71, restored.thumbnailFileId)
+        assertEquals(125, restored.durationSeconds)
         assertEquals("Dokumen", index.folders().single().name)
     }
 
