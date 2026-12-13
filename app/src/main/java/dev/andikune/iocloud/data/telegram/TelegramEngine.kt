@@ -543,6 +543,14 @@ object TelegramEngine {
                         val document = TdApi.InputDocument(TdApi.InputFileLocal(localFile.absolutePath), null, false)
                         val content = TdApi.InputMessageDocument(document, null)
                         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
+                            if (uploadCancellationRequested) {
+                                val cancelledMessage = sendResult as? TdApi.Message
+                                cancelledMessage?.let(::toCloudFileRecord)?.let { cancelledRecord ->
+                                    activeClient.send(TdApi.CancelUploadFile(cancelledRecord.telegramFileId)) { }
+                                }
+                                localFile.delete()
+                                return@send
+                            }
                             val message = sendResult as? TdApi.Message
                             val record = message?.let(::toCloudFileRecord)?.copy(folderId = folderId)
                             if (message == null || record == null) {
