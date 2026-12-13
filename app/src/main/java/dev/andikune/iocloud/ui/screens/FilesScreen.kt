@@ -66,8 +66,11 @@ fun FilesScreen() {
                 Text("Penyimpanan channel iOCLOUD", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { TelegramEngine.refreshChannelFiles() }, enabled = telegram.channelConnected && !telegram.isSyncingFiles) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan")
+                Icon(Icons.Outlined.Refresh, contentDescription = if (telegram.hasMoreHistory) "Lanjutkan sinkronisasi" else "Sinkronkan")
             }
+        }
+        if (telegram.hasMoreHistory) {
+            Text("Ada riwayat lama yang belum diperiksa. Tekan sinkronkan untuk melanjutkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showTrash, onClick = { showTrash = false; selectedFolderId = null }, label = { Text("Semua file") })
