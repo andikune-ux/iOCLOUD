@@ -110,6 +110,7 @@ class LocalFileIndex(context: Context) {
                     val position = latest.indexOfFirst { it.telegramMessageId == record.telegramMessageId }
                     if (position >= 0) {
                         latest[position] = latest[position].copy(
+                            fileName = event.name ?: latest[position].fileName,
                             folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) },
                             deletedAt = event.deletedAt
                         )
@@ -178,7 +179,11 @@ class LocalFileIndex(context: Context) {
                 } else {
                     val record = records[position]
                     val folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) }
-                    records[position] = record.copy(folderId = folderId, deletedAt = event.deletedAt)
+                    records[position] = record.copy(
+                        fileName = event.name ?: record.fileName,
+                        folderId = folderId,
+                        deletedAt = event.deletedAt
+                    )
                     persist(records)
                 }
                 saveRevision("file:${event.telegramMessageId}", event.updatedAt, event.actorId)
