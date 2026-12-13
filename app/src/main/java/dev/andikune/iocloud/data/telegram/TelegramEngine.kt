@@ -1654,6 +1654,7 @@ object TelegramEngine {
         checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." }
             .getSharedPreferences("iocloud_metadata_outbox_v1", Context.MODE_PRIVATE)
 
+    @Synchronized
     private fun enqueueMetadataEvent(event: ChannelMetadataEvent) {
         val prefs = metadataOutboxPreferences()
         val current = runCatching {
@@ -1671,6 +1672,7 @@ object TelegramEngine {
         }
     }
 
+    @Synchronized
     private fun removeMetadataEvent(event: ChannelMetadataEvent) {
         val prefs = metadataOutboxPreferences()
         val current = runCatching {
@@ -1682,7 +1684,9 @@ object TelegramEngine {
             val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
             queued?.entityId != event.entityId || queued.kind.startsWith("folder_") != event.kind.startsWith("folder_") || queued.updatedAt > event.updatedAt
         }.forEach(array::put)
-        prefs.edit().putString("events", array.toString()).apply()
+        check(prefs.edit().putString("events", array.toString()).commit()) {
+            "Antrean metadata gagal diperbarui setelah Telegram menerima perubahan."
+        }
     }
 
     private fun scheduleMetadataRetry() {
