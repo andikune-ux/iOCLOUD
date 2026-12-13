@@ -236,6 +236,18 @@ class LocalFileIndex(context: Context) {
     private fun permanentDeleteKey(messageId: Long) = "permanent_delete_$messageId"
 
     @Synchronized
+    fun renameFile(fileId: String, name: String) {
+        val normalized = name.trim()
+        require(normalized.isNotEmpty() && normalized.length <= 255) {
+            "Nama file harus 1–255 karakter."
+        }
+        require(normalized.none { it == '/' || it == '\\' || it.code < 32 }) {
+            "Nama file tidak boleh berisi pemisah folder atau karakter kontrol."
+        }
+        update(fileId) { it.copy(fileName = normalized) }
+    }
+
+    @Synchronized
     fun moveToFolder(fileId: String, folderId: String?) {
         if (folderId != null) check(readFolders().any { it.id == folderId }) { "Folder tujuan tidak ditemukan." }
         update(fileId) { it.copy(folderId = folderId) }
