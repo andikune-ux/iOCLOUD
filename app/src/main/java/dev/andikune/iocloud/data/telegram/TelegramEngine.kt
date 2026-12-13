@@ -1189,9 +1189,8 @@ object TelegramEngine {
         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
             finalizingUploadFileIds.remove(file.id)
             val message = result as? TdApi.Message
-            if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED" ||
-                cancelledUploadHistoryIds.containsKey(historyId)
-            ) {
+            val finalStatus = readTransferHistory().firstOrNull { it.id == historyId }?.status
+            if (finalStatus == "CANCELLED" || cancelledUploadHistoryIds.containsKey(historyId)) {
                 if (message != null) deleteChannelMessageIfVerified(chatId, message.id)
                 pendingUploadPaths.remove(file.id)?.delete()
                 pendingUploadHistoryIds.remove(file.id)
@@ -1200,6 +1199,16 @@ object TelegramEngine {
                 cancelledUploadHistoryIds.remove(historyId)
                 return@send
             }
+            if (finalStatus == "PAUSED") {
+                if (message != null) deleteChannelMessageIfVerified(chatId, message.id)
+                pendingUploadPaths.remove(file.id)
+                pendingUploadHistoryIds.remove(file.id)
+                pendingUploadFolderIds.remove(file.id)
+                pendingUploadNames.remove(file.id)
+                updateTransferHistory(historyId, status = "PAUSED", message = "Upload dijeda sebelum penyimpanan channel selesai. File lokal dipertahankan; tekan Lanjutkan.")
+                return@send
+            }
+            if (finalStatus != "RUNNING") return@send
             val record = message?.let(::toCloudFileRecord)?.copy(folderId = pendingUploadFolderIds[file.id])
             if (record == null) {
                 val error = result as? TdApi.Error
@@ -1793,6 +1802,7 @@ object TelegramEngine {
                 kind = "file_state",
                 entityId = record.telegramMessageId.toString(),
                 telegramMessageId = record.telegramMessageId,
+                name = record.fileName,
                 folderId = record.folderId,
                 deletedAt = record.deletedAt,
                 updatedAt = now,
@@ -1828,6 +1838,23 @@ object TelegramEngine {
             publishLocalIndex(index, "Folder dihapus.")
             publishFolderEvent(folder, "folder_delete")
         }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder tidak dapat dihapus.") }
+    }
+
+    fun renameFile(fileId: String, name: String) {
+        runCatching {
+            val normalized = name.trim()
+            require(normalized.isNotEmpty() && normalized.length <= 255) { "Nama file harus 1–255 karakter." }
+            require(normalized.none { it == '/' || it == '\\' || it.code < 32 }) { "Nama file tidak boleh berisi pemisah folder atau karakter kontrol." }
+            val index = localIndex()
+            index.all(includeTrash = true).firstOrNull { it.id == fileId }
+                ?: throw IllegalStateException("File tidak ditemukan.")
+            index.renameFile(fileId, normalized)
+            val renamed = index.all(includeTrash = true).first { it.id == fileId }
+            publishLocalIndex(index, "Nama file diperbarui.")
+            publishFileState(renamed)
+        }.onFailure {
+            mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Nama file gagal diperbarui.")
+        }
     }
 
     fun moveFileToFolder(fileId: String, folderId: String?) {
@@ -1924,6 +1951,24 @@ object TelegramEngine {
             is TdApi.MessageVideo -> Triple(content.video.video, content.video.fileName.ifBlank { "video_" + message.id + ".mp4" }, content.video.mimeType.ifBlank { "video/mp4" }) to content.video.thumbnail?.file?.id
             is TdApi.MessageAudio -> Triple(content.audio.audio, content.audio.fileName.ifBlank { listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "audio_" + message.id } }, content.audio.mimeType.ifBlank { "audio/mpeg" }) to content.audio.albumCoverThumbnail?.file?.id
             is TdApi.MessageAnimation -> Triple(content.animation.animation, content.animation.fileName.ifBlank { "animation_" + message.id + ".mp4" }, content.animation.mimeType.ifBlank { "video/mp4" }) to content.animation.thumbnail?.file?.id
+            is TdApi.MessageVoiceNote -> Triple(content.voiceNote.voice, "voice_" + message.id + ".ogg", content.voiceNote.mimeType.ifBlank { "audio/ogg" }) to null
+            is TdApi.MessageVideoNote -> Triple(content.videoNote.video, "video_note_" + message.id + ".mp4", "video/mp4") to content.videoNote.thumbnail?.file?.id
+            is TdApi.MessageSticker -> {
+                val sticker = content.sticker.sticker
+                val extension = when (sticker.format) {
+                    is TdApi.StickerFormatWebp -> ".webp"
+                    is TdApi.StickerFormatTgs -> ".tgs"
+                    is TdApi.StickerFormatWebm -> ".webm"
+                    else -> ".bin"
+                }
+                val mime = when (sticker.format) {
+                    is TdApi.StickerFormatWebp -> "image/webp"
+                    is TdApi.StickerFormatTgs -> "application/x-tgsticker"
+                    is TdApi.StickerFormatWebm -> "video/webm"
+                    else -> "application/octet-stream"
+                }
+                Triple(sticker.sticker, "sticker_" + message.id + extension, mime) to sticker.thumbnail?.file?.id
+            }
             is TdApi.MessagePhoto -> {
                 val sizes = content.photo.sizes
                 val photoFile = sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo ?: return null
@@ -1946,6 +1991,8 @@ object TelegramEngine {
                 is TdApi.MessageVideo -> content.video.duration.takeIf { it > 0 }
                 is TdApi.MessageAudio -> content.audio.duration.takeIf { it > 0 }
                 is TdApi.MessageAnimation -> content.animation.duration.takeIf { it > 0 }
+                is TdApi.MessageVoiceNote -> content.voiceNote.duration.takeIf { it > 0 }
+                is TdApi.MessageVideoNote -> content.videoNote.duration.takeIf { it > 0 }
                 else -> null
             },
             createdAt = message.date.toLong()
