@@ -23,7 +23,10 @@ object TelegramEngine {
         val stage: AuthStage = AuthStage.NOT_CONFIGURED,
         val message: String = "Telegram belum dihubungkan.",
         val accountName: String = "",
-        val isBusy: Boolean = false
+        val isBusy: Boolean = false,
+        val cloudConnected: Boolean = false,
+        val cloudMessage: String = "Saved Messages belum diperiksa.",
+        val savedMessagesChatId: Long? = null
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -124,13 +127,19 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(
                     stage = AuthStage.READY,
                     message = "Telegram berhasil terhubung.",
-                    isBusy = false
+                    cloudConnected = false,
+                    cloudMessage = "Memverifikasi akses ke Saved Messages…",
+                    savedMessagesChatId = null,
+                    isBusy = true
                 )
                 client?.send(TdApi.GetMe()) { result ->
                     if (result is TdApi.User) {
                         val name = listOf(result.firstName, result.lastName)
                             .filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Akun Telegram" }
                         mutableState.value = mutableState.value.copy(accountName = name)
+                        verifySavedMessages(result.id)
+                    } else {
+                        setCloudUnavailable("Akun terverifikasi, tetapi identitas akun Telegram tidak dapat dibaca.")
                     }
                 }
             }
@@ -144,6 +153,52 @@ object TelegramEngine {
                 isBusy = true
             )
         }
+    }
+
+    /**
+     * Verifies the actual self-chat used by Telegram Saved Messages.
+     * Authentication alone is not treated as a successful cloud connection.
+     */
+    private fun verifySavedMessages(userId: Int) {
+        val activeClient = client ?: run {
+            setCloudUnavailable("Koneksi TDLib terputus sebelum Saved Messages dapat diperiksa.")
+            return
+        }
+        activeClient.send(TdApi.CreatePrivateChat(userId, true)) { chatResult ->
+            if (chatResult !is TdApi.Chat) {
+                val detail = (chatResult as? TdApi.Error)?.message
+                setCloudUnavailable(
+                    detail?.let { "Saved Messages tidak dapat dibuka: $it" }
+                        ?: "Telegram tidak mengembalikan ruang Saved Messages."
+                )
+                return@send
+            }
+            activeClient.send(TdApi.GetChatHistory(chatResult.id, 0L, 0, 1, false)) { historyResult ->
+                if (historyResult is TdApi.Messages) {
+                    mutableState.value = mutableState.value.copy(
+                        cloudConnected = true,
+                        cloudMessage = "Saved Messages berhasil dijangkau dan siap disinkronkan.",
+                        savedMessagesChatId = chatResult.id,
+                        isBusy = false
+                    )
+                } else {
+                    val detail = (historyResult as? TdApi.Error)?.message
+                    setCloudUnavailable(
+                        detail?.let { "Ruang Saved Messages ditemukan, tetapi riwayatnya gagal dibaca: $it" }
+                            ?: "Ruang Saved Messages ditemukan, tetapi belum dapat dibaca."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun setCloudUnavailable(message: String) {
+        mutableState.value = mutableState.value.copy(
+            cloudConnected = false,
+            cloudMessage = message,
+            savedMessagesChatId = null,
+            isBusy = false
+        )
     }
 
     fun submitPhoneNumber(phone: String) {
