@@ -92,6 +92,79 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun largeLegacyIndexMigratesAndFilteredQueriesReturnCorrectRows() {
+        val prefs = context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE)
+        val records = org.json.JSONArray()
+        repeat(1_200) { index ->
+            records.put(org.json.JSONObject().apply {
+                put("id", "telegram:1:${index + 1}")
+                put("message_id", index + 1)
+                put("name", "file-${index + 1}.bin")
+                put("mime_type", "application/octet-stream")
+                put("size_bytes", 4096)
+                put("file_id", index + 10)
+                put("folder_id", if (index % 2 == 0) "folder-a" else "folder-b")
+                put("deleted_at", if (index % 100 == 0) 10_000 + index else org.json.JSONObject.NULL)
+                put("created_at", 100_000L - index)
+            })
+        }
+        val folders = org.json.JSONArray().put(
+            org.json.JSONObject().put("id", "folder-a").put("name", "Arsip A").put("created_at", 1)
+        ).put(
+            org.json.JSONObject().put("id", "folder-b").put("name", "Arsip B").put("created_at", 2)
+        )
+        prefs.edit()
+            .putString("cloud_file_records", records.toString())
+            .putString("virtual_folders", folders.toString())
+            .commit()
+
+        val index = newIndex()
+
+        assertEquals(1_200, index.all(includeTrash = true).size)
+        assertEquals(1_188, index.all().size)
+        assertEquals(594, index.inFolder("folder-a").size)
+        assertEquals(6, index.trash().size)
+        assertEquals("file-1200.bin", index.all().first().fileName)
+    }
+
+    @Test
+    fun independentIndexInstancesObserveCommittedMetadataChanges() {
+        val firstDeviceView = newIndex()
+        val secondDeviceView = newIndex()
+        val folder = firstDeviceView.createFolder("Lintas Perangkat")
+        firstDeviceView.upsert(record(folderId = folder.id))
+
+        assertEquals("Lintas Perangkat", secondDeviceView.folders().single().name)
+        assertEquals(folder.id, secondDeviceView.all().single().folderId)
+
+        secondDeviceView.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            name = "diubah-dari-perangkat-lain.pdf",
+            telegramMessageId = 10L,
+            folderId = folder.id,
+            updatedAt = 50_000L,
+            actorId = "device-b"
+        ))
+
+        assertEquals("diubah-dari-perangkat-lain.pdf", firstDeviceView.all().single().fileName)
+    }
+
+    @Test
+    fun reopeningIndexAfterDatabaseHelperRecreationPreservesFilesAndTrash() {
+        val firstSession = newIndex()
+        firstSession.upsert(record())
+        firstSession.moveToTrash("telegram:1:10", deletedAt = 77_000L)
+
+        // A new helper/index instance represents a fresh application process reading the same DB.
+        val nextSession = LocalFileIndex(context)
+
+        assertEquals(1, nextSession.all(includeTrash = true).size)
+        assertTrue(nextSession.all().isEmpty())
+        assertEquals(77_000L, nextSession.trash().single().deletedAt)
+    }
+
+    @Test
     fun persistsThumbnailAndVirtualFolderMetadata() {
         val index = newIndex()
         val folder = index.createFolder("Dokumen")
