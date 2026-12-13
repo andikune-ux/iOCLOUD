@@ -19,6 +19,7 @@ class LocalFileIndexTest {
 
     @Before
     fun clearIndexBeforeTest() {
+        context.deleteDatabase("iocloud_file_index.db")
         context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
@@ -42,6 +43,53 @@ class LocalFileIndexTest {
         deletedAt = deletedAt,
         createdAt = 100L
     )
+
+    @Test
+    fun migratesLegacyJsonFilesAndFoldersToSqliteWithoutLosingMetadata() {
+        val prefs = context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(
+                "cloud_file_records",
+                """[{"id":"telegram:1:10","message_id":10,"name":"nama-khusus.pdf","mime_type":"application/pdf","size_bytes":2048,"file_id":70,"thumbnail_file_id":71,"duration_seconds":12,"folder_id":"folder-legacy","deleted_at":500,"created_at":100}]"""
+            )
+            .putString(
+                "virtual_folders",
+                """[{"id":"folder-legacy","name":"Arsip Lama","created_at":90}]"""
+            )
+            .commit()
+
+        val migrated = newIndex()
+        val file = migrated.all(includeTrash = true).single()
+
+        assertEquals("nama-khusus.pdf", file.fileName)
+        assertEquals("application/pdf", file.mimeType)
+        assertEquals(2048L, file.sizeBytes)
+        assertEquals(71, file.thumbnailFileId)
+        assertEquals(12, file.durationSeconds)
+        assertEquals("folder-legacy", file.folderId)
+        assertEquals(500L, file.deletedAt)
+        assertEquals("Arsip Lama", migrated.folders().single().name)
+        assertTrue(prefs.getBoolean("sqlite_migration_v1_done", false))
+        assertNull(prefs.getString("cloud_file_records", null))
+        assertNull(prefs.getString("virtual_folders", null))
+
+        val reopened = newIndex()
+        assertEquals("nama-khusus.pdf", reopened.all(includeTrash = true).single().fileName)
+        assertEquals("Arsip Lama", reopened.folders().single().name)
+    }
+
+    @Test
+    fun malformedLegacyIndexIsNotDeletedWhenMigrationFails() {
+        val prefs = context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE)
+        val invalidJson = "[{broken"
+        prefs.edit().putString("cloud_file_records", invalidJson).commit()
+
+        val result = runCatching { newIndex() }
+
+        assertTrue(result.isFailure)
+        assertEquals(invalidJson, prefs.getString("cloud_file_records", null))
+        assertFalse(prefs.getBoolean("sqlite_migration_v1_done", false))
+    }
 
     @Test
     fun persistsThumbnailAndVirtualFolderMetadata() {
