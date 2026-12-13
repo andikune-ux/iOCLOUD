@@ -16,32 +16,25 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish validated APK
+    name: Publish validated signed APK
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect triggering Android CI result
-        run: |
-          echo "Android CI conclusion: ${{ github.event.workflow_run.conclusion }}"
-          echo "Android CI branch: ${{ github.event.workflow_run.head_branch }}"
-
       - name: Checkout exact successful commit
-        if: github.event.workflow_run.conclusion == 'success'
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Download APK from the successful CI run
-        if: github.event.workflow_run.conclusion == 'success'
+      - name: Download signed APK from successful CI run
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           run-id: ${{ github.event.workflow_run.id }}
-          name: iocloud-debug-apk
+          name: iocloud-release-apk
           path: release-assets
 
-      - name: Publish release and checksum
-        if: github.event.workflow_run.conclusion == 'success'
+      - name: Publish signed release and checksum
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
@@ -57,5 +50,5 @@ jobs:
           for APK in "${APKS[@]}"; do
             sha256sum "$APK" >> release-assets/SHA256SUMS.txt
           done
-          NOTES="Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: ${HEAD_SHA}. Semua APK ABI yang dihasilkan disertakan. APK ini adalah build debug untuk pengujian; APK debug tidak menjamin kompatibilitas update dengan APK release bertanda tangan keystore permanen."
+          NOTES="APK release ditandatangani dengan signing key permanen iOCLOUD. Build #${RUN_NUMBER}. Commit: ${HEAD_SHA}. Sertifikat signing diverifikasi pada tahap Android CI."
           gh release create "$TAG" "${APKS[@]}" "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" --target "$HEAD_SHA" --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" --prerelease --notes "$NOTES"

@@ -6,9 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Release signing is deliberately external to the APK and source repository.
-// Values can come from keystore.properties (local only), Gradle properties,
-// or IOCLOUD_* environment variables supplied by a trusted build environment.
+// Release signing uses the existing permanent iOCLOUD keystore.
+// The keystore remains outside the APK; do not replace or regenerate it.
 val signingProperties = Properties().apply {
     val propertiesFile = rootProject.file("keystore.properties")
     if (propertiesFile.isFile) {
@@ -35,7 +34,7 @@ val hasReleaseSigning = listOf(
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     group = "verification"
-    description = "Memastikan keystore permanen tersedia sebelum build release."
+    description = "Memastikan keystore permanen iOCLOUD tersedia sebelum build release."
     doLast {
         check(hasReleaseSigning) {
             """
@@ -43,7 +42,6 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             Siapkan keystore permanen dan isi keystore.properties (lokal)
             atau IOCLOUD_STORE_FILE, IOCLOUD_STORE_PASSWORD,
             IOCLOUD_KEY_ALIAS, dan IOCLOUD_KEY_PASSWORD pada lingkungan build.
-            Jangan pernah memasukkan private keystore atau password ke APK/repo publik.
             """.trimIndent()
         }
         check(file(releaseStorePath!!).isFile) {
@@ -64,8 +62,8 @@ android {
         applicationId = "dev.andikune.iocloud"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

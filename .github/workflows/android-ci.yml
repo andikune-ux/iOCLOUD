@@ -11,14 +11,13 @@ permissions:
   contents: read
 
 # Keep only the newest main-branch run. Jobs inside the active run remain parallel.
-# This prevents rapid commits from starting several expensive TDLib native builds.
 concurrency:
   group: iocloud-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build signed release APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,13 +40,34 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Prepare pinned TDLib runtime
         uses: ./.github/actions/prepare-tdlib-runtime
-      - name: Build
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Upload debug APK
+      - name: Build signed release APK
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Verify permanent signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          mapfile -d '' APKS < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          EXPECTED=""
+          for APK in "${APKS[@]}"; do
+            OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+            printf '%s\n' "$OUTPUT"
+            FINGERPRINT="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' | head -n1)"
+            test -n "$FINGERPRINT"
+            if [ -z "$EXPECTED" ]; then
+              EXPECTED="$FINGERPRINT"
+            elif [ "$EXPECTED" != "$FINGERPRINT" ]; then
+              echo "Sertifikat antar-APK tidak konsisten."
+              exit 1
+            fi
+          done
+          echo "Semua APK release memakai sertifikat SHA-256 yang sama: $EXPECTED"
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: iocloud-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: iocloud-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   unit-test:
@@ -101,7 +121,5 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Prepare pinned TDLib runtime
         uses: ./.github/actions/prepare-tdlib-runtime
-
       - name: Run lint
         run: gradle --no-daemon :app:lintDebug
-
