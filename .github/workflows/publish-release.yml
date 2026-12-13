@@ -87,6 +87,8 @@ jobs:
               raise SystemExit("Tidak ada APK untuk updater feed.")
           feed = {
               "tag_name": tag,
+              "draft": False,
+              "prerelease": False,
               "name": f"iOCLOUD {os.environ['VERSION']} (Build #{os.environ['RUN_NUMBER']})",
               "body": "Feed cadangan updater iOCLOUD. Aset berasal dari rilis yang sudah lolos validasi CI.",
               "assets": assets,
