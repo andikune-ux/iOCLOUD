@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Build
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
+import dev.andikune.iocloud.data.storage.ChannelMetadataEvent
 import dev.andikune.iocloud.data.storage.CloudFileRecord
 import dev.andikune.iocloud.data.storage.LocalFileIndex
 import dev.andikune.iocloud.data.storage.VirtualFolder
@@ -458,6 +459,10 @@ object TelegramEngine {
                 .filter { cursorMessageId == 0L || it.id < cursorMessageId }
             runCatching {
                 pageMessages.mapNotNull(::toCloudFileRecord).forEach(fileIndex::upsert)
+                pageMessages.forEach { message ->
+                    val text = (message.content as? TdApi.MessageText)?.text?.text ?: return@forEach
+                    ChannelMetadataEvent.parse(text)?.let(fileIndex::applyRemoteEvent)
+                }
             }.onFailure { error ->
                 finishChannelSync(fileIndex, error.message ?: "Indeks file gagal diperbarui.")
                 return@send
@@ -1096,34 +1101,147 @@ object TelegramEngine {
         )
     }
 
+    private fun metadataActorId(): String {
+        val context = checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." }
+        val prefs = context.getSharedPreferences("iocloud_metadata_sync_v1", Context.MODE_PRIVATE)
+        return prefs.getString("actor_id", null) ?: UUID.randomUUID().toString().also {
+            check(prefs.edit().putString("actor_id", it).commit()) { "Identitas perangkat gagal disimpan." }
+        }
+    }
+
+    private fun publishMetadataEvent(event: ChannelMetadataEvent) {
+        val activeClient = client ?: return
+        val chatId = mutableState.value.channelChatId ?: return
+        if (!mutableState.value.channelConnected) return
+        activeClient.send(TdApi.GetChat(chatId)) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                mutableState.value = mutableState.value.copy(
+                    channelConnected = false,
+                    channelChatId = null,
+                    syncMessage = "Channel iOCLOUD tidak valid. Metadata tidak dikirim."
+                )
+                return@send
+            }
+            verifyPublishPermission(chatId) { allowed ->
+                if (!allowed) {
+                    mutableState.value = mutableState.value.copy(
+                        syncMessage = "Izin mengirim metadata ke channel iOCLOUD tidak tersedia."
+                    )
+                    return@verifyPublishPermission
+                }
+                val text = ChannelMetadataEvent.PREFIX + event.toJson()
+                val content = TdApi.InputMessageText(
+                    TdApi.FormattedText(text, emptyArray()),
+                    null,
+                    true
+                )
+                activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
+                    if (sendResult !is TdApi.Message) {
+                        val error = sendResult as? TdApi.Error
+                        mutableState.value = mutableState.value.copy(
+                            syncMessage = "Metadata belum tersinkron: ${error?.message ?: "Telegram belum menerima perubahan."}"
+                        )
+                    } else {
+                        mutableState.value = mutableState.value.copy(
+                            syncMessage = "Perubahan metadata tersimpan di channel iOCLOUD."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun publishFolderEvent(folder: VirtualFolder, kind: String = "folder_upsert") {
+        val now = System.currentTimeMillis()
+        val actor = metadataActorId()
+        localIndex().markLocalFolderRevision(folder.id, now, actor)
+        publishMetadataEvent(
+            ChannelMetadataEvent(
+                kind = kind,
+                entityId = folder.id,
+                name = folder.name.takeIf { kind == "folder_upsert" },
+                createdAt = folder.createdAt,
+                updatedAt = now,
+                actorId = actor
+            )
+        )
+    }
+
+    private fun publishFileState(record: CloudFileRecord) {
+        val now = System.currentTimeMillis()
+        val actor = metadataActorId()
+        localIndex().markLocalFileRevision(record.telegramMessageId, now, actor)
+        publishMetadataEvent(
+            ChannelMetadataEvent(
+                kind = "file_state",
+                entityId = record.telegramMessageId.toString(),
+                telegramMessageId = record.telegramMessageId,
+                folderId = record.folderId,
+                deletedAt = record.deletedAt,
+                updatedAt = now,
+                actorId = actor
+            )
+        )
+    }
+
     fun createVirtualFolder(name: String) {
-        runCatching { localIndex().also { it.createFolder(name); publishLocalIndex(it, "Folder berhasil dibuat.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal dibuat.") }
+        runCatching {
+            val index = localIndex()
+            val folder = index.createFolder(name)
+            publishLocalIndex(index, "Folder berhasil dibuat.")
+            publishFolderEvent(folder)
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal dibuat.") }
     }
 
     fun renameVirtualFolder(folderId: String, name: String) {
-        runCatching { localIndex().also { it.renameFolder(folderId, name); publishLocalIndex(it, "Nama folder diperbarui.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal diubah.") }
+        runCatching {
+            val index = localIndex()
+            index.renameFolder(folderId, name)
+            val folder = index.folders().first { it.id == folderId }
+            publishLocalIndex(index, "Nama folder diperbarui.")
+            publishFolderEvent(folder)
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal diubah.") }
     }
 
     fun deleteVirtualFolder(folderId: String) {
-        runCatching { localIndex().also { it.deleteFolder(folderId); publishLocalIndex(it, "Folder dihapus.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder tidak dapat dihapus.") }
+        runCatching {
+            val index = localIndex()
+            val folder = index.folders().first { it.id == folderId }
+            index.deleteFolder(folderId)
+            publishLocalIndex(index, "Folder dihapus.")
+            publishFolderEvent(folder, "folder_delete")
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder tidak dapat dihapus.") }
     }
 
     fun moveFileToFolder(fileId: String, folderId: String?) {
-        runCatching { localIndex().also { it.moveToFolder(fileId, folderId); publishLocalIndex(it, "Lokasi file diperbarui.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
+        runCatching {
+            val index = localIndex()
+            index.moveToFolder(fileId, folderId)
+            val record = index.all(includeTrash = true).first { it.id == fileId }
+            publishLocalIndex(index, "Lokasi file diperbarui.")
+            publishFileState(record)
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
     }
 
     fun moveFileToTrash(fileId: String) {
-        runCatching { localIndex().also { it.moveToTrash(fileId); publishLocalIndex(it, "File dipindahkan ke Sampah.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
+        runCatching {
+            val index = localIndex()
+            index.moveToTrash(fileId)
+            val record = index.all(includeTrash = true).first { it.id == fileId }
+            publishLocalIndex(index, "File dipindahkan ke Sampah.")
+            publishFileState(record)
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
     }
 
     fun restoreFile(fileId: String) {
-        runCatching { localIndex().also { it.restore(fileId); publishLocalIndex(it, "File dipulihkan.") } }
-            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipulihkan.") }
+        runCatching {
+            val index = localIndex()
+            index.restore(fileId)
+            val record = index.all(includeTrash = true).first { it.id == fileId }
+            publishLocalIndex(index, "File dipulihkan.")
+            publishFileState(record)
+        }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipulihkan.") }
     }
 
     fun permanentlyDeleteFile(fileId: String) {
