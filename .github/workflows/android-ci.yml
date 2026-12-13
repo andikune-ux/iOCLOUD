@@ -21,15 +21,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v4.0.4
         with:
           cmdline-tools-version: 15859902
-          packages: "ndk;28.2.13676358"
+          packages: "ndk;28.2.13676358 cmake;3.22.1 platforms;android-34"
       - name: Install TDLib native build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes gperf
+          sudo apt-get install --yes gperf php-cli ninja-build
       - name: Build pinned TDLib API 23 runtime
         run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
       - name: Upload TDLib runtime
