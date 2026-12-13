@@ -113,13 +113,13 @@ fun SettingsScreen() {
                                     modifier = Modifier.size(30.dp)
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Akun sudah terhubung", style = MaterialTheme.typography.titleSmall)
+                                    Text("Akun Telegram terverifikasi", style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         telegramState.accountName.ifBlank { "Akun Telegram" },
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     Text(
-                                        "Siap digunakan sebagai penyimpanan iOCLOUD",
+                                        telegramState.cloudMessage,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
