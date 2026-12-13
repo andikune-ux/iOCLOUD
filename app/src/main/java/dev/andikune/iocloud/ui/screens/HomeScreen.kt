@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,10 +38,11 @@ import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
     val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
     val isCloudConnected = telegramState.channelConnected
+    DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -258,6 +260,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
