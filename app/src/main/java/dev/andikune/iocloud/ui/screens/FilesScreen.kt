@@ -65,12 +65,26 @@ fun FilesScreen() {
                 Text("File saya", style = MaterialTheme.typography.headlineMedium)
                 Text("Penyimpanan channel iOCLOUD", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { TelegramEngine.refreshChannelFiles() }, enabled = telegram.channelConnected && !telegram.isSyncingFiles) {
-                Icon(Icons.Outlined.Refresh, contentDescription = if (telegram.hasMoreHistory) "Lanjutkan sinkronisasi" else "Sinkronkan")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (telegram.hasMoreHistory) {
+                    TextButton(
+                        onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
+                        enabled = telegram.channelConnected && !telegram.isSyncingFiles
+                    ) { Text("Lanjutkan riwayat") }
+                }
+                IconButton(
+                    onClick = { TelegramEngine.refreshChannelFiles() },
+                    enabled = telegram.channelConnected && !telegram.isSyncingFiles
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan terbaru")
+                }
             }
         }
+        if (!telegram.networkConnected && telegram.stage == TelegramEngine.AuthStage.READY) {
+            Text(telegram.networkMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         if (telegram.hasMoreHistory) {
-            Text("Ada riwayat lama yang belum diperiksa. Tekan sinkronkan untuk melanjutkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Masih ada riwayat lama yang belum diperiksa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showTrash, onClick = { showTrash = false; selectedFolderId = null }, label = { Text("Semua file") })
