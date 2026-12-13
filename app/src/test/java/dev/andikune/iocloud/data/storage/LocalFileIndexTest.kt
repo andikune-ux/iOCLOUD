@@ -213,6 +213,46 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun remotePermanentDeleteTombstoneRemovesFileAndPreventsResurrection() {
+        val index = newIndex()
+        index.upsert(record())
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_delete",
+            entityId = "10",
+            telegramMessageId = 10L,
+            updatedAt = 1_000L,
+            actorId = "device-b"
+        ))
+        index.upsert(record().copy(fileName = "stale-history.jpg"))
+
+        assertTrue(index.all(includeTrash = true).isEmpty())
+    }
+
+    @Test
+    fun concurrentFolderNameConflictsResolveIdenticallyRegardlessOfArrivalOrder() {
+        val first = newIndex()
+        val second = newIndex()
+        val a = ChannelMetadataEvent(
+            kind = "folder_upsert", entityId = "folder-alpha",
+            name = "Dokumen", createdAt = 100L, updatedAt = 200L, actorId = "device-a"
+        )
+        val b = ChannelMetadataEvent(
+            kind = "folder_upsert", entityId = "folder-bravo",
+            name = "Dokumen", createdAt = 100L, updatedAt = 201L, actorId = "device-b"
+        )
+
+        first.applyRemoteEvent(a)
+        first.applyRemoteEvent(b)
+        second.applyRemoteEvent(b)
+        second.applyRemoteEvent(a)
+
+        assertEquals(
+            first.folders().map { it.id to it.name }.sortedBy { it.first },
+            second.folders().map { it.id to it.name }.sortedBy { it.first }
+        )
+    }
+
+    @Test
     fun reconciliationKeepsAllRecordsWhenAllTelegramMessagesStillExist() {
         val index = newIndex()
         index.upsert(record())
