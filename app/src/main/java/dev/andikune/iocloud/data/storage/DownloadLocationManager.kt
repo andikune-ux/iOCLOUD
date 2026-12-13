@@ -2,11 +2,13 @@ package dev.andikune.iocloud.data.storage
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
@@ -70,7 +72,21 @@ object DownloadLocationManager {
     @android.annotation.TargetApi(Build.VERSION_CODES.R)
     @Suppress("DEPRECATION")
     private fun createSharedStorageDestination(context: Context, name: String, folder: String): Uri {
-        check(Environment.isExternalStorageManager()) { "Izinkan iOCLOUD mengelola semua file melalui pengaturan akses penyimpanan." }
+        if (!Environment.isExternalStorageManager()) {
+            val appSettings = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(appSettings) }.onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            error("Aktifkan akses semua file untuk iOCLOUD, lalu ulangi unduhan.")
+        }
         return createFileProviderDestination(context, name, folder)
     }
 
