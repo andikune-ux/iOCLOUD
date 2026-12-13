@@ -95,7 +95,7 @@ fun IoCloudApp() {
             startDestination = "home",
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("home") { HomeScreen(developerModeEnabled = developerModeEnabled, onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
+            composable("home") { HomeScreen(onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
             composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
             composable("transfer") { TransferScreen(developerModeEnabled = developerModeEnabled) }
             composable("settings") { SettingsScreen(developerModeEnabled = developerModeEnabled, onDeveloperModeChanged = { enabled ->
