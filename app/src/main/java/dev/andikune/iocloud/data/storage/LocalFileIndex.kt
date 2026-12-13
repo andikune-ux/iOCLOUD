@@ -3,11 +3,18 @@ package dev.andikune.iocloud.data.storage
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * Persistent local index for files stored in the dedicated iOCLOUD Telegram channel.
  * The index stores metadata only; file bytes remain in Telegram.
  */
+data class VirtualFolder(
+    val id: String,
+    val name: String,
+    val createdAt: Long
+)
+
 data class CloudFileRecord(
     val id: String,
     val telegramMessageId: Long,
@@ -25,6 +32,45 @@ class LocalFileIndex(context: Context) {
         "iocloud_file_index_v1",
         Context.MODE_PRIVATE
     )
+
+    @Synchronized
+    fun folders(): List<VirtualFolder> = readFolders().sortedBy { it.name.lowercase() }
+
+    @Synchronized
+    fun createFolder(name: String): VirtualFolder {
+        val normalized = name.trim()
+        require(normalized.isNotEmpty()) { "Nama folder tidak boleh kosong." }
+        require(normalized.length <= 80) { "Nama folder maksimal 80 karakter." }
+        val existing = readFolders()
+        require(existing.none { it.name.equals(normalized, ignoreCase = true) }) {
+            "Folder dengan nama tersebut sudah ada."
+        }
+        val folder = VirtualFolder(UUID.randomUUID().toString(), normalized, System.currentTimeMillis())
+        persistFolders(existing + folder)
+        return folder
+    }
+
+    @Synchronized
+    fun renameFolder(folderId: String, name: String) {
+        val normalized = name.trim()
+        require(normalized.isNotEmpty() && normalized.length <= 80) { "Nama folder harus 1–80 karakter." }
+        val folders = readFolders()
+        require(folders.any { it.id == folderId }) { "Folder tidak ditemukan." }
+        require(folders.none { it.id != folderId && it.name.equals(normalized, ignoreCase = true) }) {
+            "Folder dengan nama tersebut sudah ada."
+        }
+        persistFolders(folders.map { if (it.id == folderId) it.copy(name = normalized) else it })
+    }
+
+    @Synchronized
+    fun deleteFolder(folderId: String) {
+        val folders = readFolders()
+        require(folders.any { it.id == folderId }) { "Folder tidak ditemukan." }
+        check(readAll().none { it.folderId == folderId && it.deletedAt == null }) {
+            "Folder masih berisi file. Pindahkan file terlebih dahulu."
+        }
+        persistFolders(folders.filterNot { it.id == folderId })
+    }
 
     @Synchronized
     fun all(includeTrash: Boolean = false): List<CloudFileRecord> =
@@ -51,6 +97,7 @@ class LocalFileIndex(context: Context) {
 
     @Synchronized
     fun moveToFolder(fileId: String, folderId: String?) {
+        if (folderId != null) check(readFolders().any { it.id == folderId }) { "Folder tujuan tidak ditemukan." }
         update(fileId) { it.copy(folderId = folderId) }
     }
 
@@ -84,6 +131,33 @@ class LocalFileIndex(context: Context) {
         check(index >= 0) { "File tidak ditemukan." }
         records[index] = transform(records[index])
         persist(records)
+    }
+
+    private fun readFolders(): List<VirtualFolder> {
+        val raw = preferences.getString(KEY_FOLDERS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                VirtualFolder(item.getString("id"), item.getString("name"), item.optLong("created_at", 0L))
+            }
+        }.getOrElse {
+            throw IllegalStateException("Indeks folder iOCLOUD rusak; data tidak dihapus otomatis.", it)
+        }
+    }
+
+    private fun persistFolders(folders: List<VirtualFolder>) {
+        val array = JSONArray()
+        folders.forEach { folder ->
+            array.put(JSONObject().apply {
+                put("id", folder.id)
+                put("name", folder.name)
+                put("created_at", folder.createdAt)
+            })
+        }
+        check(preferences.edit().putString(KEY_FOLDERS, array.toString()).commit()) {
+            "Indeks folder iOCLOUD gagal disimpan."
+        }
     }
 
     private fun readAll(): MutableList<CloudFileRecord> {
@@ -131,5 +205,6 @@ class LocalFileIndex(context: Context) {
 
     private companion object {
         const val KEY_RECORDS = "cloud_file_records"
+        const val KEY_FOLDERS = "virtual_folders"
     }
 }
