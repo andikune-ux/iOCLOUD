@@ -62,7 +62,6 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         val saved = runCatching { store.load() }.getOrNull()
         hasSavedCredentials = saved != null
         if (saved != null) {
-            // The encrypted credentials and TDLib session are restored silently.
             TelegramEngine.connect(context)
         } else if (telegramState.stage == TelegramEngine.AuthStage.ERROR) {
             status = telegramState.message
@@ -70,289 +69,289 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     }
 
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    )
-    { 
-        Text("Pengaturan", style = MaterialTheme.typography.headlineMedium)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Text("Pengaturan", style = MaterialTheme.typography.headlineMedium)
 
-        Card(shape = RoundedCornerShape(20.dp)) {
-            Column(
-                Modifier.fillMaxWidth().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Outlined.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    "Channel Telegram bernama persis iOCLOUD menjadi satu-satunya ruang penyimpanan file. iOCLOUD tidak membaca media dari chat, grup, bot, atau channel Telegram lainnya.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                when (telegramState.stage) {
-                    TelegramEngine.AuthStage.READY -> {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Akun Telegram terverifikasi", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        telegramState.accountName.ifBlank { "Akun Telegram" },
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    Text(
-                                        telegramState.channelMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
                     }
-
-                    TelegramEngine.AuthStage.INITIALIZING -> {
-                        AuthProgress(telegramState.message.ifBlank { "Memulihkan sesi Telegram…" })
-                    }
-
-                    TelegramEngine.AuthStage.WAITING_PHONE -> {
-                        AuthStep(
-                            title = "Hubungkan akun Telegram",
-                            description = "Masukkan nomor telepon Telegram dengan kode negara, misalnya +62.",
-                            step = "Langkah 1 dari 3"
-                        ) {
-                            OutlinedTextField(
-                                value = phone,
-                                onValueChange = { phone = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Nomor telepon") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
-                            )
-                            Button(
-                                onClick = {
-                                    runCatching { TelegramEngine.submitPhoneNumber(phone) }
-                                        .onFailure { status = it.message ?: "Nomor telepon tidak valid." }
-                                    phone = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = phone.isNotBlank() && !telegramState.isBusy
-                            ) { Text("Kirim kode verifikasi") }
-                        }
-                    }
-
-                    TelegramEngine.AuthStage.WAITING_CODE -> {
-                        AuthStep(
-                            title = "Verifikasi akun",
-                            description = "Masukkan kode login yang dikirim oleh Telegram.",
-                            step = "Langkah 2 dari 3"
-                        ) {
-                            OutlinedTextField(
-                                value = code,
-                                onValueChange = { code = it.filter(Char::isDigit).take(10) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Kode verifikasi") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-                            Button(
-                                onClick = {
-                                    runCatching { TelegramEngine.submitCode(code) }
-                                        .onFailure { status = it.message ?: "Kode tidak valid." }
-                                    code = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = code.length >= 3 && !telegramState.isBusy
-                            ) { Text("Verifikasi kode") }
-                        }
-                    }
-
-                    TelegramEngine.AuthStage.WAITING_PASSWORD -> {
-                        AuthStep(
-                            title = "Verifikasi dua langkah",
-                            description = "Akun Telegram meminta password verifikasi dua langkah (2FA).",
-                            step = "Langkah 3 dari 3"
-                        ) {
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Password 2FA") },
-                                visualTransformation = PasswordVisualTransformation()
-                            )
-                            Button(
-                                onClick = {
-                                    runCatching { TelegramEngine.submitPassword(password) }
-                                        .onFailure { status = it.message ?: "Password 2FA tidak valid." }
-                                    password = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = password.isNotBlank() && !telegramState.isBusy
-                            ) { Text("Verifikasi dan hubungkan") }
-                        }
-                    }
-
-                    else -> {
-                        if (hasSavedCredentials && !showApiEditor) {
-                            Text(
-                                if (telegramState.stage == TelegramEngine.AuthStage.ERROR)
-                                    "Koneksi belum aktif. Konfigurasi API tetap tersimpan aman di perangkat."
-                                else
-                                    "Konfigurasi Telegram sudah tersimpan aman di perangkat.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = { TelegramEngine.connect(context) },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !telegramState.isBusy
-                            ) { Text("Hubungkan kembali") }
-                            TextButton(
-                                onClick = {
-                                    val saved = runCatching { store.load() }.getOrNull()
-                                    apiId = saved?.apiId.orEmpty()
-                                    apiHash = saved?.apiHash.orEmpty()
-                                    showApiEditor = true
-                                }
-                            ) { Text("Ubah API ID / API Hash") }
-                        } else {
-                            Text(
-                                "Masukkan kredensial aplikasi Telegram satu kali. Setelah tersimpan, iOCLOUD akan menggunakannya otomatis.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedTextField(
-                                value = apiId,
-                                onValueChange = { apiId = it.filter(Char::isDigit).take(20) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("API ID") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-                            OutlinedTextField(
-                                value = apiHash,
-                                onValueChange = { apiHash = it.filter { char -> char.isLetterOrDigit() }.take(32) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("API Hash") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
-                            )
-                            Button(
-                                onClick = {
-                                    status = runCatching {
-                                        store.save(apiId.trim(), apiHash.trim())
-                                        hasSavedCredentials = true
-                                        showApiEditor = false
-                                        TelegramEngine.connect(context)
-                                        "Konfigurasi tersimpan. Memulai koneksi Telegram…"
-                                    }.getOrElse { it.message ?: "Gagal menyimpan kredensial." }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = apiId.isNotBlank() && apiHash.length == 32
-                            ) { Text("Simpan dan lanjutkan") }
-                            if (hasSavedCredentials) {
-                                TextButton(onClick = { showApiEditor = false }) { Text("Batal") }
-                            }
-                        }
-                    }
-                }
-
-                if (telegramState.stage == TelegramEngine.AuthStage.ERROR ||
-                    (telegramState.stage in setOf(
-                        TelegramEngine.AuthStage.WAITING_PHONE,
-                        TelegramEngine.AuthStage.WAITING_CODE,
-                        TelegramEngine.AuthStage.WAITING_PASSWORD
-                    ) && telegramState.message.startsWith("Telegram ("))
-                ) {
                     Text(
-                        telegramState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        "Channel Telegram bernama persis iOCLOUD menjadi satu-satunya ruang penyimpanan file. iOCLOUD tidak membaca media dari chat, grup, bot, atau channel Telegram lainnya.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                if (status.isNotBlank()) {
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
 
-        Card(shape = RoundedCornerShape(20.dp)) {
-            Column(
-                Modifier.fillMaxWidth().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Mode Developer", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Izinkan teks pada layar iOCLOUD diseleksi dan disalin dengan menekan lalu menahan teks.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Izinkan salin teks layar", style = MaterialTheme.typography.titleSmall)
+                    when (telegramState.stage) {
+                        TelegramEngine.AuthStage.READY -> {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Akun Telegram terverifikasi", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            telegramState.accountName.ifBlank { "Akun Telegram" },
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            telegramState.channelMessage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        TelegramEngine.AuthStage.INITIALIZING -> {
+                            AuthProgress(telegramState.message.ifBlank { "Memulihkan sesi Telegram…" })
+                        }
+
+                        TelegramEngine.AuthStage.WAITING_PHONE -> {
+                            AuthStep(
+                                title = "Hubungkan akun Telegram",
+                                description = "Masukkan nomor telepon Telegram dengan kode negara, misalnya +62.",
+                                step = "Langkah 1 dari 3"
+                            ) {
+                                OutlinedTextField(
+                                    value = phone,
+                                    onValueChange = { phone = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("Nomor telepon") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                                )
+                                Button(
+                                    onClick = {
+                                        runCatching { TelegramEngine.submitPhoneNumber(phone) }
+                                            .onFailure { status = it.message ?: "Nomor telepon tidak valid." }
+                                        phone = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = phone.isNotBlank() && !telegramState.isBusy
+                                ) { Text("Kirim kode verifikasi") }
+                            }
+                        }
+
+                        TelegramEngine.AuthStage.WAITING_CODE -> {
+                            AuthStep(
+                                title = "Verifikasi akun",
+                                description = "Masukkan kode login yang dikirim oleh Telegram.",
+                                step = "Langkah 2 dari 3"
+                            ) {
+                                OutlinedTextField(
+                                    value = code,
+                                    onValueChange = { code = it.filter(Char::isDigit).take(10) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("Kode verifikasi") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                Button(
+                                    onClick = {
+                                        runCatching { TelegramEngine.submitCode(code) }
+                                            .onFailure { status = it.message ?: "Kode tidak valid." }
+                                        code = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = code.length >= 3 && !telegramState.isBusy
+                                ) { Text("Verifikasi kode") }
+                            }
+                        }
+
+                        TelegramEngine.AuthStage.WAITING_PASSWORD -> {
+                            AuthStep(
+                                title = "Verifikasi dua langkah",
+                                description = "Akun Telegram meminta password verifikasi dua langkah (2FA).",
+                                step = "Langkah 3 dari 3"
+                            ) {
+                                OutlinedTextField(
+                                    value = password,
+                                    onValueChange = { password = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("Password 2FA") },
+                                    visualTransformation = PasswordVisualTransformation()
+                                )
+                                Button(
+                                    onClick = {
+                                        runCatching { TelegramEngine.submitPassword(password) }
+                                            .onFailure { status = it.message ?: "Password 2FA tidak valid." }
+                                        password = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = password.isNotBlank() && !telegramState.isBusy
+                                ) { Text("Verifikasi dan hubungkan") }
+                            }
+                        }
+
+                        else -> {
+                            if (hasSavedCredentials && !showApiEditor) {
+                                Text(
+                                    if (telegramState.stage == TelegramEngine.AuthStage.ERROR)
+                                        "Koneksi belum aktif. Konfigurasi API tetap tersimpan aman di perangkat."
+                                    else
+                                        "Konfigurasi Telegram sudah tersimpan aman di perangkat.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { TelegramEngine.connect(context) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !telegramState.isBusy
+                                ) { Text("Hubungkan kembali") }
+                                TextButton(
+                                    onClick = {
+                                        val saved = runCatching { store.load() }.getOrNull()
+                                        apiId = saved?.apiId.orEmpty()
+                                        apiHash = saved?.apiHash.orEmpty()
+                                        showApiEditor = true
+                                    }
+                                ) { Text("Ubah API ID / API Hash") }
+                            } else {
+                                Text(
+                                    "Masukkan kredensial aplikasi Telegram satu kali. Setelah tersimpan, iOCLOUD akan menggunakannya otomatis.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = apiId,
+                                    onValueChange = { apiId = it.filter(Char::isDigit).take(20) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("API ID") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                OutlinedTextField(
+                                    value = apiHash,
+                                    onValueChange = { apiHash = it.filter { char -> char.isLetterOrDigit() }.take(32) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("API Hash") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+                                )
+                                Button(
+                                    onClick = {
+                                        status = runCatching {
+                                            store.save(apiId.trim(), apiHash.trim())
+                                            hasSavedCredentials = true
+                                            showApiEditor = false
+                                            TelegramEngine.connect(context)
+                                            "Konfigurasi tersimpan. Memulai koneksi Telegram…"
+                                        }.getOrElse { it.message ?: "Gagal menyimpan kredensial." }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = apiId.isNotBlank() && apiHash.length == 32
+                                ) { Text("Simpan dan lanjutkan") }
+                                if (hasSavedCredentials) {
+                                    TextButton(onClick = { showApiEditor = false }) { Text("Batal") }
+                                }
+                            }
+                        }
+                    }
+
+                    if (telegramState.stage == TelegramEngine.AuthStage.ERROR ||
+                        (telegramState.stage in setOf(
+                            TelegramEngine.AuthStage.WAITING_PHONE,
+                            TelegramEngine.AuthStage.WAITING_CODE,
+                            TelegramEngine.AuthStage.WAITING_PASSWORD
+                        ) && telegramState.message.startsWith("Telegram ("))
+                    ) {
                         Text(
-                            if (developerModeEnabled) "Aktif • teks dapat diseleksi dan disalin"
-                            else "Nonaktif • seleksi teks tambahan dimatikan",
+                            telegramState.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
-                    Switch(
-                        checked = developerModeEnabled,
-                        onCheckedChange = { enabled ->
-                            onDeveloperModeChanged(enabled)
-                            onShowToast(
-                                if (enabled) "Mode Developer aktif. Teks layar dapat diseleksi dan disalin."
-                                else "Mode Developer nonaktif."
+                    if (status.isNotBlank()) {
+                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Mode Developer", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Izinkan teks pada layar iOCLOUD diseleksi dan disalin dengan menekan lalu menahan teks.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Izinkan salin teks layar", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (developerModeEnabled) "Aktif • teks dapat diseleksi dan disalin"
+                                else "Nonaktif • seleksi teks tambahan dimatikan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Switch(
+                            checked = developerModeEnabled,
+                            onCheckedChange = { enabled ->
+                                onDeveloperModeChanged(enabled)
+                                onShowToast(
+                                    if (enabled) "Mode Developer aktif. Teks layar dapat diseleksi dan disalin."
+                                    else "Mode Developer nonaktif."
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Keamanan akun", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "API ID, API Hash, dan kunci database TDLib dienkripsi dengan Android Keystore. Nomor telepon, kode OTP, dan password 2FA hanya digunakan saat login dan tidak disimpan.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+            Text("iOCLOUD · Integrasi Telegram", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
-        Card(shape = RoundedCornerShape(20.dp)) {
-            Column(
-                Modifier.fillMaxWidth().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Keamanan akun", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "API ID, API Hash, dan kunci database TDLib dienkripsi dengan Android Keystore. Nomor telepon, kode OTP, dan password 2FA hanya digunakan saat login dan tidak disimpan.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Text("iOCLOUD · Integrasi Telegram", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
