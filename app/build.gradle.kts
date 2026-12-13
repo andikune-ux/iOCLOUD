@@ -12,8 +12,8 @@ android {
         applicationId = "dev.andikune.iocloud"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -37,6 +37,12 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    sourceSets.getByName("main").java.srcDir(layout.buildDirectory.dir("generated/tdlib/java"))
+
+    lint {
+        checkGeneratedSources = false
     }
 
     buildFeatures {
