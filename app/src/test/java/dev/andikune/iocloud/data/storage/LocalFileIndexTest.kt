@@ -102,6 +102,77 @@ class LocalFileIndexTest {
         assertFalse(index.folders().any { it.id == folder.id })
     }
 
+
+    @Test
+    fun remoteFileMetadataArrivingBeforeFileHistoryIsAppliedWhenFileAppears() {
+        val index = newIndex()
+        val folder = index.createFolder("Dokumen")
+        val event = ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            telegramMessageId = 10L,
+            folderId = folder.id,
+            deletedAt = 900L,
+            updatedAt = 900L,
+            actorId = "device-b"
+        )
+
+        index.applyRemoteEvent(event)
+        index.upsert(record())
+
+        val restored = index.all(includeTrash = true).single()
+        assertEquals(folder.id, restored.folderId)
+        assertEquals(900L, restored.deletedAt)
+    }
+
+    @Test
+    fun newerRemoteFileMetadataWinsAndOlderEventIsIgnored() {
+        val index = newIndex()
+        val folder = index.createFolder("Arsip")
+        index.upsert(record())
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state", entityId = "10", telegramMessageId = 10L,
+            folderId = folder.id, deletedAt = 800L, updatedAt = 800L, actorId = "device-b"
+        ))
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state", entityId = "10", telegramMessageId = 10L,
+            folderId = null, deletedAt = null, updatedAt = 700L, actorId = "device-a"
+        ))
+
+        val result = index.all(includeTrash = true).single()
+        assertEquals(folder.id, result.folderId)
+        assertEquals(800L, result.deletedAt)
+    }
+
+    @Test
+    fun folderDeleteTombstonePreventsOlderFolderFromReappearing() {
+        val index = newIndex()
+        val folder = index.createFolder("Lama")
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "folder_delete", entityId = folder.id,
+            updatedAt = 900L, actorId = "device-b"
+        ))
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "folder_upsert", entityId = folder.id, name = "Lama",
+            createdAt = folder.createdAt, updatedAt = 800L, actorId = "device-a"
+        ))
+
+        assertFalse(index.folders().any { it.id == folder.id })
+    }
+
+    @Test
+    fun remoteFolderNameConflictGetsStableDistinctName() {
+        val index = newIndex()
+        index.createFolder("Dokumen")
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "folder_upsert", entityId = "remote-folder-id",
+            name = "Dokumen", createdAt = 100L, updatedAt = 200L, actorId = "device-b"
+        ))
+
+        assertEquals(2, index.folders().size)
+        assertEquals(2, index.folders().map { it.name.lowercase() }.distinct().size)
+    }
+
     @Test
     fun reconciliationRemovesOnlyMessagesMissingFromCompleteChannelHistory() {
         val index = newIndex()
