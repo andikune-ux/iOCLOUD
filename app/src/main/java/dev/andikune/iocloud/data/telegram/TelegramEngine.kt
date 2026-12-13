@@ -248,14 +248,76 @@ object TelegramEngine {
     }
 
     private fun searchForIocloudChannel(activeClient: Client) {
-        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, null, 100)) { result ->
-            channelCheckInProgress = false
-            if (result !is TdApi.Chats) {
-                setChannelUnavailable((result as? TdApi.Error)?.message?.let { "Pencarian channel gagal: $it" }
-                    ?: "Channel iOCLOUD belum dapat diperiksa.")
-                return@send
+        discoverExistingIocloudChannel(
+            activeClient,
+            onFound = { chatId -> channelCheckInProgress = false; saveConnectedChannel(chatId) },
+            onNotFound = {
+                channelCheckInProgress = false
+                setChannelUnavailable("Channel iOCLOUD belum ditemukan setelah daftar chat utama dan arsip selesai dimuat. Tekan BUAT iOCLOUD hanya jika channel memang belum ada.")
+            },
+            onFailure = { message ->
+                channelCheckInProgress = false
+                setChannelUnavailable("Pemeriksaan channel belum tuntas: " + message + ". Tidak membuat channel baru.")
             }
-            verifyCandidateChannels(result.chatIds.distinct(), 0)
+        )
+    }
+
+    /** SearchChats only searches TDLib's locally loaded chats. Load all main and archived
+     * chat-list pages first; an incomplete load must never authorize duplicate creation. */
+    private fun discoverExistingIocloudChannel(
+        activeClient: Client,
+        onFound: (Long) -> Unit,
+        onNotFound: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        loadChatListPages(activeClient, TdApi.ChatListMain(), "utama", onFailure) {
+            loadChatListPages(activeClient, TdApi.ChatListArchive(), "arsip", onFailure) {
+                activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, null, 200)) { result ->
+                    val chats = result as? TdApi.Chats
+                    if (chats == null) onFailure((result as? TdApi.Error)?.message ?: "Hasil pencarian TDLib tidak valid.")
+                    else verifyDiscoveredCandidates(activeClient, chats.chatIds.distinct(), 0, onFound, onNotFound, onFailure)
+                }
+            }
+        }
+    }
+
+    private fun loadChatListPages(
+        activeClient: Client,
+        chatList: TdApi.ChatList,
+        listName: String,
+        onFailure: (String) -> Unit,
+        onComplete: () -> Unit
+    ) {
+        activeClient.send(TdApi.LoadChats(chatList, 100)) { result ->
+            when (result) {
+                is TdApi.Ok -> loadChatListPages(activeClient, chatList, listName, onFailure, onComplete)
+                is TdApi.Error -> if (result.code == 404) onComplete()
+                    else onFailure("Daftar chat " + listName + " gagal dimuat (" + result.code + "): " + result.message)
+                else -> onFailure("Respons daftar chat " + listName + " tidak dikenali.")
+            }
+        }
+    }
+
+    private fun verifyDiscoveredCandidates(
+        activeClient: Client,
+        ids: List<Long>,
+        index: Int,
+        onFound: (Long) -> Unit,
+        onNotFound: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        if (index >= ids.size) { onNotFound(); return }
+        activeClient.send(TdApi.GetChat(ids[index])) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat == null) onFailure("Detail salah satu kandidat channel tidak dapat dibaca.")
+            else if (!isExactChannel(chat)) {
+                verifyDiscoveredCandidates(activeClient, ids, index + 1, onFound, onNotFound, onFailure)
+            } else {
+                verifyPublishPermission(chat.id) { allowed ->
+                    if (allowed) onFound(chat.id)
+                    else onFailure("Channel iOCLOUD ditemukan, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file. Tidak dibuat channel duplikat.")
+                }
+            }
         }
     }
 
@@ -293,13 +355,12 @@ object TelegramEngine {
             isCreatingChannel = true, isBusy = true,
             channelMessage = "Memastikan channel iOCLOUD belum tersedia…"
         )
-        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, null, 100)) { result ->
-            if (result !is TdApi.Chats) {
-                finishCreateFailure((result as? TdApi.Error)?.message ?: "Tidak dapat memeriksa channel yang sudah ada.")
-                return@send
-            }
-            inspectBeforeCreate(result.chatIds.distinct(), 0) { createChannelNow(activeClient) }
-        }
+        discoverExistingIocloudChannel(
+            activeClient,
+            onFound = { chatId -> saveConnectedChannel(chatId) },
+            onNotFound = { createChannelNow(activeClient) },
+            onFailure = { message -> finishCreateFailure("Pencarian channel belum tuntas: " + message + ". Demi mencegah duplikat, channel baru tidak dibuat.") }
+        )
     }
 
     private fun inspectBeforeCreate(ids: List<Long>, index: Int, create: () -> Unit) {
@@ -365,7 +426,7 @@ object TelegramEngine {
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
      */
-    fun refreshChannelFiles(limit: Int = 1000, continueHistory: Boolean = false) {
+    fun refreshChannelFiles(limit: Int = Int.MAX_VALUE, continueHistory: Boolean = false) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
@@ -407,7 +468,7 @@ object TelegramEngine {
                 fileIndex = fileIndex,
                 cursorMessageId = savedCursor,
                 processedMessages = 0,
-                maxMessages = limit.coerceIn(100, 1000),
+                maxMessages = limit.coerceAtLeast(100),
                 pageSize = 100,
                 seenMessageIds = mutableSetOf(),
                 startsAtBeginning = startsAtBeginning,
