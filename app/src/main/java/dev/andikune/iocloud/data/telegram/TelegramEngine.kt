@@ -922,7 +922,7 @@ object TelegramEngine {
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 32, 0L, 0L, false)) downloadResult@{ result ->
                 if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
                     activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
-                    return@send
+                    return@downloadResult
                 }
                 val file = result as? TdApi.File
                 if (file == null) {
