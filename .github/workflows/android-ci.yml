@@ -26,6 +26,10 @@ jobs:
         with:
           cmdline-tools-version: 15859902
           packages: "ndk;28.2.13676358"
+      - name: Install TDLib native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gperf
       - name: Build pinned TDLib API 23 runtime
         run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
       - name: Upload TDLib runtime
