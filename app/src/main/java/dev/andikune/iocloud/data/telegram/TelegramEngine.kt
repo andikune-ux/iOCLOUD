@@ -513,7 +513,8 @@ object TelegramEngine {
             maxMessages = limit.coerceAtLeast(100),
             pageSize = 100,
             startsAtBeginning = startsAtBeginning,
-            preservedCursor = previousCursor
+            preservedCursor = previousCursor,
+            seenFileMessageIds = mutableSetOf()
         )
     }
 
@@ -543,7 +544,8 @@ object TelegramEngine {
         maxMessages: Int,
         pageSize: Int,
         startsAtBeginning: Boolean,
-        preservedCursor: Long
+        preservedCursor: Long,
+        seenFileMessageIds: MutableSet<Long>
     ) {
         activeClient.send(
             TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
@@ -563,7 +565,10 @@ object TelegramEngine {
                 .filter { it.chatId == chatId }
                 .filter { cursorMessageId == 0L || it.id < cursorMessageId }
             runCatching {
-                pageMessages.mapNotNull(::toCloudFileRecord).forEach(fileIndex::upsert)
+                pageMessages.mapNotNull(::toCloudFileRecord).forEach { record ->
+                    seenFileMessageIds.add(record.telegramMessageId)
+                    fileIndex.upsert(record)
+                }
                 pageMessages.forEach { message ->
                     val text = (message.content as? TdApi.MessageText)?.text?.text ?: return@forEach
                     ChannelMetadataEvent.parse(text)?.let(fileIndex::applyRemoteEvent)
@@ -587,10 +592,14 @@ object TelegramEngine {
                 )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
-                    nextProcessed, maxMessages, pageSize, startsAtBeginning, preservedCursor
+                    nextProcessed, maxMessages, pageSize, startsAtBeginning, preservedCursor,
+                    seenFileMessageIds
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
+                if (startsAtBeginning && !reachedLimit) {
+                    fileIndex.removeMessagesMissingFromChannel(seenFileMessageIds)
+                }
                 if (reachedLimit) {
                     val cursorToSave = if (startsAtBeginning && preservedCursor > 0L) {
                         minOf(preservedCursor, nextCursor)
