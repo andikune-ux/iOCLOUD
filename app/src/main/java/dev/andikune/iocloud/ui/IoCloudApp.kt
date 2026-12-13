@@ -1,4 +1,9 @@
 package dev.andikune.iocloud.ui
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -49,6 +54,7 @@ fun IoCloudApp() {
         // Restore the encrypted Telegram session at app startup, not only when Settings opens.
         TelegramEngine.connect(context)
     }
+    var developerModeEnabled by remember { mutableStateOf(DeveloperModePreferences.isEnabled(context)) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -90,10 +96,13 @@ fun IoCloudApp() {
             startDestination = "home",
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("home") { HomeScreen(onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
-            composable("files") { FilesScreen() }
-            composable("transfer") { TransferScreen() }
-            composable("settings") { SettingsScreen() }
+            composable("home") { HomeScreen(developerModeEnabled = developerModeEnabled, onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
+            composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
+            composable("transfer") { TransferScreen(developerModeEnabled = developerModeEnabled) }
+            composable("settings") { SettingsScreen(developerModeEnabled = developerModeEnabled, onDeveloperModeChanged = { enabled ->
+                DeveloperModePreferences.setEnabled(context, enabled)
+                developerModeEnabled = enabled
+            }) }
         }
     }
 }
