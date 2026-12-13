@@ -36,7 +36,10 @@ object TelegramEngine {
         val folders: List<VirtualFolder> = emptyList(),
         val isUploadingFile: Boolean = false,
         val uploadProgress: Int = 0,
-        val uploadMessage: String = ""
+        val uploadMessage: String = "",
+        val isDownloadingFile: Boolean = false,
+        val downloadProgress: Int = 0,
+        val downloadMessage: String = ""
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -52,6 +55,7 @@ object TelegramEngine {
     @Volatile private var currentUserId: Int? = null
     @Volatile private var channelCheckInProgress = false
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
+    private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
 
     @Synchronized
     fun connect(context: Context) {
@@ -109,6 +113,7 @@ object TelegramEngine {
     private fun handleUpdate(update: TdApi.Object) {
         if (update is TdApi.UpdateFile) {
             handleUploadFileUpdate(update.file)
+            handleDownloadFileUpdate(update.file)
             return
         }
         if (update !is TdApi.UpdateAuthorizationState) return
@@ -523,6 +528,69 @@ object TelegramEngine {
                 finishUploadFailure(error.message ?: "File gagal disiapkan untuk upload.")
             }
         }.start()
+    }
+
+    fun downloadFile(fileId: String, destinationUri: Uri) {
+        val current = mutableState.value
+        val activeClient = client ?: return
+        val chatId = current.channelChatId ?: return
+        val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
+        if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
+        mutableState.value = current.copy(isDownloadingFile = true, downloadProgress = 0, downloadMessage = "Memeriksa channel sebelum mengunduh...")
+        activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+            val chat = chatResult as? TdApi.Chat
+            if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                finishDownloadFailure("Channel iOCLOUD tidak valid. Download dibatalkan.")
+                return@send
+            }
+            pendingDownloadDestinations[record.telegramFileId] = destinationUri
+            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
+                val file = result as? TdApi.File
+                if (file == null) {
+                    pendingDownloadDestinations.remove(record.telegramFileId)
+                    val error = result as? TdApi.Error
+                    finishDownloadFailure(error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download.")
+                } else if (file.local.isDownloadingCompleted) {
+                    completeDownload(file)
+                } else {
+                    mutableState.value = mutableState.value.copy(downloadMessage = "Mengunduh " + record.fileName + " dari iOCLOUD...")
+                }
+            }
+        }
+    }
+
+    private fun handleDownloadFileUpdate(file: TdApi.File) {
+        if (!pendingDownloadDestinations.containsKey(file.id)) return
+        val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
+        val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
+        if (file.local.isDownloadingCompleted) {
+            completeDownload(file)
+        } else {
+            mutableState.value = mutableState.value.copy(isDownloadingFile = true, downloadProgress = progress, downloadMessage = "Mengunduh file dari iOCLOUD... " + progress + "%")
+        }
+    }
+
+    private fun completeDownload(file: TdApi.File) {
+        val destination = pendingDownloadDestinations.remove(file.id) ?: return
+        val context = appContext ?: run {
+            finishDownloadFailure("Penyimpanan perangkat tidak tersedia.")
+            return
+        }
+        Thread {
+            try {
+                val source = File(file.local.path)
+                check(source.isFile && source.length() > 0L) { "File hasil download Telegram tidak ditemukan." }
+                val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Lokasi tujuan tidak dapat dibuka.")
+                source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
+                mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 100, downloadMessage = "Download selesai dan file disimpan ke lokasi pilihan.")
+            } catch (error: Exception) {
+                finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
+            }
+        }.start()
+    }
+
+    private fun finishDownloadFailure(message: String) {
+        mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = message)
     }
 
     private fun handleUploadFileUpdate(file: TdApi.File) {
