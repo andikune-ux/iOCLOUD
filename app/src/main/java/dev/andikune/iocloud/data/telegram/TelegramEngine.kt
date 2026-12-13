@@ -257,8 +257,11 @@ object TelegramEngine {
         mutableState.value = mutableState.value.copy(channelMessage = "Membuat channel Telegram iOCLOUD…")
         activeClient.send(TdApi.CreateNewSupergroupChat(
             CHANNEL_TITLE,
-            "Penyimpanan file pribadi untuk aplikasi iOCLOUD.",
+            false,
             true,
+            "Penyimpanan file pribadi untuk aplikasi iOCLOUD.",
+            null,
+            0,
             false
         )) { result ->
             val chat = result as? TdApi.Chat
@@ -283,7 +286,7 @@ object TelegramEngine {
         activeClient.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId))) { result ->
             val status = (result as? TdApi.ChatMember)?.status
             callback(status is TdApi.ChatMemberStatusCreator ||
-                (status as? TdApi.ChatMemberStatusAdministrator)?.canPostMessages == true)
+                (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canPostMessages == true)
         }
     }
 
