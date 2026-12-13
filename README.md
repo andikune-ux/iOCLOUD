@@ -23,7 +23,7 @@ iOCLOUD adalah aplikasi Android untuk mengelola file pribadi melalui satu channe
 - Sampah, pemulihan, dan penghapusan permanen yang disinkronkan.
 - Pembaruan aplikasi dari GitHub Releases dengan pemilihan APK berdasarkan ABI aplikasi yang terpasang, verifikasi checksum, package ID, versi, dan sertifikat tanda tangan.
 - Riwayat unduhan APK di Pengaturan.
-- Mode developer untuk diagnostik aplikasi.
+- Mode developer untuk mengaktifkan seleksi dan penyalinan teks layar.
 
 ## Lokasi hasil unduhan
 
