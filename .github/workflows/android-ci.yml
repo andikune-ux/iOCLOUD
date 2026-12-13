@@ -14,13 +14,29 @@ concurrency:
   group: iocloud-android-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  TDLIB_RELEASE_TAG: tdlib-1.8.70-api24
-  TDLIB_ARCHIVE: NSiO-TDLib-1.8.70-Android-API24.tar.gz
-  TDLIB_SHA256: 66877fe3634faecb2c9a341f4b8b13eabad23b24c861dae86e456882541d6bee
-
 jobs:
+  tdlib-runtime:
+    name: Build TDLib for Android 6 (API 23)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: 15859902
+          packages: "ndk;28.2.13676358"
+      - name: Build pinned TDLib API 23 runtime
+        run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
+      - name: Upload TDLib runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: iocloud-tdlib-api23
+          path: ${{ runner.temp }}/iocloud-tdlib-api23/
+          if-no-files-found: error
+
   build:
+    needs: [tdlib-runtime]
     name: Build debug APK
     runs-on: ubuntu-latest
     steps:
@@ -42,15 +58,13 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download and verify pinned TDLib runtime
-        run: |
-          set -euo pipefail
-          URL="https://github.com/andikune-ux/NSiO/releases/download/${TDLIB_RELEASE_TAG}/${TDLIB_ARCHIVE}"
-          curl --fail --location --retry 5 --retry-all-errors "$URL" --output "$RUNNER_TEMP/$TDLIB_ARCHIVE"
-          echo "${TDLIB_SHA256}  $RUNNER_TEMP/$TDLIB_ARCHIVE" | sha256sum --check -
-          mkdir -p "$RUNNER_TEMP/tdlib-runtime"
-          tar -xzf "$RUNNER_TEMP/$TDLIB_ARCHIVE" -C "$RUNNER_TEMP/tdlib-runtime"
-          bash scripts/prepare-tdlib-runtime.sh "$RUNNER_TEMP/tdlib-runtime"
+      - name: Download TDLib API 23 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: iocloud-tdlib-api23
+          path: tdlib-runtime
+      - name: Prepare TDLib runtime
+        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
       - name: Build
         run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Upload debug APK
@@ -67,6 +81,7 @@ jobs:
           if-no-files-found: error
 
   unit-test:
+    needs: [tdlib-runtime]
     name: Unit tests
     runs-on: ubuntu-latest
     steps:
@@ -88,19 +103,18 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download and verify pinned TDLib runtime
-        run: |
-          set -euo pipefail
-          URL="https://github.com/andikune-ux/NSiO/releases/download/${TDLIB_RELEASE_TAG}/${TDLIB_ARCHIVE}"
-          curl --fail --location --retry 5 --retry-all-errors "$URL" --output "$RUNNER_TEMP/$TDLIB_ARCHIVE"
-          echo "${TDLIB_SHA256}  $RUNNER_TEMP/$TDLIB_ARCHIVE" | sha256sum --check -
-          mkdir -p "$RUNNER_TEMP/tdlib-runtime"
-          tar -xzf "$RUNNER_TEMP/$TDLIB_ARCHIVE" -C "$RUNNER_TEMP/tdlib-runtime"
-          bash scripts/prepare-tdlib-runtime.sh "$RUNNER_TEMP/tdlib-runtime"
+      - name: Download TDLib API 23 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: iocloud-tdlib-api23
+          path: tdlib-runtime
+      - name: Prepare TDLib runtime
+        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
   lint:
+    needs: [tdlib-runtime]
     name: Android lint
     runs-on: ubuntu-latest
     steps:
@@ -122,15 +136,13 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download and verify pinned TDLib runtime
-        run: |
-          set -euo pipefail
-          URL="https://github.com/andikune-ux/NSiO/releases/download/${TDLIB_RELEASE_TAG}/${TDLIB_ARCHIVE}"
-          curl --fail --location --retry 5 --retry-all-errors "$URL" --output "$RUNNER_TEMP/$TDLIB_ARCHIVE"
-          echo "${TDLIB_SHA256}  $RUNNER_TEMP/$TDLIB_ARCHIVE" | sha256sum --check -
-          mkdir -p "$RUNNER_TEMP/tdlib-runtime"
-          tar -xzf "$RUNNER_TEMP/$TDLIB_ARCHIVE" -C "$RUNNER_TEMP/tdlib-runtime"
-          bash scripts/prepare-tdlib-runtime.sh "$RUNNER_TEMP/tdlib-runtime"
+      - name: Download TDLib API 23 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: iocloud-tdlib-api23
+          path: tdlib-runtime
+      - name: Prepare TDLib runtime
+        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
 
       - name: Run lint
         run: gradle --no-daemon :app:lintDebug
