@@ -258,6 +258,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                 }
             }
         }
+    }
 }
 
 @Composable
