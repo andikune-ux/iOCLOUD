@@ -77,7 +77,7 @@ class UpdateDownloadService : Service() {
                     updateNotification(name, mutableState.value.progress, 0, -1, false)
                 }
             } finally {
-                stopForeground(STOP_FOREGROUND_DETACH)
+                @Suppress("DEPRECATION") stopForeground(false)
                 stopSelf(startId)
             }
         }
