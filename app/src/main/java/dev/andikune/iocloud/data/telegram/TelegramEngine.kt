@@ -978,6 +978,14 @@ object TelegramEngine {
             val chat = chatResult as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
                 DownloadLocationManager.discard(context, targetUri)
+                existingHistoryId?.let { historyId ->
+                    updateTransferHistory(
+                        historyId,
+                        status = "FAILED",
+                        message = "Channel iOCLOUD tidak valid. Download dibatalkan.",
+                        clearDestinationUri = true
+                    )
+                }
                 finishDownloadFailure("Channel iOCLOUD tidak valid. Download dibatalkan.")
                 return@send
             }
