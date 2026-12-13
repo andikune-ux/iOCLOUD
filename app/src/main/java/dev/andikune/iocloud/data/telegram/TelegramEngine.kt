@@ -918,8 +918,8 @@ object TelegramEngine {
             if (existingHistoryId == null) addTransferHistory(historyItem)
             else updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan unduhan yang tersimpan.")
             pendingDownloadDestinations[record.telegramFileId] = destinationUri
-            runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(appContext ?: return@send, record.fileName, 0, 0L, null) }
-            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 32, 0L, 0L, false)) { result ->
+            appContext?.let { context -> runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(context, record.fileName, 0, 0L, null) } }
+            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 32, 0L, 0L, false)) downloadResult@{ result ->
                 if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
                     activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
                     return@send
@@ -929,7 +929,7 @@ object TelegramEngine {
                     pendingDownloadDestinations.remove(record.telegramFileId)
                     val error = result as? TdApi.Error
                     val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
-                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message) }
                     finishDownloadFailure(message)
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
