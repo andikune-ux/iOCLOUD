@@ -409,7 +409,8 @@ object TelegramEngine {
                 maxMessages = limit.coerceIn(100, 1000),
                 pageSize = 100,
                 seenMessageIds = mutableSetOf(),
-                startsAtBeginning = startsAtBeginning
+                startsAtBeginning = startsAtBeginning,
+                preservedCursor = previousCursor
             )
         }
     }
@@ -440,7 +441,8 @@ object TelegramEngine {
         maxMessages: Int,
         pageSize: Int,
         seenMessageIds: MutableSet<Long>,
-        startsAtBeginning: Boolean
+        startsAtBeginning: Boolean,
+        preservedCursor: Long
     ) {
         activeClient.send(
             TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
@@ -485,13 +487,13 @@ object TelegramEngine {
                 )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
-                    nextProcessed, maxMessages, pageSize, seenMessageIds, startsAtBeginning
+                    nextProcessed, maxMessages, pageSize, seenMessageIds, startsAtBeginning, preservedCursor
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
                 if (reachedLimit) {
-                    val cursorToSave = if (!continueHistory && previousCursor > 0L) {
-                        minOf(previousCursor, nextCursor)
+                    val cursorToSave = if (startsAtBeginning && preservedCursor > 0L) {
+                        minOf(preservedCursor, nextCursor)
                     } else nextCursor
                     saveHistoryCursor(chatId, cursorToSave)
                 } else {
