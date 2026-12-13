@@ -22,6 +22,7 @@ data class CloudFileRecord(
     val mimeType: String,
     val sizeBytes: Long,
     val telegramFileId: Int,
+    val thumbnailFileId: Int? = null,
     val folderId: String? = null,
     val deletedAt: Long? = null,
     val createdAt: Long
@@ -183,6 +184,7 @@ class LocalFileIndex(context: Context) {
                     mimeType = item.optString("mime_type", "application/octet-stream"),
                     sizeBytes = item.optLong("size_bytes", 0L),
                     telegramFileId = item.optInt("file_id", 0),
+                    thumbnailFileId = item.optInt("thumbnail_file_id", 0).takeIf { it > 0 },
                     folderId = item.optString("folder_id").takeIf { it.isNotBlank() },
                     deletedAt = if (item.isNull("deleted_at")) null else item.optLong("deleted_at"),
                     createdAt = item.optLong("created_at", 0L)
@@ -203,6 +205,7 @@ class LocalFileIndex(context: Context) {
                 put("mime_type", record.mimeType)
                 put("size_bytes", record.sizeBytes)
                 put("file_id", record.telegramFileId)
+                put("thumbnail_file_id", record.thumbnailFileId ?: 0)
                 put("folder_id", record.folderId)
                 put("deleted_at", record.deletedAt)
                 put("created_at", record.createdAt)
