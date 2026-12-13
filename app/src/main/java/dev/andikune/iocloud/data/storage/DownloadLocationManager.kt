@@ -18,6 +18,7 @@ import java.util.Locale
 
 object DownloadLocationManager {
     private const val ROOT = "iOCLOUD"
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
     private fun collection() = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     fun category(fileName: String, mimeType: String?): String {
@@ -118,7 +119,7 @@ object DownloadLocationManager {
             context.contentResolver.update(uri, values, null, null)
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+        run {
             val metadata = runCatching {
                 context.contentResolver.query(
                     uri,
