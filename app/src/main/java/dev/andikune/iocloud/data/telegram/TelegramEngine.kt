@@ -435,7 +435,7 @@ object TelegramEngine {
     }
 
     /** Uploads a user-selected document to the one verified iOCLOUD channel. */
-    fun uploadFile(uri: Uri) {
+    fun uploadFile(uri: Uri, folderId: String? = null) {
         val snapshot = mutableState.value
         val context = appContext
         val activeClient = client
@@ -443,6 +443,10 @@ object TelegramEngine {
         if (context == null || activeClient == null || chatId == null ||
             !snapshot.channelConnected || snapshot.isUploadingFile
         ) return
+        if (folderId != null && !runCatching { localIndex().folders().any { it.id == folderId } }.getOrDefault(false)) {
+            finishUploadFailure("Folder tujuan tidak ditemukan. Pilih folder kembali sebelum upload.")
+            return
+        }
 
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
@@ -499,7 +503,7 @@ object TelegramEngine {
                         val content = TdApi.InputMessageDocument(document, null)
                         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
                             val message = sendResult as? TdApi.Message
-                            val record = message?.let(::toCloudFileRecord)
+                            val record = message?.let(::toCloudFileRecord)?.copy(folderId = folderId)
                             if (message == null || record == null) {
                                 localFile.delete()
                                 val error = sendResult as? TdApi.Error

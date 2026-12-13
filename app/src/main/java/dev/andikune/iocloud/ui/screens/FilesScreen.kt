@@ -38,9 +38,11 @@ fun FilesScreen() {
     var folderName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
     var pendingDownload by remember { mutableStateOf<CloudFileRecord?>(null) }
+    var pendingUploadFolderId by remember { mutableStateOf<String?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(TelegramEngine::uploadFile)
+        if (uri != null) TelegramEngine.uploadFile(uri, pendingUploadFolderId)
+        pendingUploadFolderId = null
     }
     val downloadPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val file = pendingDownload
@@ -95,8 +97,11 @@ fun FilesScreen() {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { uploadPicker.launch(arrayOf("*/*")) },
-                enabled = telegram.channelConnected && !telegram.isUploadingFile
+                onClick = {
+                    pendingUploadFolderId = if (showTrash) null else selectedFolderId
+                    uploadPicker.launch(arrayOf("*/*"))
+                },
+                enabled = telegram.channelConnected && !telegram.isUploadingFile && !showTrash
             ) {
                 Icon(Icons.Outlined.CloudUpload, contentDescription = null)
                 Text(" Upload file")
