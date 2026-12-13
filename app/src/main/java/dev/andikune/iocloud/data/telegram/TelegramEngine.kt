@@ -27,6 +27,8 @@ object TelegramEngine {
         val stage: AuthStage = AuthStage.NOT_CONFIGURED,
         val message: String = "Telegram belum dihubungkan.",
         val accountName: String = "",
+        val profilePhotoPath: String? = null,
+        val profilePhotoId: Long = 0L,
         val isBusy: Boolean = false,
         val channelConnected: Boolean = false,
         val networkConnected: Boolean = false,
@@ -91,6 +93,8 @@ object TelegramEngine {
     @Volatile private var filesDirectory = ""
     @Volatile private var databaseKey: ByteArray = byteArrayOf()
     @Volatile private var currentUserId: Long? = null
+    @Volatile private var logoutInProgress = false
+    private val pendingProfilePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Triple<Long, Long, String>>()
     @Volatile private var channelCheckInProgress = false
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
@@ -196,6 +200,10 @@ object TelegramEngine {
             handleDownloadFileUpdate(update.file)
             return
         }
+        if (update is TdApi.UpdateUser) {
+            if (update.user.id == currentUserId) updateCurrentUser(update.user)
+            return
+        }
         if (update !is TdApi.UpdateAuthorizationState) return
         when (val auth = update.authorizationState) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> send(TdApi.SetTdlibParameters().apply {
@@ -215,6 +223,9 @@ object TelegramEngine {
                 systemVersion = Build.VERSION.RELEASE.orEmpty()
                 applicationVersion = "iOCLOUD 0.1.5"
             })
+            is TdApi.AuthorizationStateLoggingOut -> mutableState.value = mutableState.value.copy(
+                stage = AuthStage.INITIALIZING, message = "Mengakhiri sesi Telegram…", isBusy = true
+            )
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 mutableState.value = State(AuthStage.WAITING_PHONE, "Masukkan nomor telepon dengan kode negara, contoh +628123456789.")
             is TdApi.AuthorizationStateWaitCode ->
@@ -230,9 +241,7 @@ object TelegramEngine {
                 client?.send(TdApi.GetMe()) { result ->
                     if (result is TdApi.User) {
                         currentUserId = result.id
-                        val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }
-                            .joinToString(" ").ifBlank { "Akun Telegram" }
-                        mutableState.value = mutableState.value.copy(accountName = name)
+                        updateCurrentUser(result)
                         findIocloudChannel()
                     } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
                 }
@@ -240,11 +249,124 @@ object TelegramEngine {
             is TdApi.AuthorizationStateClosed -> {
                 client = null
                 currentUserId = null
-                mutableState.value = State(AuthStage.ERROR, "Sesi TDLib tertutup. Kredensial dan database tetap dipertahankan.")
+                pendingProfilePhotoFiles.clear()
+                val completedLogout = logoutInProgress
+                logoutInProgress = false
+                if (completedLogout) {
+                    appContext?.let { context ->
+                        runCatching { TelegramCredentialsStore(context).clearIocloudChannelId() }
+                    }
+                    mutableState.value = State(
+                        AuthStage.NOT_CONFIGURED,
+                        "Akun Telegram berhasil logout. Hubungkan kembali untuk masuk dengan akun lain."
+                    )
+                } else {
+                    mutableState.value = State(AuthStage.ERROR, "Sesi TDLib tertutup. Hubungkan kembali untuk melanjutkan.")
+                }
             }
             else -> mutableState.value = mutableState.value.copy(
                 stage = AuthStage.INITIALIZING, message = auth.javaClass.simpleName, isBusy = true
             )
+        }
+    }
+
+    private fun updateCurrentUser(user: TdApi.User) {
+        val name = listOf(user.firstName, user.lastName).filter { it.isNotBlank() }
+            .joinToString(" ").ifBlank { "Akun Telegram" }
+        val profile = user.profilePhoto
+        val photoId = profile?.id ?: 0L
+        val photoFile = profile?.big ?: profile?.small
+        if (photoId == 0L || photoFile == null || photoFile.id == 0) {
+            pendingProfilePhotoFiles.entries.removeIf { it.value.first == user.id }
+            mutableState.value = mutableState.value.copy(
+                accountName = name, profilePhotoPath = null, profilePhotoId = 0L
+            )
+            return
+        }
+
+        val context = appContext
+        if (context == null) {
+            mutableState.value = mutableState.value.copy(accountName = name, profilePhotoPath = null, profilePhotoId = photoId)
+            return
+        }
+        val cacheDirectory = File(context.filesDir, "iocloud/profile-cache")
+        val cachedPhoto = File(cacheDirectory, "telegram_${user.id}_${photoId}.jpg")
+        if (cachedPhoto.isFile && cachedPhoto.length() > 0L) {
+            mutableState.value = mutableState.value.copy(
+                accountName = name, profilePhotoPath = cachedPhoto.absolutePath, profilePhotoId = photoId
+            )
+            return
+        }
+
+        mutableState.value = mutableState.value.copy(
+            accountName = name,
+            profilePhotoPath = null,
+            profilePhotoId = photoId
+        )
+        val activeClient = client ?: return
+        pendingProfilePhotoFiles.entries.removeIf { it.value.first == user.id }
+        val target = Triple(user.id, photoId, cachedPhoto.absolutePath)
+        pendingProfilePhotoFiles[photoFile.id] = target
+        if (photoFile.local.isDownloadingCompleted) {
+            cacheProfilePhoto(photoFile, target)
+        } else {
+            activeClient.send(TdApi.DownloadFile(photoFile.id, 32, 0, 0, false)) { result ->
+                when (result) {
+                    is TdApi.File -> handleProfilePhotoFile(result)
+                    is TdApi.Error -> pendingProfilePhotoFiles.remove(photoFile.id)
+                }
+            }
+        }
+    }
+
+    private fun handleProfilePhotoFile(file: TdApi.File) {
+        val target = pendingProfilePhotoFiles[file.id] ?: return
+        if (file.local.isDownloadingCompleted) {
+            pendingProfilePhotoFiles.remove(file.id, target)
+            cacheProfilePhoto(file, target)
+        } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+            pendingProfilePhotoFiles.remove(file.id, target)
+        }
+    }
+
+    private fun cacheProfilePhoto(file: TdApi.File, target: Triple<Long, Long, String>) {
+        val source = File(file.local.path)
+        val destination = File(target.third)
+        Thread {
+            runCatching {
+                check(source.isFile && source.length() > 0L) { "Foto profil Telegram belum tersedia." }
+                destination.parentFile?.let { parent ->
+                    check(parent.exists() || parent.mkdirs()) { "Folder cache foto profil gagal dibuat." }
+                }
+                source.copyTo(destination, overwrite = true)
+            }.onSuccess {
+                if (currentUserId == target.first && mutableState.value.profilePhotoId == target.second) {
+                    mutableState.value = mutableState.value.copy(profilePhotoPath = destination.absolutePath)
+                }
+            }
+        }.start()
+    }
+
+    fun logout() {
+        if (mutableState.value.stage != AuthStage.READY || logoutInProgress) return
+        val activeClient = client ?: run {
+            mutableState.value = mutableState.value.copy(
+                isBusy = false, message = "Sesi Telegram tidak aktif. Hubungkan kembali terlebih dahulu."
+            )
+            return
+        }
+        logoutInProgress = true
+        mutableState.value = mutableState.value.copy(
+            isBusy = true, message = "Mengakhiri sesi Telegram…"
+        )
+        activeClient.send(TdApi.LogOut()) { result ->
+            if (result is TdApi.Error) {
+                logoutInProgress = false
+                mutableState.value = mutableState.value.copy(
+                    isBusy = false,
+                    message = "Logout gagal (${result.code}): ${result.message}"
+                )
+            }
         }
     }
 
@@ -1034,6 +1156,10 @@ object TelegramEngine {
     }
 
     private fun handleDownloadFileUpdate(file: TdApi.File) {
+        if (pendingProfilePhotoFiles.containsKey(file.id)) {
+            handleProfilePhotoFile(file)
+            return
+        }
         if (pendingThumbnailFiles.containsKey(file.id)) {
             if (file.local.isDownloadingCompleted) completeThumbnail(file)
             else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) pendingThumbnailFiles.remove(file.id)
