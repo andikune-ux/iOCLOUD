@@ -17,10 +17,15 @@ concurrency:
 jobs:
   publish:
     name: Publish validated APK
-    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - name: Inspect triggering Android CI result
+        run: |
+          echo "Android CI conclusion: ${{ github.event.workflow_run.conclusion }}"
+          echo "Android CI branch: ${{ github.event.workflow_run.head_branch }}"
+
       - name: Download APK from the successful CI run
+        if: github.event.workflow_run.conclusion == 'success'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
