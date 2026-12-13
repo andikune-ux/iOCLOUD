@@ -1,4 +1,5 @@
 package dev.andikune.iocloud.ui.screens
+import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,7 +32,7 @@ import dev.andikune.iocloud.data.storage.VirtualFolder
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun FilesScreen() {
+fun FilesScreen(developerModeEnabled: Boolean) {
     var query by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
@@ -59,7 +60,9 @@ fun FilesScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    DeveloperSelectionContainer(enabled = developerModeEnabled) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp))
+    } {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("File saya", style = MaterialTheme.typography.headlineMedium)
