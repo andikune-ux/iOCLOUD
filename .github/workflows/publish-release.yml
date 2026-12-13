@@ -49,16 +49,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find release-assets -type f -name '*.apk' -print -quit)"
-          test -n "$APK"
-          VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          mapfile -d '' APKS < <(find release-assets -type f -name '*.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -gt 0
+          VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
           TAG="v${VERSION}-build.${RUN_NUMBER}"
-          sha256sum "$APK" > release-assets/SHA256SUMS.txt
-          NOTES="Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: ${HEAD_SHA}. APK ini adalah build debug untuk pengujian; APK debug tidak menjamin kompatibilitas update dengan APK release bertanda tangan keystore permanen."
-          gh release create "$TAG" \
-            "$APK#iOCLOUD-debug.apk" \
-            "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --target "$HEAD_SHA" \
-            --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" \
-            --prerelease \
+          : > release-assets/SHA256SUMS.txt
+          for APK in "${APKS[@]}"; do
+            sha256sum "$APK" >> release-assets/SHA256SUMS.txt
+          done
+          NOTES="Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: ${HEAD_SHA}. Semua APK ABI yang dihasilkan disertakan. APK ini adalah build debug untuk pengujian; APK debug tidak menjamin kompatibilitas update dengan APK release bertanda tangan keystore permanen."
+          gh release create "$TAG" \\
+            "${APKS[@]}" \\
+            "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" \\
+            --target "$HEAD_SHA" \\
+            --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" \\
+            --prerelease \\
             --notes "$NOTES"
