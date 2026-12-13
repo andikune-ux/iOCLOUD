@@ -130,6 +130,19 @@ class LocalFileIndex(context: Context) {
         persist(records.filterNot { it.id == fileId })
     }
 
+    /**
+     * Reconciles the local index only after a complete channel-history scan.
+     * Message IDs still present in Telegram retain their local folder and Trash metadata.
+     */
+    @Synchronized
+    fun removeMessagesMissingFromChannel(messageIds: Set<Long>): Int {
+        val records = readAll()
+        val retained = records.filter { it.telegramMessageId in messageIds }
+        val removed = records.size - retained.size
+        if (removed > 0) persist(retained)
+        return removed
+    }
+
     @Synchronized
     fun clearIndex() {
         check(preferences.edit().remove(KEY_RECORDS).remove(KEY_FOLDERS).commit()) {
