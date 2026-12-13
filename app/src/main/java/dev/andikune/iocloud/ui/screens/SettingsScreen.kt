@@ -3,6 +3,10 @@ import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.compose.material3.Switch
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +20,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.AlertDialog
@@ -28,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -116,12 +123,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Outlined.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
+                    if (telegramState.stage != TelegramEngine.AuthStage.READY) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Outlined.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                     if (telegramState.stage != TelegramEngine.AuthStage.READY) {
                         Text(
@@ -133,6 +142,11 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
 
                     when (telegramState.stage) {
                         TelegramEngine.AuthStage.READY -> {
+                            val profileStatusColor = when {
+                                !telegramState.networkConnected || !telegramState.channelConnected ->
+                                    MaterialTheme.colorScheme.tertiary
+                                else -> Color(0xFF2EAD65)
+                            }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
@@ -143,25 +157,37 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    if (profileBitmap != null) {
-                                        Image(
-                                            bitmap = profileBitmap,
-                                            contentDescription = "Foto profil akun Telegram",
-                                            modifier = Modifier.size(64.dp).clip(CircleShape)
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Outlined.CheckCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(48.dp)
+                                    Box(
+                                        modifier = Modifier.size(64.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (profileBitmap != null) {
+                                            Image(
+                                                bitmap = profileBitmap,
+                                                contentDescription = "Foto profil akun Telegram",
+                                                modifier = Modifier.size(64.dp).clip(CircleShape)
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Outlined.AccountCircle,
+                                                contentDescription = "Foto profil belum tersedia",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(64.dp)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .offset(x = (-1).dp, y = (-1).dp)
+                                                .size(15.dp)
+                                                .background(profileStatusColor, CircleShape)
+                                                .border(2.dp, MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                                         )
                                     }
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Text("Akun Telegram terverifikasi", style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             telegramState.accountName.ifBlank { "Akun Telegram" },
                                             style = MaterialTheme.typography.bodyLarge
@@ -172,13 +198,18 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    IconButton(
+                                        onClick = { showLogoutConfirmation = true },
+                                        enabled = !telegramState.isBusy
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ExitToApp,
+                                            contentDescription = "Logout akun Telegram",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
-                            Button(
-                                onClick = { showLogoutConfirmation = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !telegramState.isBusy
-                            ) { Text("Logout akun Telegram") }
                         }
 
                         TelegramEngine.AuthStage.INITIALIZING -> {
