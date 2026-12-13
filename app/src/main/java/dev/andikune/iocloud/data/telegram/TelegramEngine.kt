@@ -674,10 +674,6 @@ object TelegramEngine {
             pendingPreviewFiles[record.telegramFileId] = target
             pendingPreviewMetadata[record.telegramFileId] = record.mimeType to record.fileName
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
-                if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
-                    activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
-                    return@send
-                }
                 val file = result as? TdApi.File
                 if (file == null) {
                     pendingPreviewFiles.remove(record.telegramFileId)
@@ -740,6 +736,10 @@ object TelegramEngine {
             addTransferHistory(TransferHistoryItem(historyId, "DOWNLOAD", record.fileName, record.id, "RUNNING", 0, "Menyiapkan download…", System.currentTimeMillis()))
             pendingDownloadDestinations[record.telegramFileId] = destinationUri
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
+                if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
+                    activeClient.send(TdApi.CancelDownloadFile(record.telegramFileId, false)) { }
+                    return@send
+                }
                 val file = result as? TdApi.File
                 if (file == null) {
                     pendingDownloadDestinations.remove(record.telegramFileId)
