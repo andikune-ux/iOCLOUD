@@ -7,11 +7,16 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,17 +24,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import dev.andikune.iocloud.data.update.UpdateDownloadService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.text.DateFormat
+import java.util.Date
 import java.util.zip.ZipFile
 
 private data class UpdateRelease(val build:Int,val abi:String,val url:String,val hash:String,val size:Long,val name:String,val notes:String)
+private data class UpdateHistoryItem(val name:String,val uri:Uri,val file:File?,val size:Long,val modified:Long)
+
 private object UpdateManager {
     private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases?per_page=100"
     private const val PREFIX="v0.1.5-build."
@@ -72,6 +83,36 @@ private object UpdateManager {
         }
         c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+    suspend fun history(c:Context):List<UpdateHistoryItem> = withContext(Dispatchers.IO) {
+        val result=mutableListOf<UpdateHistoryItem>()
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q) {
+            val collection=MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val projection=arrayOf(MediaStore.MediaColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,MediaStore.MediaColumns.SIZE,MediaStore.MediaColumns.DATE_MODIFIED,MediaStore.MediaColumns.RELATIVE_PATH)
+            val selection="${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+            c.contentResolver.query(collection,projection,selection,arrayOf("iOCLOUD/Pembaruan Aplikasi/","%.apk"),"${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+                val idCol=cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol=cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol=cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val dateCol=cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                while(cursor.moveToNext()) {
+                    val id=cursor.getLong(idCol)
+                    result.add(UpdateHistoryItem(cursor.getString(nameCol),Uri.withAppendedPath(collection,id.toString()),null,cursor.getLong(sizeCol),cursor.getLong(dateCol)*1000L))
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val directory=File(Environment.getExternalStorageDirectory(),"iOCLOUD/Pembaruan Aplikasi")
+            directory.listFiles()?.filter{it.isFile && it.extension.equals("apk",true)}?.forEach { file ->
+                val uri=FileProvider.getUriForFile(c,c.packageName+".fileprovider",file)
+                result.add(UpdateHistoryItem(file.name,uri,file,file.length(),file.lastModified()))
+            }
+        }
+        result.sortedByDescending{it.modified}
+    }
+    fun delete(c:Context,item:UpdateHistoryItem) {
+        val deleted=if(item.file!=null) item.file.delete() else c.contentResolver.delete(item.uri,null,null)>0
+        check(deleted){"File APK gagal dihapus."}
+    }
 }
 
 @Composable
@@ -84,41 +125,71 @@ internal fun AppUpdateSection(){
     var status by remember{mutableStateOf("Memeriksa update…")}
     var error by remember{mutableStateOf<String?>(null)}
     var checking by remember{mutableStateOf(false)}
+    var history by remember{mutableStateOf<List<UpdateHistoryItem>>(emptyList())}
+    var pendingDelete by remember{mutableStateOf<UpdateHistoryItem?>(null)}
+    fun refreshHistory(){scope.launch{history=runCatching{UpdateManager.history(context)}.getOrDefault(emptyList())}}
     fun checkNow(){scope.launch{checking=true;error=null;try{release=UpdateManager.check(context);status=if(release==null)"Aplikasi sudah terbaru." else "Pembaruan tersedia."}catch(e:Exception){error=e.message;status="Pemeriksaan tidak berhasil."}finally{checking=false}}}
-    LaunchedEffect(Unit){checkNow()}
+    LaunchedEffect(Unit){checkNow();refreshHistory()}
+    LaunchedEffect(transfer.status,transfer.uri){if(transfer.status=="completed")refreshHistory()}
     val downloading=transfer.status=="downloading"
     val completed=transfer.status=="completed" && transfer.uri!=null
-    Card(shape=RoundedCornerShape(20.dp)){
-        Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.SystemUpdate,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("Pembaruan Aplikasi",style=MaterialTheme.typography.titleMedium)}
-            Text("Periksa rilis iOCLOUD. APK dipilih berdasarkan ABI aplikasi yang benar-benar terpasang.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            val info=remember(context){@Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName,0)}
-            val version=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else {@Suppress("DEPRECATION") info.versionCode.toLong()}
-            Text("Versi ${info.versionName ?: "Tidak diketahui"} • Build $version",style=MaterialTheme.typography.bodySmall)
-            Text("ABI terpasang: "+(abi ?: "Tidak dapat dipastikan"),style=MaterialTheme.typography.bodySmall)
-            if(checking) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){CircularProgressIndicator();Text("Memeriksa rilis…")} else Text(status)
-            error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-            release?.let{r->
-                Text(r.name,style=MaterialTheme.typography.titleSmall)
-                Text("Varian terpilih: ${r.abi}",style=MaterialTheme.typography.bodySmall)
-                if(downloading){
-                    Text(transfer.name,style=MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(progress={transfer.progress/100f},modifier=Modifier.fillMaxWidth())
-                    Text("${transfer.progress}% • ${formatBytes(transfer.downloaded)} / ${formatBytes(transfer.total)}",style=MaterialTheme.typography.bodySmall)
-                    Text("${formatBytes(transfer.speed)}/s"+if(transfer.etaSeconds>=0)" • Sisa ${transfer.etaSeconds} detik" else "",style=MaterialTheme.typography.bodySmall)
-                    TextButton(onClick={UpdateDownloadService.pause(context)}){Text("Jeda unduhan")}
-                } else if(completed){
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.CheckCircle,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("100% • Unduhan selesai dan APK terverifikasi")}
-                    Button(onClick={runCatching{UpdateManager.install(context,transfer.uri!!)}.onFailure{error=it.message}.let{_ ->},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
-                } else if(transfer.status=="failed" || transfer.status=="paused"){
-                    transfer.error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-                    Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},modifier=Modifier.fillMaxWidth()){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
-                } else {
-                    Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking,modifier=Modifier.fillMaxWidth()){Text("Unduh pembaruan")}
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Card(shape=RoundedCornerShape(20.dp)){
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.SystemUpdate,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("Pembaruan Aplikasi",style=MaterialTheme.typography.titleMedium)}
+                Text("Periksa rilis iOCLOUD. APK dipilih berdasarkan ABI aplikasi yang benar-benar terpasang.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                val info=remember(context){@Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName,0)}
+                val version=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else {@Suppress("DEPRECATION") info.versionCode.toLong()}
+                Text("Versi ${info.versionName ?: "Tidak diketahui"} • Build $version",style=MaterialTheme.typography.bodySmall)
+                Text("ABI terpasang: "+(abi ?: "Tidak dapat dipastikan"),style=MaterialTheme.typography.bodySmall)
+                if(checking) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){CircularProgressIndicator();Text("Memeriksa rilis…")} else Text(status)
+                error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+                release?.let{r->
+                    Text(r.name,style=MaterialTheme.typography.titleSmall)
+                    Text("Varian terpilih: ${r.abi}",style=MaterialTheme.typography.bodySmall)
+                    if(downloading){
+                        Text(transfer.name,style=MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress={transfer.progress/100f},modifier=Modifier.fillMaxWidth())
+                        Text("${transfer.progress}% • ${formatBytes(transfer.downloaded)} / ${formatBytes(transfer.total)}",style=MaterialTheme.typography.bodySmall)
+                        Text("${formatBytes(transfer.speed)}/s"+if(transfer.etaSeconds>=0)" • Sisa ${transfer.etaSeconds} detik" else "",style=MaterialTheme.typography.bodySmall)
+                        TextButton(onClick={UpdateDownloadService.pause(context)}){Text("Jeda unduhan")}
+                    } else if(completed){
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.CheckCircle,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("100% • Unduhan selesai dan APK terverifikasi")}
+                        Button(onClick={runCatching { UpdateManager.install(context,transfer.uri!!) }.onFailure { error=it.message }},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
+                    } else if(transfer.status=="failed" || transfer.status=="paused"){
+                        transfer.error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+                        Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},modifier=Modifier.fillMaxWidth()){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
+                    } else {
+                        Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking,modifier=Modifier.fillMaxWidth()){Text("Unduh pembaruan")}
+                    }
+                }
+                TextButton(onClick={checkNow()},enabled=!checking && !downloading){Text("Periksa lagi")}
+            }
+        }
+        Card(shape=RoundedCornerShape(20.dp)){
+            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
+                    Text("Riwayat Unduhan Aplikasi",style=MaterialTheme.typography.titleMedium)
+                    IconButton(onClick={refreshHistory()}){Icon(Icons.Outlined.SystemUpdate,contentDescription="Muat ulang riwayat")}
+                }
+                if(history.isEmpty()) Text("Belum ada APK di folder iOCLOUD/Pembaruan Aplikasi.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                history.forEach { item ->
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Icon(Icons.Outlined.InsertDriveFile,contentDescription=null,tint=MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Text(item.name,style=MaterialTheme.typography.bodyMedium,maxLines=2)
+                            Text("${formatBytes(item.size)} • ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(item.modified))}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}}){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
+                        IconButton(onClick={pendingDelete=item}){Icon(Icons.Outlined.Delete,contentDescription="Hapus ${item.name}",tint=MaterialTheme.colorScheme.error)}
+                    }
+                    if(item!=history.last()) HorizontalDivider()
                 }
             }
-            TextButton(onClick={checkNow()},enabled=!checking && !downloading){Text("Periksa lagi")}
         }
+    }
+    pendingDelete?.let{item->
+        AlertDialog(onDismissRequest={pendingDelete=null},title={Text("Hapus APK?")},text={Text("File ${item.name} akan dihapus dari folder Pembaruan Aplikasi. Aplikasi yang sedang terpasang tidak akan terpengaruh.")},confirmButton={TextButton(onClick={runCatching{UpdateManager.delete(context,item)}.onSuccess{history=history-item}.onFailure{error=it.message};pendingDelete=null}){Text("Hapus",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={pendingDelete=null}){Text("Batal")}})
     }
 }
 
