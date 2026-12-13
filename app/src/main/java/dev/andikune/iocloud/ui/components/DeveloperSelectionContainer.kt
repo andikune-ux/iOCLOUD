@@ -1,16 +1,22 @@
 package dev.andikune.iocloud.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 
 /**
- * Enables long-press text selection only for primary screen content.
- * Dialogs stay outside this wrapper because they render in a separate Compose window.
+ * A self-contained selection region. Each screen, dialog, or popup must own
+ * its own instance so selection handles and selected text cannot escape its UI.
  */
 @Composable
 fun DeveloperSelectionContainer(
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (enabled) SelectionContainer { content() } else content()
+    Box(modifier = modifier.clipToBounds()) {
+        if (enabled) SelectionContainer { content() } else content()
+    }
 }
