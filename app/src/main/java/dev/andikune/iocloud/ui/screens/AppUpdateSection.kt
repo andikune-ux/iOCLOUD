@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -50,6 +51,7 @@ private data class UpdateHistoryItem(
 
 private object UpdateManager {
     private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases?per_page=100"
+    private const val FEED="https://raw.githubusercontent.com/andikune-ux/iOCLOUD/update-feed/latest.json"
     private const val PREFIX="v0.1.5-build."
     fun installedAbi(c:Context):String? {
         val apks=buildList { add(c.applicationInfo.sourceDir); c.applicationInfo.splitSourceDirs?.let{addAll(it)} }.distinct()
@@ -65,10 +67,40 @@ private object UpdateManager {
     }
     suspend fun check(c:Context):UpdateRelease?=withContext(Dispatchers.IO) {
         val abi=installedAbi(c) ?: error("ABI APK iOCLOUD terpasang tidak dapat dipastikan. Pemilihan APK dihentikan.")
-        val conn=URL(API).openConnection() as HttpURLConnection
-        conn.connectTimeout=15000; conn.readTimeout=20000; conn.setRequestProperty("Accept","application/vnd.github+json"); conn.setRequestProperty("User-Agent","iOCLOUD-Updater")
-        val body=try { check(conn.responseCode==200){"GitHub gagal merespons HTTP ${conn.responseCode}"}; conn.inputStream.bufferedReader().use{it.readText()} } finally { conn.disconnect() }
-        val releases=JSONArray(body)
+        fun request(url:String, accept:String):String {
+            val connection=URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout=15000
+            connection.readTimeout=20000
+            connection.setRequestProperty("Accept",accept)
+            connection.setRequestProperty("User-Agent","iOCLOUD-Updater")
+            return try {
+                val code=connection.responseCode
+                val stream=if(code in 200..299) connection.inputStream else connection.errorStream
+                val response=stream?.bufferedReader()?.use{it.readText()}?.take(1600).orEmpty()
+                if(code !in 200..299) {
+                    val details=listOfNotNull(
+                        connection.getHeaderField("X-RateLimit-Remaining")?.let{"rate-limit-remaining=$it"},
+                        connection.getHeaderField("X-RateLimit-Reset")?.let{"rate-limit-reset=$it"},
+                        connection.getHeaderField("Retry-After")?.let{"retry-after=$it"},
+                        connection.getHeaderField("X-GitHub-Request-Id")?.let{"request-id=$it"}
+                    ).joinToString(", ")
+                    throw IllegalStateException("HTTP $code\${if(details.isNotBlank())" ($details)" else ""}\${if(response.isNotBlank())": $response" else ""}")
+                }
+                response
+            } finally { connection.disconnect() }
+        }
+        val releases=try {
+            JSONArray(request(API,"application/vnd.github+json"))
+        } catch(apiFailure:Exception) {
+            val apiMessage=apiFailure.message ?: apiFailure.javaClass.simpleName
+            try {
+                val feed=JSONObject(request(FEED,"application/json"))
+                JSONArray().put(feed)
+            } catch(feedFailure:Exception) {
+                val feedMessage=feedFailure.message ?: feedFailure.javaClass.simpleName
+                error("Sumber rilis utama gagal: $apiMessage. Sumber cadangan juga gagal: $feedMessage")
+            }
+        }
         val candidates=(0 until releases.length()).mapNotNull{releases.optJSONObject(it)}
             .filter{!it.optBoolean("draft",true) && !it.optBoolean("prerelease",false)}
             .mapNotNull{r->val tag=r.optString("tag_name"); if(!tag.startsWith(PREFIX)) null else tag.removePrefix(PREFIX).toIntOrNull()?.let{Triple(it,tag,r)}}.sortedByDescending{it.first}
