@@ -83,7 +83,7 @@ object TelegramEngine {
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var currentUploadHistoryId: String? = null
-    private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     @Volatile private var currentDownloadFileId: Int? = null
     @Volatile private var previewGeneration: Long = 0L
     @Volatile private var metadataSendInFlight: Boolean = false
@@ -570,7 +570,7 @@ object TelegramEngine {
                     }
                 }
                 check(stagedFile!!.length() > 0L) { "File kosong tidak dapat diunggah." }
-                if (cancelledUploadHistoryIds.contains(historyId)) {
+                if (cancelledUploadHistoryIds.containsKey(historyId)) {
                     stagedFile!!.delete()
                     updateTransferHistory(historyId, status = "CANCELLED", message = "Upload dibatalkan.")
                     finishUploadCancelled(historyId)
@@ -1006,7 +1006,7 @@ object TelegramEngine {
             }
         }
         currentUploadHistoryId?.let {
-            if (it !in alreadySentHistoryIds) cancelledUploadHistoryIds.add(it)
+            if (it !in alreadySentHistoryIds) cancelledUploadHistoryIds.put(it, true)
             updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
             currentUploadHistoryId = null
         }
