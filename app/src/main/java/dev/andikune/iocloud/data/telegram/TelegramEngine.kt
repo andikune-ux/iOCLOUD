@@ -663,6 +663,11 @@ object TelegramEngine {
                 }
                 check(stagedFile!!.length() > 0L) { "File kosong tidak dapat diunggah." }
                 updateTransferHistory(historyId, localPath = stagedFile!!.absolutePath, totalBytes = stagedFile!!.length())
+                val stageStatus = readTransferHistory().firstOrNull { it.id == historyId }?.status
+                if (stageStatus != "RUNNING") {
+                    if (stageStatus == "CANCELLED") stagedFile!!.delete()
+                    return@Thread
+                }
                 if (cancelledUploadHistoryIds.containsKey(historyId)) {
                     stagedFile!!.delete()
                     updateTransferHistory(historyId, status = "CANCELLED", message = "Upload dibatalkan.")
@@ -671,6 +676,10 @@ object TelegramEngine {
                 }
                 val localFile = stagedFile!!
                 activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+                    if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
+                        if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED") localFile.delete()
+                        return@send
+                    }
                     if (cancelledUploadHistoryIds.contains(historyId)) {
                         localFile.delete()
                         finishUploadCancelled(historyId)
@@ -678,18 +687,20 @@ object TelegramEngine {
                     }
                     val chat = chatResult as? TdApi.Chat
                     if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
-                        localFile.delete()
                         finishUploadFailure("Channel iOCLOUD tidak valid. Upload dibatalkan.", historyId)
                         return@send
                     }
                     verifyPublishPermission(chatId) { allowed ->
+                        if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
+                            if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED") localFile.delete()
+                            return@verifyPublishPermission
+                        }
                         if (cancelledUploadHistoryIds.contains(historyId)) {
                             localFile.delete()
                             finishUploadCancelled(historyId)
                             return@verifyPublishPermission
                         }
                         if (!allowed) {
-                            localFile.delete()
                             finishUploadFailure("Izin admin untuk mengirim file tidak tersedia.", historyId)
                             return@verifyPublishPermission
                         }
@@ -1109,6 +1120,18 @@ object TelegramEngine {
         }
     }
 
+    private fun registerUploadFile(historyId: String, item: TransferHistoryItem, localFile: File, file: TdApi.File) {
+        pendingUploadPaths[file.id] = localFile
+        pendingUploadHistoryIds[file.id] = historyId
+        pendingUploadFolderIds[file.id] = item.folderId
+        pendingUploadNames[file.id] = item.fileName
+        uploadSampleBytes[file.id] = file.remote.uploadedSize
+        uploadSampleAt[file.id] = System.currentTimeMillis()
+        updateTransferHistory(historyId, telegramFileId = file.id,
+            totalBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()).coerceAtLeast(localFile.length()))
+        if (file.remote.isUploadingCompleted) completeUploadFile(file) else handleUploadFileUpdate(file)
+    }
+
     fun pauseUpload(historyId: String) {
         val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return
         if (item.direction != "UPLOAD" || item.status != "RUNNING") return
@@ -1129,8 +1152,15 @@ object TelegramEngine {
             val tdFile = result as? TdApi.File
             if (tdFile == null) {
                 val error = result as? TdApi.Error
-                updateTransferHistory(historyId, status = "FAILED",
-                    message = "Upload tidak dapat dilanjutkan: " + (error?.message ?: "file tidak dikenali"))
+                if (item.telegramFileId != null) {
+                    activeClient.send(TdApi.UploadFile(TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32)) { fallback ->
+                        val retryFile = fallback as? TdApi.File
+                        if (retryFile == null) {
+                            val retryError = fallback as? TdApi.Error
+                            updateTransferHistory(historyId, status = "FAILED", message = "Upload gagal dilanjutkan: " + (retryError?.message ?: error?.message ?: "file tidak dikenali"))
+                        } else registerUploadFile(historyId, item, file, retryFile)
+                    }
+                } else updateTransferHistory(historyId, status = "FAILED", message = "Upload tidak dapat dilanjutkan: " + (error?.message ?: "file tidak dikenali"))
                 return@send
             }
             pendingUploadPaths[tdFile.id] = file
@@ -1201,6 +1231,7 @@ object TelegramEngine {
             it.direction == "UPLOAD" && it.status == "RUNNING" && (historyId == null || it.id == historyId)
         }
         activeItems.forEach { item ->
+            cancelledUploadHistoryIds[item.id] = true
             item.telegramFileId?.let { fileId ->
                 client?.send(TdApi.CancelUploadFile(fileId)) { }
                 pendingUploadPaths.remove(fileId)
