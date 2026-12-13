@@ -254,7 +254,7 @@ object TelegramEngine {
             isCreatingChannel = true, isBusy = true,
             channelMessage = "Memastikan channel iOCLOUD belum tersedia…"
         )
-        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, 100)) { result ->
+        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, null, 100)) { result ->
             if (result !is TdApi.Chats) {
                 finishCreateFailure((result as? TdApi.Error)?.message ?: "Tidak dapat memeriksa channel yang sudah ada.")
                 return@send
