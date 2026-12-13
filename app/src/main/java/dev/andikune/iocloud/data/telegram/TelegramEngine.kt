@@ -977,6 +977,7 @@ object TelegramEngine {
         activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
             val chat = chatResult as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                DownloadLocationManager.discard(context, targetUri)
                 finishDownloadFailure("Channel iOCLOUD tidak valid. Download dibatalkan.")
                 return@send
             }
