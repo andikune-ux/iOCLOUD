@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest main-branch run. Jobs inside the active run remain parallel.
+# This prevents rapid commits from starting several expensive TDLib native builds.
+concurrency:
+  group: iocloud-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tdlib-runtime:
     name: Build TDLib for Android 6 (API 23)
@@ -27,16 +33,16 @@ jobs:
         with:
           cmdline-tools-version: 15859902
           packages: "ndk;28.2.13676358 cmake;3.22.1 platforms;android-34"
-      - name: Restore cached TDLib native build
+      - name: Restore cached TDLib runtime binaries
+        id: tdlib-runtime-cache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/iocloud-tdlib-build
-          key: tdlib-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v1
+          path: ${{ runner.temp }}/iocloud-tdlib-runtime-cache
+          key: tdlib-runtime-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v2
       - name: Install TDLib native build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes gperf php-cli ninja-build
-      - name: Build pinned TDLib API 23 runtime
+        if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
+        run: sudo apt-get install --yes gperf php-cli ninja-build
+      - name: Build or restore pinned TDLib API 23 runtime
         run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
       - name: Upload TDLib runtime
         uses: actions/upload-artifact@v4
