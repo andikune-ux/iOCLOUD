@@ -169,7 +169,7 @@ internal fun AppUpdateSection(){
                         finally{busy=false}
                     }},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Unduh pembaruan")}
                 } else {
-                    Button(onClick={runCatching{UpdateManager.install(c,apk!!)}.onFailure{error=it.message},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
+                    Button(onClick={runCatching{UpdateManager.install(c,apk!!)}.onFailure{error=it.message}},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
                 }
             }
             TextButton(onClick={checkNow()},enabled=!busy){Text("Periksa lagi")}
