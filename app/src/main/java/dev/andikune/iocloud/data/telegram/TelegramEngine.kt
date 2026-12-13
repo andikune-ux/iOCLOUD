@@ -326,7 +326,7 @@ object TelegramEngine {
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
      */
-    fun refreshChannelFiles(limit: Int = 100) {
+    fun refreshChannelFiles(limit: Int = 1000) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
