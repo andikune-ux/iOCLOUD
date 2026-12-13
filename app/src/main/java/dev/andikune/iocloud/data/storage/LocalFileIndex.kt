@@ -92,15 +92,15 @@ class LocalFileIndex(context: Context) {
 
     @Synchronized
     fun all(includeTrash: Boolean = false): List<CloudFileRecord> =
-        readAll().filter { includeTrash || it.deletedAt == null }
+        database.readFiles(includeTrash)
 
     @Synchronized
     fun inFolder(folderId: String?): List<CloudFileRecord> =
-        readAll().filter { it.deletedAt == null && it.folderId == folderId }
+        database.readFilesInFolder(folderId)
 
     @Synchronized
     fun trash(): List<CloudFileRecord> =
-        readAll().filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
+        database.readTrash()
 
     @Synchronized
     fun upsert(record: CloudFileRecord) {
