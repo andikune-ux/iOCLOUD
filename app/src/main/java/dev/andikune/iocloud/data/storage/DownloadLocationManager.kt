@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.media.MediaScannerConnection
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -114,6 +116,32 @@ object DownloadLocationManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.authority == MediaStore.AUTHORITY) {
             val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             context.contentResolver.update(uri, values, null, null)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            val metadata = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE),
+                    null, null, null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) null else {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val mimeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                        (if (nameIndex >= 0) cursor.getString(nameIndex) else null) to
+                            (if (mimeIndex >= 0) cursor.getString(mimeIndex) else null)
+                    }
+                }
+            }.getOrNull()
+            val name = metadata?.first?.takeIf { it.isNotBlank() } ?: return
+            val folder = category(name, metadata.second)
+            @Suppress("DEPRECATION")
+            val file = File(Environment.getExternalStorageDirectory(), "$ROOT/$folder/$name")
+            if (file.isFile) {
+                MediaScannerConnection.scanFile(
+                    context, arrayOf(file.absolutePath), arrayOf(metadata.second), null
+                )
+            }
         }
     }
 
