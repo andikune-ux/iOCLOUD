@@ -918,9 +918,11 @@ object TelegramEngine {
         val activeClient = client
         val alreadySentHistoryIds = pendingUploadHistoryIds.values.toSet()
         pendingUploadPaths.keys.toList().forEach { fileId ->
-            localIndex().all(includeTrash = true)
-                .firstOrNull { it.telegramFileId == fileId }
-                ?.let { record -> deleteChannelMessageIfVerified(mutableState.value.channelChatId ?: 0L, record.telegramMessageId) }
+            runCatching {
+                localIndex().all(includeTrash = true)
+                    .firstOrNull { it.telegramFileId == fileId }
+                    ?.let { record -> deleteChannelMessageIfVerified(mutableState.value.channelChatId ?: 0L, record.telegramMessageId) }
+            }
             pendingUploadPaths.remove(fileId)?.delete()
             pendingUploadHistoryIds.remove(fileId)?.let {
                 updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
