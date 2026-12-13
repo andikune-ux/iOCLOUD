@@ -2,6 +2,7 @@ package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.compose.material3.Switch
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +63,10 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var showLogoutConfirmation by remember { mutableStateOf(false) }
+    val profileBitmap = remember(telegramState.profilePhotoPath) {
+        telegramState.profilePhotoPath?.let { path -> BitmapFactory.decodeFile(path)?.asImageBitmap() }
+    }
 
     LaunchedEffect(context) {
         val saved = runCatching { store.load() }.getOrNull()
@@ -66,6 +76,29 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         } else if (telegramState.stage == TelegramEngine.AuthStage.ERROR) {
             status = telegramState.message
         }
+    }
+
+    if (showLogoutConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmation = false },
+            title = { Text("Logout akun Telegram?") },
+            text = {
+                Text(
+                    "Sesi akun ini akan benar-benar diakhiri dari iOCLOUD. File yang sudah tersimpan di channel Telegram tetap berada di akun Telegram. Untuk memakai akun lain, hubungkan kembali setelah logout selesai."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirmation = false
+                        TelegramEngine.logout()
+                    }
+                ) { Text("Logout") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirmation = false }) { Text("Batal") }
+            }
+        )
     }
 
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
@@ -90,11 +123,13 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                         Icon(Icons.Outlined.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(
-                        "Channel Telegram bernama persis iOCLOUD menjadi satu-satunya ruang penyimpanan file. iOCLOUD tidak membaca media dari chat, grup, bot, atau channel Telegram lainnya.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (telegramState.stage != TelegramEngine.AuthStage.READY) {
+                        Text(
+                            "Channel Telegram bernama persis iOCLOUD menjadi satu-satunya ruang penyimpanan file. iOCLOUD tidak membaca media dari chat, grup, bot, atau channel Telegram lainnya.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     when (telegramState.stage) {
                         TelegramEngine.AuthStage.READY -> {
@@ -108,13 +143,24 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(30.dp)
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    if (profileBitmap != null) {
+                                        Image(
+                                            bitmap = profileBitmap,
+                                            contentDescription = "Foto profil akun Telegram",
+                                            modifier = Modifier.size(64.dp).clip(CircleShape)
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Outlined.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
                                         Text("Akun Telegram terverifikasi", style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             telegramState.accountName.ifBlank { "Akun Telegram" },
@@ -128,6 +174,11 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     }
                                 }
                             }
+                            Button(
+                                onClick = { showLogoutConfirmation = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !telegramState.isBusy
+                            ) { Text("Logout akun Telegram") }
                         }
 
                         TelegramEngine.AuthStage.INITIALIZING -> {
