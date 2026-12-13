@@ -174,7 +174,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    telegramState.cloudMessage,
+                                    telegramState.channelMessage,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
