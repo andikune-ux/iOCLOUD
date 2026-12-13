@@ -187,13 +187,14 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             path = previewPath,
             mimeType = telegram.previewMimeType,
             fileName = telegram.previewFileName,
-            onDismiss = { TelegramEngine.dismissImagePreview() }
+            onDismiss = { TelegramEngine.dismissImagePreview() },
+            developerModeEnabled = developerModeEnabled
         )
     }
     if (folderDialog) {
         AlertDialog(
             onDismissRequest = { folderDialog = false },
-            title = { Text(if (editingFolder == null) "Buat folder" else "Ubah nama folder") },
+            title = { DeveloperSelectionContainer(developerModeEnabled) { Text(if (editingFolder == null) "Buat folder" else "Ubah nama folder") } },
             text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true, label = { Text("Nama folder") }) },
             confirmButton = {
                 TextButton(onClick = {
@@ -210,7 +211,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Hapus permanen?") },
-            text = { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") },
+            text = { DeveloperSelectionContainer(developerModeEnabled) { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") } },
             confirmButton = {
                 TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
             },
@@ -304,10 +305,12 @@ private fun MediaPreviewDialog(
     path: String,
     mimeType: String,
     fileName: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    developerModeEnabled: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(20.dp)) {
+            DeveloperSelectionContainer(enabled = developerModeEnabled) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -384,6 +387,7 @@ private fun MediaPreviewDialog(
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
                     Text("Tutup")
                 }
+            }
             }
         }
     }
