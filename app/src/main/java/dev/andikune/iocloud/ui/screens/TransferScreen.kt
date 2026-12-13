@@ -213,6 +213,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             }
         }
     }
+    }
 }
 
 @Composable
