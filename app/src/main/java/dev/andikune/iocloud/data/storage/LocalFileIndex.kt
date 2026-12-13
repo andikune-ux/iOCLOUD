@@ -111,7 +111,7 @@ class LocalFileIndex(context: Context) {
                 val position = latest.indexOfFirst { it.telegramMessageId == record.telegramMessageId }
                 if (position >= 0) {
                     latest[position] = latest[position].copy(
-                        folderId = event.folderId,
+                        folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) },
                         deletedAt = event.deletedAt
                     )
                     persist(latest)
@@ -177,9 +177,10 @@ class LocalFileIndex(context: Context) {
 
     private fun isFolderDeletedAfter(folderId: String, event: ChannelMetadataEvent): Boolean {
         val folderRevision = readRevision("folder:$folderId") ?: return false
-        return folderRevision.first > event.updatedAt ||
-            (folderRevision.first == event.updatedAt && folderRevision.second > event.actorId &&
-                readFolders().none { it.id == folderId })
+        return readFolders().none { it.id == folderId } && (
+            folderRevision.first > event.updatedAt ||
+                (folderRevision.first == event.updatedAt && folderRevision.second > event.actorId)
+            )
     }
 
     private fun isNewer(key: String, event: ChannelMetadataEvent): Boolean {
