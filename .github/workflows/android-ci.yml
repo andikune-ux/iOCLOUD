@@ -10,10 +10,7 @@ on:
 permissions:
   contents: read
 
-# Keep one current main-branch validation; superseded commits are cancelled, while build, tests, and lint remain parallel jobs.
-concurrency:
-  group: iocloud-ci-${{ github.ref }}
-  cancel-in-progress: true
+# Setiap commit divalidasi secara independen. Build, unit test, dan lint berjalan paralel.
 
 jobs:
   build:
