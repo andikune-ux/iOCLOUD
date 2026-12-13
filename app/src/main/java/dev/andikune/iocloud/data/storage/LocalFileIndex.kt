@@ -66,7 +66,7 @@ class LocalFileIndex(context: Context) {
     fun deleteFolder(folderId: String) {
         val folders = readFolders()
         require(folders.any { it.id == folderId }) { "Folder tidak ditemukan." }
-        check(readAll().none { it.folderId == folderId && it.deletedAt == null }) {
+        check(readAll().none { it.folderId == folderId }) {
             "Folder masih berisi file. Pindahkan file terlebih dahulu."
         }
         persistFolders(folders.filterNot { it.id == folderId })
