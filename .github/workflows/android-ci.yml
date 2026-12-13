@@ -63,8 +63,16 @@ jobs:
             echo "::error::IOCLOUD_KEYSTORE_BASE64 bukan Base64 keystore yang valid."
             exit 1
           fi
-          if [[ ! -s "$KEYSTORE_PATH" ]] || ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$IOCLOUD_STORE_PASSWORD" -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore atau kredensial signing tidak valid."
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::File keystore hasil decode kosong."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$IOCLOUD_STORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Password keystore tidak cocok, atau data keystore Base64 bukan keystore permanen yang valid."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$IOCLOUD_STORE_PASSWORD" -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore berhasil dibuka, tetapi IOCLOUD_KEY_ALIAS tidak ditemukan. Periksa Secret alias."
             exit 1
           fi
 
