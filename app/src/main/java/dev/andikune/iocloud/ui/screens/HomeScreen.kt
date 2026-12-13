@@ -39,7 +39,8 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 @Composable
 fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
-    val isConnected = telegramState.stage == TelegramEngine.AuthStage.READY
+    val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
+    val isCloudConnected = telegramState.cloudConnected
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -85,9 +86,23 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)) {
-                        Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.padding(8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (isCloudConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                            contentDescription = null,
+                            modifier = Modifier.padding(8.dp).size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    Text("CLOUD BELUM TERHUBUNG", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        when {
+                            isCloudConnected -> "SAVED MESSAGES TERHUBUNG"
+                            isTelegramAuthenticated -> "AKUN TERHUBUNG · CLOUD BELUM SIAP"
+                            telegramState.stage == TelegramEngine.AuthStage.INITIALIZING -> "MENGHUBUNGKAN CLOUD…"
+                            else -> "CLOUD BELUM TERHUBUNG"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 Text(
                     "Semua file, satu tempat.",
@@ -95,12 +110,19 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    "Hubungkan Telegram untuk mulai menggunakan Saved Messages sebagai penyimpanan pribadi.",
+                    when {
+                        isCloudConnected -> "Saved Messages akun Telegram berhasil dijangkau. Koneksi cloud sudah terverifikasi."
+                        isTelegramAuthenticated -> telegramState.cloudMessage
+                        else -> "Hubungkan Telegram untuk mulai menggunakan Saved Messages sebagai penyimpanan pribadi."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )
-                Button(onClick = onOpenFiles, shape = RoundedCornerShape(14.dp)) {
-                    Text("Jelajahi ruang file")
+                Button(
+                    onClick = if (isCloudConnected) onOpenFiles else onOpenSettings,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (isCloudConnected) "Jelajahi ruang file" else "Periksa koneksi Telegram")
                 }
             }
         }
@@ -119,7 +141,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                 ) {
                     Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         Icon(
-                            if (isConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                            if (isTelegramAuthenticated) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
                             contentDescription = null,
                             modifier = Modifier.padding(12.dp).size(24.dp),
                             tint = MaterialTheme.colorScheme.primary
@@ -137,7 +159,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    "Akun berhasil diverifikasi. Integrasi cloud siap dilanjutkan.",
+                                    telegramState.cloudMessage,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -179,7 +201,7 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                         }
                     }
                 }
-                if (!isConnected) {
+                if (!isTelegramAuthenticated || !isCloudConnected) {
                     androidx.compose.material3.TextButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
