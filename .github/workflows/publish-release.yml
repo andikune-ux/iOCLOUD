@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: iocloud-release-${{ github.event.workflow_run.id }}
+  group: iocloud-release-main
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +42,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$CURRENT_MAIN_SHA" != "$HEAD_SHA" ]; then
+            echo "Melewati publikasi commit lama ${HEAD_SHA}; main saat ini ${CURRENT_MAIN_SHA}."
+            exit 0
+          fi
           mapfile -d '' APKS < <(find release-assets -type f -name '*.apk' -print0 | sort -z)
           test "${#APKS[@]}" -gt 0
           VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
