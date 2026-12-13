@@ -62,7 +62,6 @@ jobs:
         env:
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           REPOSITORY: ${{ github.repository }}
-          VERSION: ${{ github.event.workflow_run.head_branch }}
         shell: bash
         run: |
           set -euo pipefail
