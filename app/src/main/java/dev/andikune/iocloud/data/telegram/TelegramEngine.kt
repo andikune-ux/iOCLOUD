@@ -44,7 +44,19 @@ object TelegramEngine {
         val previewMimeType: String = "",
         val previewFileName: String = "",
         val thumbnailPaths: Map<String, String> = emptyMap(),
-        val previewMessage: String = ""
+        val previewMessage: String = "",
+        val transferHistory: List<TransferHistoryItem> = emptyList()
+    )
+
+    data class TransferHistoryItem(
+        val id: String,
+        val direction: String,
+        val fileName: String,
+        val cloudFileId: String?,
+        val status: String,
+        val progress: Int,
+        val message: String,
+        val updatedAt: Long
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -64,6 +76,9 @@ object TelegramEngine {
     private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
+    private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
 
     @Synchronized
     fun connect(context: Context) {
@@ -455,6 +470,8 @@ object TelegramEngine {
             return
         }
 
+        val historyId = java.util.UUID.randomUUID().toString()
+        addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis()))
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
             var stagedFile: File? = null
@@ -471,6 +488,7 @@ object TelegramEngine {
                     }
                 }
                 val safeName = displayName.substringAfterLast('/').take(180).ifBlank { "file_" + System.currentTimeMillis() }
+                updateTransferHistory(historyId, fileName = safeName, message = "Menyiapkan $safeName…")
                 require(declaredSize < 0L || declaredSize <= MAX_UPLOAD_BYTES) { "File melebihi batas unggah 2 GB." }
                 val staging = File(context.filesDir, "iocloud/uploads")
                 check(staging.exists() || staging.mkdirs()) { "Folder sementara upload gagal dibuat." }
@@ -514,8 +532,10 @@ object TelegramEngine {
                             if (message == null || record == null) {
                                 localFile.delete()
                                 val error = sendResult as? TdApi.Error
-                                finishUploadFailure(error?.message?.let { "Telegram menolak upload: " + it }
-                                    ?: "Telegram tidak mengembalikan data file yang valid.")
+                                val message = error?.message?.let { "Telegram menolak upload: " + it }
+                                    ?: "Telegram tidak mengembalikan data file yang valid."
+                                updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
+                                finishUploadFailure(message)
                                 refreshChannelFiles()
                                 return@send
                             }
@@ -523,10 +543,14 @@ object TelegramEngine {
                                 val index = localIndex()
                                 index.upsert(record)
                                 pendingUploadPaths[record.telegramFileId] = localFile
+                                pendingUploadHistoryIds[record.telegramFileId] = historyId
+                                updateTransferHistory(historyId, cloudFileId = record.id, fileName = record.fileName, message = "Mengunggah ${record.fileName}…")
                                 publishLocalIndex(index, "File dikirim; menunggu konfirmasi upload Telegram.")
                                 val uploaded = (message.content as? TdApi.MessageDocument)?.document?.document
                                 if (uploaded?.remote?.isUploadingCompleted == true) {
                                     pendingUploadPaths.remove(record.telegramFileId)?.delete()
+                                    pendingUploadHistoryIds.remove(record.telegramFileId)
+                                    updateTransferHistory(historyId, status = "COMPLETED", progress = 100, message = "Upload selesai.")
                                     mutableState.value = mutableState.value.copy(
                                         isUploadingFile = false, uploadProgress = 100,
                                         uploadMessage = "Upload selesai: " + record.fileName
@@ -539,14 +563,19 @@ object TelegramEngine {
                             }.onFailure { error ->
                                 localFile.delete()
                                 pendingUploadPaths.remove(record.telegramFileId)
-                                finishUploadFailure(error.message ?: "Indeks file gagal diperbarui.")
+                                pendingUploadHistoryIds.remove(record.telegramFileId)
+                                val message = error.message ?: "Indeks file gagal diperbarui."
+                                updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
+                                finishUploadFailure(message)
                             }
                         }
                     }
                 }
             } catch (error: Exception) {
                 stagedFile?.delete()
-                finishUploadFailure(error.message ?: "File gagal disiapkan untuk upload.")
+                val message = error.message ?: "File gagal disiapkan untuk upload."
+                updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
+                finishUploadFailure(message)
             }
         }.start()
     }
@@ -676,18 +705,25 @@ object TelegramEngine {
                 finishDownloadFailure("Channel iOCLOUD tidak valid. Download dibatalkan.")
                 return@send
             }
+            val historyId = java.util.UUID.randomUUID().toString()
+            pendingDownloadHistoryIds[record.telegramFileId] = historyId
+            addTransferHistory(TransferHistoryItem(historyId, "DOWNLOAD", record.fileName, record.id, "RUNNING", 0, "Menyiapkan download…", System.currentTimeMillis()))
             pendingDownloadDestinations[record.telegramFileId] = destinationUri
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
                 val file = result as? TdApi.File
                 if (file == null) {
                     pendingDownloadDestinations.remove(record.telegramFileId)
                     val error = result as? TdApi.Error
-                    finishDownloadFailure(error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download.")
+                    val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
+                    finishDownloadFailure(message)
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
                 } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
                     pendingDownloadDestinations.remove(record.telegramFileId)
-                    finishDownloadFailure("Telegram tidak menyediakan salinan file yang dapat diunduh. Sinkronkan ulang channel lalu coba lagi.")
+                    val message = "Telegram tidak menyediakan salinan file yang dapat diunduh. Sinkronkan ulang channel lalu coba lagi."
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
+                    finishDownloadFailure(message)
                 } else {
                     mutableState.value = mutableState.value.copy(
                         isDownloadingFile = true,
@@ -726,6 +762,7 @@ object TelegramEngine {
             pendingDownloadDestinations.remove(file.id)
             finishDownloadFailure("Download dihentikan Telegram karena file tidak lagi tersedia.")
         } else {
+            pendingDownloadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunduh file dari iOCLOUD… $progress%") }
             mutableState.value = mutableState.value.copy(
                 isDownloadingFile = true,
                 downloadProgress = progress,
@@ -750,6 +787,7 @@ object TelegramEngine {
                 check(source.isFile && source.length() > 0L) { "File hasil download Telegram tidak ditemukan." }
                 val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Lokasi tujuan tidak dapat dibuka.")
                 source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
+                pendingDownloadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Download selesai.") }
                 mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 100, downloadMessage = "Download selesai dan file disimpan ke lokasi pilihan.")
             } catch (error: Exception) {
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
@@ -773,10 +811,12 @@ object TelegramEngine {
         val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.remote.isUploadingCompleted) {
             pendingUploadPaths.remove(file.id)?.delete()
+            pendingUploadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Upload selesai.") }
             mutableState.value = mutableState.value.copy(
                 isUploadingFile = false, uploadProgress = 100, uploadMessage = "Upload selesai."
             )
         } else {
+            pendingUploadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunggah file ke iOCLOUD… $progress%") }
             mutableState.value = mutableState.value.copy(
                 isUploadingFile = true, uploadProgress = progress,
                 uploadMessage = "Mengunggah file ke iOCLOUD… " + progress + "%"
@@ -788,6 +828,101 @@ object TelegramEngine {
         mutableState.value = mutableState.value.copy(
             isUploadingFile = false, uploadProgress = 0, uploadMessage = message
         )
+    }
+
+
+    fun cancelUpload() {
+        val entry = pendingUploadPaths.entries.firstOrNull() ?: return
+        val fileId = entry.key
+        val activeClient = client
+        if (activeClient != null) activeClient.send(TdApi.CancelUploadFile(fileId)) { }
+        pendingUploadPaths.remove(fileId)?.delete()
+        pendingUploadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.") }
+        mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+    }
+
+    fun cancelDownload() {
+        val entry = pendingDownloadDestinations.entries.firstOrNull() ?: return
+        val fileId = entry.key
+        val activeClient = client
+        if (activeClient != null) activeClient.send(TdApi.CancelDownloadFile(fileId)) { }
+        pendingDownloadDestinations.remove(fileId)
+        pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Download dibatalkan.") }
+        mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = "Download dibatalkan.")
+    }
+
+    private fun addTransferHistory(item: TransferHistoryItem) {
+        val context = appContext ?: return
+        val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
+        val items = readTransferHistory().filterNot { it.id == item.id }
+        persistTransferHistory(prefs, (listOf(item) + items).take(50))
+    }
+
+    private fun updateTransferHistory(
+        id: String,
+        status: String? = null,
+        progress: Int? = null,
+        message: String? = null,
+        fileName: String? = null,
+        cloudFileId: String? = null
+    ) {
+        val context = appContext ?: return
+        val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
+        val updated = readTransferHistory().map { item ->
+            if (item.id != id) item else item.copy(
+                status = status ?: item.status,
+                progress = progress ?: item.progress,
+                message = message ?: item.message,
+                fileName = fileName ?: item.fileName,
+                cloudFileId = cloudFileId ?: item.cloudFileId,
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        persistTransferHistory(prefs, updated)
+    }
+
+    private fun readTransferHistory(): List<TransferHistoryItem> {
+        val context = appContext ?: return emptyList()
+        val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
+        val raw = prefs.getString("items", null) ?: return emptyList()
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                TransferHistoryItem(
+                    id = item.getString("id"),
+                    direction = item.getString("direction"),
+                    fileName = item.getString("file_name"),
+                    cloudFileId = item.optString("cloud_file_id").takeIf { it.isNotBlank() },
+                    status = item.getString("status"),
+                    progress = item.optInt("progress"),
+                    message = item.optString("message"),
+                    updatedAt = item.optLong("updated_at")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistTransferHistory(
+        prefs: android.content.SharedPreferences,
+        items: List<TransferHistoryItem>
+    ) {
+        val array = org.json.JSONArray()
+        items.forEach { item ->
+            array.put(org.json.JSONObject().apply {
+                put("id", item.id)
+                put("direction", item.direction)
+                put("file_name", item.fileName)
+                put("cloud_file_id", item.cloudFileId)
+                put("status", item.status)
+                put("progress", item.progress)
+                put("message", item.message)
+                put("updated_at", item.updatedAt)
+            })
+        }
+        if (prefs.edit().putString("items", array.toString()).commit()) {
+            mutableState.value = mutableState.value.copy(transferHistory = items)
+        }
     }
 
     private fun localIndex(): LocalFileIndex {
