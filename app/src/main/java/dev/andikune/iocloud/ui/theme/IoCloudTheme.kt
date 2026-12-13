@@ -8,29 +8,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val CloudDarkColors = darkColorScheme(
-    primary = Color(0xFF9BC7FF),
-    onPrimary = Color(0xFF00315F),
-    secondary = Color(0xFFB9C8DC),
-    background = Color(0xFF101318),
-    surface = Color(0xFF171C22),
-    surfaceVariant = Color(0xFF252C35),
-    onBackground = Color(0xFFE2E7EF),
-    onSurface = Color(0xFFE2E7EF),
-    onSurfaceVariant = Color(0xFFB7C1CE),
-    outline = Color(0xFF46515E)
+    primary = Color(0xFF9BBEFF),
+    onPrimary = Color(0xFF102F59),
+    primaryContainer = Color(0xFF203D64),
+    onPrimaryContainer = Color(0xFFE0ECFF),
+    secondary = Color(0xFFB8C9E2),
+    background = Color(0xFF10141B),
+    surface = Color(0xFF191F28),
+    surfaceVariant = Color(0xFF252E3A),
+    onBackground = Color(0xFFE8EDF5),
+    onSurface = Color(0xFFE8EDF5),
+    onSurfaceVariant = Color(0xFFB2BECE),
+    outline = Color(0xFF465365)
 )
 
 private val CloudLightColors = lightColorScheme(
-    primary = Color(0xFF245D9C),
+    primary = Color(0xFF315F9D),
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFE1ECFA),
+    onPrimaryContainer = Color(0xFF18385F),
     secondary = Color(0xFF52677F),
-    background = Color(0xFFF6F8FB),
+    background = Color(0xFFF4F6F9),
     surface = Color.White,
-    surfaceVariant = Color(0xFFEAF0F6),
+    surfaceVariant = Color(0xFFE9EEF4),
     onBackground = Color(0xFF17212B),
     onSurface = Color(0xFF17212B),
-    onSurfaceVariant = Color(0xFF526170),
-    outline = Color(0xFFCCD5DF)
+    onSurfaceVariant = Color(0xFF596777),
+    outline = Color(0xFFD1D9E2)
 )
 
 @Composable
