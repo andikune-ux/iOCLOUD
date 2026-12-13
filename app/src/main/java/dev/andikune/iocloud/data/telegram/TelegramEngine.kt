@@ -859,7 +859,7 @@ object TelegramEngine {
         val entry = pendingDownloadDestinations.entries.firstOrNull() ?: return
         val fileId = entry.key
         val activeClient = client
-        if (activeClient != null) activeClient.send(TdApi.CancelDownloadFile(fileId)) { }
+        if (activeClient != null) activeClient.send(TdApi.CancelDownloadFile(fileId, false)) { }
         pendingDownloadDestinations.remove(fileId)
         pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "CANCELLED", message = "Download dibatalkan.") }
         mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = "Download dibatalkan.")
