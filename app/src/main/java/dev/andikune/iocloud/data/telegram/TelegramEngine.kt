@@ -468,21 +468,21 @@ object TelegramEngine {
                     isSyncingFiles = false,
                     syncMessage = "Identitas channel berubah atau tidak valid. Hubungkan ulang channel iOCLOUD."
                 )
-                return@send
+                return@chatResult
             }
             val context = appContext
             if (context == null) {
                 mutableState.value = mutableState.value.copy(
                     isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
                 )
-                return@send
+                return@chatResult
             }
             val fileIndex = runCatching { LocalFileIndex(context) }.getOrElse { error ->
                 mutableState.value = mutableState.value.copy(
                     isSyncingFiles = false,
                     syncMessage = error.message ?: "Indeks lokal tidak dapat dibuka."
                 )
-                return@send
+                return@chatResult
             }
             val previousCursor = loadHistoryCursor(chatId)
             val savedCursor = if (continueHistory) previousCursor else 0L
@@ -679,17 +679,17 @@ object TelegramEngine {
                 activeClient.send(TdApi.GetChat(chatId)) chatResult@{ chatResult ->
                     if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
                         if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED") localFile.delete()
-                        return@send
+                        return@chatResult
                     }
                     if (cancelledUploadHistoryIds.contains(historyId)) {
                         localFile.delete()
                         finishUploadCancelled(historyId)
-                        return@send
+                        return@chatResult
                     }
                     val chat = chatResult as? TdApi.Chat
                     if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
                         finishUploadFailure("Channel iOCLOUD tidak valid. Upload dibatalkan.", historyId)
-                        return@send
+                        return@chatResult
                     }
                     verifyPublishPermission(chatId) permissionResult@{ allowed ->
                         if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
