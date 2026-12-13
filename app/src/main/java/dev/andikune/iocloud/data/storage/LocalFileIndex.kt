@@ -5,10 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/**
- * Persistent local index for files stored in the dedicated iOCLOUD Telegram channel.
- * The index stores metadata only; file bytes remain in Telegram.
- */
 data class VirtualFolder(
     val id: String,
     val name: String,
@@ -94,7 +90,6 @@ class LocalFileIndex(context: Context) {
         require(record.sizeBytes >= 0L) { "Ukuran file tidak valid." }
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
-        // History refresh preserves local decisions; pending cloud events are applied below.
         val merged = if (existing == null) record else record.copy(
             folderId = existing.folderId ?: record.folderId,
             deletedAt = existing.deletedAt
@@ -107,14 +102,18 @@ class LocalFileIndex(context: Context) {
         if (pendingRaw != null) {
             val event = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + pendingRaw)
             if (event != null) {
-                val latest = readAll()
-                val position = latest.indexOfFirst { it.telegramMessageId == record.telegramMessageId }
-                if (position >= 0) {
-                    latest[position] = latest[position].copy(
-                        folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) },
-                        deletedAt = event.deletedAt
-                    )
-                    persist(latest)
+                if (event.kind == "file_delete") {
+                    permanentlyDeleteByMessageId(record.telegramMessageId)
+                } else {
+                    val latest = readAll()
+                    val position = latest.indexOfFirst { it.telegramMessageId == record.telegramMessageId }
+                    if (position >= 0) {
+                        latest[position] = latest[position].copy(
+                            folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) },
+                            deletedAt = event.deletedAt
+                        )
+                        persist(latest)
+                    }
                 }
             }
             preferences.edit().remove(pendingKey).apply()
@@ -138,12 +137,20 @@ class LocalFileIndex(context: Context) {
                 if (!isNewer("folder:${event.entityId}", event)) return
                 val name = event.name?.trim()?.takeIf { it.isNotEmpty() } ?: return
                 val folders = readFolders()
-                val conflict = folders.firstOrNull {
-                    it.id != event.entityId && it.name.equals(name, ignoreCase = true)
+                val incoming = VirtualFolder(event.entityId, name, event.createdAt)
+                val conflicts = folders.filter {
+                    it.id != event.entityId && (
+                        it.name.equals(name, ignoreCase = true) ||
+                            it.name.startsWith("$name (", ignoreCase = true)
+                    )
                 }
-                val safeName = if (conflict == null) name else "$name (${event.entityId.take(4)})"
-                val folder = VirtualFolder(event.entityId, safeName, event.createdAt)
-                persistFolders(folders.filterNot { it.id == event.entityId } + folder)
+                val resolved = if (conflicts.isEmpty()) listOf(incoming) else {
+                    (conflicts + incoming).map { folder ->
+                        folder.copy(name = "$name (${folder.id.take(6)})")
+                    }
+                }
+                val replacedIds = resolved.map { it.id }.toSet()
+                persistFolders(folders.filterNot { it.id in replacedIds } + resolved)
                 saveRevision("folder:${event.entityId}", event.updatedAt, event.actorId)
             }
             "folder_delete" -> {
@@ -172,12 +179,22 @@ class LocalFileIndex(context: Context) {
                 }
                 saveRevision("file:${event.telegramMessageId}", event.updatedAt, event.actorId)
             }
+            "file_delete" -> {
+                if (!isNewer("file:${event.telegramMessageId}", event)) return
+                permanentlyDeleteByMessageId(event.telegramMessageId)
+                saveRevision("file:${event.telegramMessageId}", event.updatedAt, event.actorId)
+            }
         }
     }
 
+    private fun permanentlyDeleteByMessageId(messageId: Long) {
+        val records = readAll()
+        val retained = records.filterNot { it.telegramMessageId == messageId }
+        if (retained.size != records.size) persist(retained)
+        preferences.edit().remove(pendingFileKey(messageId)).apply()
+    }
+
     private fun isFolderDeletedAfter(folderId: String, event: ChannelMetadataEvent): Boolean {
-        // Folder IDs are never reused. Once a delete revision is known, stale offline
-        // file-state events must not resurrect references to that deleted folder.
         return readFolders().none { it.id == folderId } &&
             readRevision("folder:$folderId") != null
     }
@@ -191,7 +208,7 @@ class LocalFileIndex(context: Context) {
     private fun readRevision(key: String): Pair<Long, String>? {
         val raw = preferences.getString("revision_$key", null) ?: return null
         return runCatching {
-            val value = org.json.JSONObject(raw)
+            val value = JSONObject(raw)
             value.getLong("updated_at") to value.getString("actor_id")
         }.getOrNull()
     }
@@ -199,7 +216,7 @@ class LocalFileIndex(context: Context) {
     private fun saveRevision(key: String, updatedAt: Long, actorId: String) {
         preferences.edit().putString(
             "revision_$key",
-            org.json.JSONObject().put("updated_at", updatedAt).put("actor_id", actorId).toString()
+            JSONObject().put("updated_at", updatedAt).put("actor_id", actorId).toString()
         ).apply()
     }
 
@@ -228,10 +245,6 @@ class LocalFileIndex(context: Context) {
         persist(records.filterNot { it.id == fileId })
     }
 
-    /**
-     * Reconciles the local index only after a complete channel-history scan.
-     * Message IDs still present in Telegram retain their local folder and Trash metadata.
-     */
     @Synchronized
     fun removeMessagesMissingFromChannel(messageIds: Set<Long>): Int {
         val records = readAll()
