@@ -1364,8 +1364,9 @@ object TelegramEngine {
         running.filter { it.direction == "UPLOAD" }.forEach { pauseUpload(it.id) }
         val downloads = running.filter { it.direction == "DOWNLOAD" }
         if (downloads.isNotEmpty()) {
+            val activeFileId = currentDownloadFileId ?: pendingDownloadDestinations.keys().toList().firstOrNull()
             cancelDownload()
-            downloads.drop(1).forEach {
+            downloads.filter { it.telegramFileId != activeFileId }.forEach {
                 updateTransferHistory(it.id, status = "PAUSED", message = "Transfer dijeda oleh batas waktu Android. Tekan Lanjutkan.")
             }
         }
