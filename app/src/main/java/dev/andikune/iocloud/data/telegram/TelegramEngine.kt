@@ -1499,7 +1499,15 @@ object TelegramEngine {
             return
         }
         val latest = activeItems.maxByOrNull { it.updatedAt } ?: return
-        val progress = activeItems.map { it.progress.coerceIn(0, 100) }.average().toInt()
+        val knownTotal = activeItems.sumOf { it.totalBytes.coerceAtLeast(0L).toDouble() }
+        val transferred = activeItems.sumOf { item ->
+            item.transferredBytes.coerceAtLeast(0L).coerceAtMost(item.totalBytes.coerceAtLeast(0L)).toDouble()
+        }
+        val progress = if (knownTotal > 0.0) {
+            (transferred * 100.0 / knownTotal).toInt().coerceIn(0, 100)
+        } else {
+            activeItems.map { it.progress.coerceIn(0, 100) }.average().toInt()
+        }
         val speed = activeItems.sumOf { it.speedBytesPerSecond.coerceAtLeast(0L) }
         val directions = activeItems.map { it.direction }.toSet()
         val direction = when {
