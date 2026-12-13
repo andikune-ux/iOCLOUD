@@ -161,6 +161,26 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun newerOfflineFileStateCannotRestoreDeletedFolderReference() {
+        val index = newIndex()
+        val folder = index.createFolder("Arsip")
+        index.markLocalFolderRevision(folder.id, 900L, "device-a")
+        index.deleteFolder(folder.id)
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            telegramMessageId = 10L,
+            folderId = folder.id,
+            deletedAt = null,
+            updatedAt = 1_000L,
+            actorId = "offline-device"
+        ))
+        index.upsert(record())
+
+        assertNull(index.all(includeTrash = true).single().folderId)
+    }
+
+    @Test
     fun remoteFolderNameConflictGetsStableDistinctName() {
         val index = newIndex()
         index.createFolder("Dokumen")
