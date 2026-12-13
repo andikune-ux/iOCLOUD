@@ -93,9 +93,16 @@ class LocalFileIndex(context: Context) {
         if (record.folderId != null) {
             require(readFolders().any { it.id == record.folderId }) { "Folder file tidak ditemukan." }
         }
-        val records = readAll().filterNot { it.id == record.id }.toMutableList()
-        records.add(record)
-        persist(records)
+        val records = readAll()
+        val existing = records.firstOrNull { it.id == record.id }
+        // Telegram history refresh must never undo a user's local folder or Trash decision.
+        val merged = if (existing == null) record else record.copy(
+            folderId = existing.folderId ?: record.folderId,
+            deletedAt = existing.deletedAt
+        )
+        val updated = records.filterNot { it.id == record.id }.toMutableList()
+        updated.add(merged)
+        persist(updated)
     }
 
     @Synchronized
