@@ -1,0 +1,73 @@
+name: Artifact Cleanup
+
+on:
+  # Clean after every Android CI run, including failed runs.
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+  # Midnight in Indonesia (WIB, UTC+7).
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: iocloud-artifact-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Keep latest 3 artifacts per type
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete expired and older artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate "repos/${GH_REPO}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | [.id, .name, .created_at, (.expired | tostring)] | @tsv' |
+          python3 -c '
+          import collections
+          import subprocess
+          import sys
+          import os
+
+          repo = os.environ["GH_REPO"]
+          rows = []
+          for line in sys.stdin:
+              fields = line.rstrip("\\n").split("\\t")
+              if len(fields) == 4:
+                  artifact_id, name, created_at, expired = fields
+                  rows.append((artifact_id, name, created_at, expired == "true"))
+
+          # ISO-8601 timestamps sort chronologically as strings.
+          rows.sort(key=lambda item: (item[1], item[2]), reverse=True)
+          kept = collections.Counter()
+          deleted = collections.Counter()
+
+          for artifact_id, name, created_at, expired in rows:
+              if not expired and kept[name] < 3:
+                  kept[name] += 1
+                  print(f"KEEP  {name} | {artifact_id} | {created_at}")
+                  continue
+
+              subprocess.run(
+                  ["gh", "api", "--method", "DELETE",
+                   f"repos/{repo}/actions/artifacts/{artifact_id}"],
+                  check=True
+              )
+              deleted[name] += 1
+              print(f"DELETE {name} | {artifact_id} | {created_at}")
+
+          print("\\nCleanup summary:")
+          for name in sorted(set(kept) | set(deleted)):
+              print(f"{name}: kept={kept[name]}, deleted={deleted[name]}")
+          '
