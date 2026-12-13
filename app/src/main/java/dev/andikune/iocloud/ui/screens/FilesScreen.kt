@@ -40,6 +40,8 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
     var folderName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
+    var pendingRename by remember { mutableStateOf<CloudFileRecord?>(null) }
+    var renameFileName by remember { mutableStateOf("") }
     var pendingUploadFolderId by remember { mutableStateOf<String?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -166,6 +168,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                         onTrash = { TelegramEngine.moveFileToTrash(file.id) },
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
+                        onRename = { pendingRename = file; renameFileName = file.fileName },
                         onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
                         onDownload = { TelegramEngine.downloadFile(file.id) },
                         onPreview = { TelegramEngine.previewMedia(file.id) },
@@ -183,6 +186,29 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             fileName = telegram.previewFileName,
             onDismiss = { TelegramEngine.dismissImagePreview() },
             developerModeEnabled = developerModeEnabled
+        )
+    }
+    pendingRename?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingRename = null },
+            title = { Text("Ubah nama file") },
+            text = {
+                OutlinedTextField(
+                    value = renameFileName,
+                    onValueChange = { renameFileName = it },
+                    singleLine = true,
+                    label = { Text("Nama file") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    TelegramEngine.renameFile(file.id, renameFileName)
+                    pendingRename = null
+                }, enabled = renameFileName.trim().isNotEmpty() && renameFileName.trim() != file.fileName) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingRename = null }) { Text("Batal") } }
         )
     }
     if (folderDialog) {
@@ -236,6 +262,7 @@ private fun FileRow(
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
+    onRename: () -> Unit,
     onMove: (String?) -> Unit,
     onDownload: () -> Unit,
     onPreview: () -> Unit,
@@ -286,6 +313,7 @@ private fun FileRow(
                 } else {
                     if (file.mimeType.startsWith("image/") || file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/")) TextButton(onClick = onPreview) { Text("Putar / Pratinjau") }
                     TextButton(onClick = onDownload) { Text("Unduh") }
+                    TextButton(onClick = onRename) { Text("Ubah nama") }
                     TextButton(onClick = onTrash) { Text("Ke sampah") }
                     folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
                     if (file.folderId != null) TextButton(onClick = { onMove(null) }) { Text("Keluarkan") }
