@@ -208,7 +208,7 @@ object TelegramEngine {
                 deviceModel = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }
                     .joinToString(" ").ifBlank { "Android" }
                 systemVersion = Build.VERSION.RELEASE.orEmpty()
-                applicationVersion = "iOCLOUD 0.1.4"
+                applicationVersion = "iOCLOUD 0.1.5"
             })
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 mutableState.value = State(AuthStage.WAITING_PHONE, "Masukkan nomor telepon dengan kode negara, contoh +628123456789.")
