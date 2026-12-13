@@ -185,11 +185,20 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (item.status == "RUNNING" || item.progress > 0) {
-                                LinearProgressIndicator(
-                                    progress = item.progress.coerceIn(0, 100) / 100f,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                            if (item.status == "RUNNING") {
+                                LinearProgressIndicator(progress = item.progress.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth())
+                            }
+                            if (item.status == "COMPLETED") {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Outlined.CheckCircle, contentDescription = "Selesai", tint = MaterialTheme.colorScheme.primary)
+                                    Text("100% · Selesai", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            } else if (item.status == "RUNNING" || item.progress > 0) {
+                                Text(item.progress.toString() + "%", style = MaterialTheme.typography.labelSmall)
+                                val sizeText = if (item.totalBytes > 0L) formatTransferBytes(item.transferredBytes) + " / " + formatTransferBytes(item.totalBytes) else ""
+                                val speedText = if (item.speedBytesPerSecond > 0L) formatTransferBytes(item.speedBytesPerSecond) + "/s" else ""
+                                val etaText = item.etaSeconds?.let { " · sisa " + formatTransferEta(it) } ?: ""
+                                Text(listOf(sizeText, speedText + etaText).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (item.status == "FAILED" || item.status == "CANCELLED" || item.status == "PAUSED") {
