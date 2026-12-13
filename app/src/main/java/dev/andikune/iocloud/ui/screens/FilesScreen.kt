@@ -202,9 +202,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                     if (current == null) TelegramEngine.createVirtualFolder(folderName)
                     else TelegramEngine.renameVirtualFolder(current.id, folderName)
                     folderDialog = false
-                }) { Text("Simpan") }
+                }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Simpan") } }
             },
-            dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { folderDialog = false }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
         )
     }
     pendingDelete?.let { file ->
@@ -213,9 +213,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             title = { DeveloperSelectionContainer(developerModeEnabled) { Text("Hapus permanen?") } },
             text = { DeveloperSelectionContainer(developerModeEnabled) { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") } },
             confirmButton = {
-                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
+                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Hapus permanen") } }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
         )
     }
 }
