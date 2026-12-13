@@ -1,6 +1,8 @@
 package dev.andikune.iocloud.data.telegram
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.storage.CloudFileRecord
@@ -12,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 /** Telegram session plus one verified storage channel. No unrelated chat media is enumerated. */
 object TelegramEngine {
@@ -29,7 +33,10 @@ object TelegramEngine {
         val isSyncingFiles: Boolean = false,
         val syncMessage: String = "File belum disinkronkan.",
         val channelFiles: List<CloudFileRecord> = emptyList(),
-        val folders: List<VirtualFolder> = emptyList()
+        val folders: List<VirtualFolder> = emptyList(),
+        val isUploadingFile: Boolean = false,
+        val uploadProgress: Int = 0,
+        val uploadMessage: String = ""
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -44,6 +51,7 @@ object TelegramEngine {
     @Volatile private var databaseKey: ByteArray = byteArrayOf()
     @Volatile private var currentUserId: Int? = null
     @Volatile private var channelCheckInProgress = false
+    private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
 
     @Synchronized
     fun connect(context: Context) {
@@ -99,6 +107,10 @@ object TelegramEngine {
     }
 
     private fun handleUpdate(update: TdApi.Object) {
+        if (update is TdApi.UpdateFile) {
+            handleUploadFileUpdate(update.file)
+            return
+        }
         if (update !is TdApi.UpdateAuthorizationState) return
         when (val auth = update.authorizationState) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> send(TdApi.SetTdlibParameters().apply {
@@ -409,6 +421,133 @@ object TelegramEngine {
         }
     }
 
+    /** Uploads a user-selected document to the one verified iOCLOUD channel. */
+    fun uploadFile(uri: Uri) {
+        val snapshot = mutableState.value
+        val context = appContext
+        val activeClient = client
+        val chatId = snapshot.channelChatId
+        if (context == null || activeClient == null || chatId == null ||
+            !snapshot.channelConnected || snapshot.isUploadingFile
+        ) return
+
+        mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
+        Thread {
+            var stagedFile: File? = null
+            try {
+                val resolver = context.contentResolver
+                var displayName = "file_" + System.currentTimeMillis()
+                var declaredSize = -1L
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameColumn >= 0) displayName = cursor.getString(nameColumn) ?: displayName
+                        if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) declaredSize = cursor.getLong(sizeColumn)
+                    }
+                }
+                val safeName = displayName.substringAfterLast('/').take(180).ifBlank { "file_" + System.currentTimeMillis() }
+                require(declaredSize < 0L || declaredSize <= MAX_UPLOAD_BYTES) { "File melebihi batas unggah 2 GB." }
+                val staging = File(context.filesDir, "iocloud/uploads")
+                check(staging.exists() || staging.mkdirs()) { "Folder sementara upload gagal dibuat." }
+                stagedFile = File(staging, UUID.randomUUID().toString() + "_" + safeName)
+                val input = resolver.openInputStream(uri) ?: error("File tidak dapat dibaca dari perangkat.")
+                input.use { source ->
+                    FileOutputStream(stagedFile!!).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_UPLOAD_BYTES) { "File melebihi batas unggah 2 GB." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                check(stagedFile!!.length() > 0L) { "File kosong tidak dapat diunggah." }
+                val localFile = stagedFile!!
+                activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+                    val chat = chatResult as? TdApi.Chat
+                    if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                        localFile.delete()
+                        finishUploadFailure("Channel iOCLOUD tidak valid. Upload dibatalkan.")
+                        return@send
+                    }
+                    verifyPublishPermission(chatId) { allowed ->
+                        if (!allowed) {
+                            localFile.delete()
+                            finishUploadFailure("Izin admin untuk mengirim file tidak tersedia.")
+                            return@verifyPublishPermission
+                        }
+                        mutableState.value = mutableState.value.copy(uploadMessage = "Mengirim " + safeName + " ke iOCLOUD…")
+                        val document = TdApi.InputDocument(TdApi.InputFileLocal(localFile.absolutePath), null, false)
+                        val content = TdApi.InputMessageDocument(document, null)
+                        activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { sendResult ->
+                            val message = sendResult as? TdApi.Message
+                            val record = message?.let(::toCloudFileRecord)
+                            if (message == null || record == null) {
+                                localFile.delete()
+                                val error = sendResult as? TdApi.Error
+                                finishUploadFailure(error?.message?.let { "Telegram menolak upload: " + it }
+                                    ?: "Telegram tidak mengembalikan data file yang valid.")
+                                refreshChannelFiles()
+                                return@send
+                            }
+                            runCatching {
+                                val index = localIndex()
+                                index.upsert(record)
+                                pendingUploadPaths[record.telegramFileId] = localFile
+                                publishLocalIndex(index, "File dikirim; menunggu konfirmasi upload Telegram.")
+                                val uploaded = (message.content as? TdApi.MessageDocument)?.document?.document
+                                if (uploaded?.remote?.isUploadingCompleted == true) {
+                                    pendingUploadPaths.remove(record.telegramFileId)?.delete()
+                                    mutableState.value = mutableState.value.copy(
+                                        isUploadingFile = false, uploadProgress = 100,
+                                        uploadMessage = "Upload selesai: " + record.fileName
+                                    )
+                                } else {
+                                    mutableState.value = mutableState.value.copy(
+                                        isUploadingFile = true, uploadMessage = "Mengunggah " + record.fileName + "…"
+                                    )
+                                }
+                            }.onFailure { error ->
+                                finishUploadFailure(error.message ?: "Indeks file gagal diperbarui.")
+                            }
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                stagedFile?.delete()
+                finishUploadFailure(error.message ?: "File gagal disiapkan untuk upload.")
+            }
+        }.start()
+    }
+
+    private fun handleUploadFileUpdate(file: TdApi.File) {
+        if (!pendingUploadPaths.containsKey(file.id)) return
+        val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
+        val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
+        if (file.remote.isUploadingCompleted) {
+            pendingUploadPaths.remove(file.id)?.delete()
+            mutableState.value = mutableState.value.copy(
+                isUploadingFile = false, uploadProgress = 100, uploadMessage = "Upload selesai."
+            )
+        } else {
+            mutableState.value = mutableState.value.copy(
+                isUploadingFile = true, uploadProgress = progress,
+                uploadMessage = "Mengunggah file ke iOCLOUD… " + progress + "%"
+            )
+        }
+    }
+
+    private fun finishUploadFailure(message: String) {
+        mutableState.value = mutableState.value.copy(
+            isUploadingFile = false, uploadProgress = 0, uploadMessage = message
+        )
+    }
+
     private fun localIndex(): LocalFileIndex {
         val context = checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." }
         return LocalFileIndex(context)
@@ -603,4 +742,5 @@ object TelegramEngine {
     private fun setError(message: String) { mutableState.value = State(AuthStage.ERROR, message) }
 
     private const val CHANNEL_TITLE = "iOCLOUD"
+    private const val MAX_UPLOAD_BYTES = 2_000_000_000L
 }
