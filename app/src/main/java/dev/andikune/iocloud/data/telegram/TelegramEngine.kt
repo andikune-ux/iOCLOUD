@@ -679,6 +679,7 @@ object TelegramEngine {
         if (!directory.exists() && !directory.mkdirs()) return
         val target = File(directory, fileId.hashCode().toString() + ".jpg")
         if (target.isFile && target.length() > 0L) {
+            target.setLastModified(System.currentTimeMillis())
             mutableState.value = mutableState.value.copy(thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to target.absolutePath))
             return
         }
@@ -701,11 +702,16 @@ object TelegramEngine {
 
     private fun trimThumbnailCache(directory: File?, maxFiles: Int = 80) {
         if (directory == null || !directory.isDirectory) return
-        directory.listFiles()
+        val files = directory.listFiles()
             ?.filter { it.isFile }
             ?.sortedByDescending { it.lastModified() }
-            ?.drop(maxFiles)
-            ?.forEach { it.delete() }
+            ?: return
+        val evicted = files.drop(maxFiles)
+        evicted.forEach { it.delete() }
+        if (evicted.isNotEmpty()) {
+            val validPaths = mutableState.value.thumbnailPaths.filterValues { File(it).isFile }
+            mutableState.value = mutableState.value.copy(thumbnailPaths = validPaths)
+        }
     }
 
     private fun completeThumbnail(file: TdApi.File) {
