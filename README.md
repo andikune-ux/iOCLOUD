@@ -1,53 +1,66 @@
 # iOCLOUD
 
-Aplikasi Android cloud storage pribadi dengan Telegram Saved Messages sebagai penyimpanan file.
+iOCLOUD adalah aplikasi Android untuk mengelola file pribadi melalui satu channel Telegram khusus. Aplikasi ini bukan aplikasi chat dan tidak membaca media dari chat, grup, bot, atau channel lain.
 
-## Keputusan arsitektur
+## Arsitektur
 
-- Android native dengan Kotlin dan Jetpack Compose.
-- Telegram TDLib/MTProto sebagai backend penyimpanan.
-- File disimpan pada Saved Messages akun Telegram yang terhubung.
-- Folder bersifat virtual dan dikelola melalui cloud manifest iOCLOUD.
-- Penghapusan menggunakan soft-delete ke Sampah; penghapusan Telegram permanen dilakukan setelah konfirmasi.
-- Database lokal hanya cache dan indeks kerja, bukan satu-satunya sumber metadata.
-- Tidak menggunakan Firebase, Supabase, Cloudflare, VPS, atau server penyimpanan eksternal.
-- Tidak menyediakan fitur chatting.
+- Kotlin, Jetpack Compose, dan TDLib.
+- Satu-satunya ruang penyimpanan cloud adalah channel Telegram dengan judul persis `iOCLOUD`.
+- Aplikasi memeriksa channel yang sudah ada terlebih dahulu. Channel baru hanya dibuat melalui tindakan eksplisit **BUAT iOCLOUD** setelah pencarian selesai.
+- File disimpan sebagai dokumen/media di channel. Metadata folder, Sampah, dan penghapusan lintas perangkat disimpan sebagai event metadata di channel yang sama.
+- Folder bersifat virtual. File dapat dipindahkan antar-folder tanpa memindahkan berkas di Telegram.
+- Penghapusan ke Sampah bersifat soft-delete. Penghapusan permanen menghapus pesan file dan mengirim tombstone metadata agar perangkat lain ikut menghapus indeksnya.
+- Indeks lokal menyimpan metadata dan status transfer; isi file tetap berada di Telegram.
+- Kredensial Telegram dan kunci database TDLib dilindungi Android Keystore.
 
-## Status
+## Fitur
 
-Fondasi proyek dan kerangka UI awal. Integrasi TDLib, upload, download, sinkronisasi manifest, dan operasi Sampah belum diimplementasikan pada tahap ini.
+- Login Telegram dengan nomor telepon, kode verifikasi, dan verifikasi dua langkah.
+- Pemeriksaan channel khusus, verifikasi hak admin/pemilik, serta pembuatan channel melalui tombol khusus.
+- Daftar file dari channel iOCLOUD, pencarian/penjelajahan folder virtual, pratinjau media, dan thumbnail.
+- Upload beberapa file, foreground transfer, progres, kecepatan, perkiraan waktu, jeda, lanjutkan, dan riwayat.
+- Download file dengan tujuan kategori otomatis di folder `iOCLOUD` pada penyimpanan internal.
+- Sampah, pemulihan, dan penghapusan permanen yang disinkronkan.
+- Pembaruan aplikasi dari GitHub Releases dengan pemilihan APK berdasarkan ABI aplikasi yang terpasang, verifikasi checksum, package ID, versi, dan sertifikat tanda tangan.
+- Riwayat unduhan APK di Pengaturan.
+- Mode developer untuk diagnostik aplikasi.
 
-## Rencana modul
+## Lokasi hasil unduhan
 
-- `ui/`: halaman dan navigasi aplikasi.
-- `domain/model/`: model file, folder, dan Sampah.
-- `domain/repository/`: kontrak operasi penyimpanan.
-- `data/telegram/`: adapter TDLib yang akan diporting dan disederhanakan dari NSiO.
-- `data/cloud/`: upload, download, dan manifest cloud.
-- `data/trash/`: pemulihan dan penghapusan permanen.
+- APK: `iOCLOUD/Pembaruan Aplikasi`
+- Video: `iOCLOUD/Video`
+- Foto: `iOCLOUD/Foto`
+- Dokumen: `iOCLOUD/Dokumen`
+- Audio: `iOCLOUD/Audio`
+- Lainnya: `iOCLOUD/Lainnya`
 
-## Build
+Akses semua file pada Android 11+ diminta saat pengguna menjalankan fitur yang memerlukan akses tersebut, bukan otomatis saat aplikasi dibuka.
+
+## Build dan pengujian
 
 Memerlukan JDK 17, Android SDK 35, dan Gradle 8.9.
 
-### Penandatanganan APK
-
-- Build debug tetap digunakan selama pengembangan.
-- Build release wajib menggunakan satu keystore permanen yang sama untuk seluruh versi.
-- Private keystore dan password tidak pernah ditanam di APK atau disimpan di repositori publik.
-- Untuk build lokal, konfigurasi dapat dibaca dari file `keystore.properties` di root proyek (file ini diabaikan Git), Gradle properties, atau environment `IOCLOUD_*`.
-- Nama properti: `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`.
-- Environment yang didukung: `IOCLOUD_STORE_FILE`, `IOCLOUD_STORE_PASSWORD`, `IOCLOUD_KEY_ALIAS`, dan `IOCLOUD_KEY_PASSWORD`.
-- Build release akan dihentikan dengan pesan yang jelas jika konfigurasi atau file keystore belum tersedia. Jangan pernah membuat ulang keystore setelah APK release pertama dibagikan.
-
-Keystore permanen akan dibuat dan dipasang pada tahap finalisasi, setelah repositori dipindahkan ke Private. Sampai saat itu, hanya konfigurasi aman untuk signing yang disiapkan; tidak ada kunci privat di repositori publik.
-
 ```bash
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
-gradle :app:lintDebug
+gradle --no-daemon :app:assembleDebug
+gradle --no-daemon :app:testDebugUnitTest
+gradle --no-daemon :app:lintDebug
+gradle --no-daemon :app:assembleRelease
 ```
 
-## Referensi integrasi Telegram
+GitHub Actions menjalankan build release, unit test, dan Android lint sebagai job terpisah secara paralel. Publikasi rilis dilakukan setelah validasi berhasil. Build release juga memeriksa bahwa seluruh APK memakai sertifikat permanen iOCLOUD yang sudah ditetapkan.
 
-Fondasi TDLib yang akan diaudit/diadaptasi dari [NSiO](https://github.com/andikune-ux/NSiO), terutama manajemen klien, penyimpanan kredensial Android Keystore, dan build TDLib Android. Kode NSiO yang terkait Firebase atau fitur media/chat tidak akan dibawa ke iOCLOUD.
+## Kompatibilitas
+
+- Minimum Android: API 23 (Android 6.0).
+- Target Android: API 35.
+- APK release dipisah berdasarkan ABI yang didukung.
+- Foreground transfer menangani batas waktu layanan data-sync Android 15 dengan menjeda transfer dan mempertahankan data untuk dilanjutkan.
+
+## Struktur modul
+
+- `ui/`: halaman, navigasi, dan komponen Compose.
+- `data/telegram/`: autentikasi TDLib, channel, file, dan sinkronisasi metadata.
+- `data/storage/`: indeks lokal, folder virtual, event metadata, dan lokasi unduhan.
+- `data/transfer/`: layanan foreground transfer.
+- `data/update/`: layanan unduhan dan validasi APK pembaruan.
+- `data/security/`: penyimpanan kredensial dan kunci database.
