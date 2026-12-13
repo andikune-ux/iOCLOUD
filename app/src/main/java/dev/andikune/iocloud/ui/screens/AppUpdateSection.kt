@@ -239,7 +239,7 @@ internal fun AppUpdateSection(){
                             Text(item.versionLabel,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${item.status} • ${formatBytes(item.size)} • ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(item.modified))}",style=MaterialTheme.typography.labelSmall,color=if(item.status.startsWith("APK valid")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                         }
-                        IconButton(onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}}){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
+                        IconButton(onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}},enabled=item.status=="APK valid untuk iOCLOUD"){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
                         IconButton(onClick={pendingDelete=item}){Icon(Icons.Outlined.Delete,contentDescription="Hapus ${item.name}",tint=MaterialTheme.colorScheme.error)}
                     }
                     if(item!=history.last()) HorizontalDivider()
