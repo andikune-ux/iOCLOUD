@@ -676,7 +676,7 @@ object TelegramEngine {
                     return@Thread
                 }
                 val localFile = stagedFile!!
-                activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+                activeClient.send(TdApi.GetChat(chatId)) chatResult@{ chatResult ->
                     if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
                         if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED") localFile.delete()
                         return@chatResult
