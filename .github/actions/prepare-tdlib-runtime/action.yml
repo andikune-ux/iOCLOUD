@@ -1,0 +1,65 @@
+name: Prepare pinned TDLib API 23 runtime
+description: Restore or download and verify the immutable TDLib 1.8.70 API 23 runtime, then stage it for Gradle.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore TDLib runtime cache
+      id: tdlib-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/iocloud-tdlib-api23
+        key: iocloud-tdlib-api23-${{ runner.os }}-tdlib-1.8.70-api23-c8828d50-v1
+
+    - name: Download and verify pinned TDLib runtime on cache miss
+      if: steps.tdlib-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        DEST="$RUNNER_TEMP/iocloud-tdlib-api23"
+        ARCHIVE="iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz"
+        CHECKSUM="$ARCHIVE.sha256"
+        TAG="tdlib-1.8.70-api23"
+        BASE="https://github.com/andikune-ux/iOCLOUD/releases/download/$TAG"
+        for attempt in $(seq 1 12); do
+          if curl --fail --location --silent --show-error "$BASE/$ARCHIVE" --output "$RUNNER_TEMP/$ARCHIVE" &&
+             curl --fail --location --silent --show-error "$BASE/$CHECKSUM" --output "$RUNNER_TEMP/$CHECKSUM"; then
+            break
+          fi
+          rm -f "$RUNNER_TEMP/$ARCHIVE" "$RUNNER_TEMP/$CHECKSUM"
+          if [[ "$attempt" -eq 12 ]]; then
+            echo "::error::Pinned TDLib runtime release assets unavailable after 12 attempts."
+            exit 1
+          fi
+          echo "Waiting for pinned TDLib runtime release assets (attempt $attempt/12)."
+          sleep 10
+        done
+        EXPECTED_SHA256="$(tr -d '[:space:]' < scripts/tdlib-api23.sha256)"
+        ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/$ARCHIVE" | awk '{print $1}')"
+        if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+          echo "::error::Pinned TDLib archive digest mismatch. Expected $EXPECTED_SHA256, got $ACTUAL_SHA256."
+          exit 1
+        fi
+        (cd "$RUNNER_TEMP" && sha256sum -c "$CHECKSUM")
+        rm -rf "$DEST"
+        mkdir -p "$DEST"
+        tar -xzf "$RUNNER_TEMP/$ARCHIVE" -C "$RUNNER_TEMP"
+        test -s "$DEST/java/org/drinkless/tdlib/Client.java"
+        test -s "$DEST/java/org/drinkless/tdlib/TdApi.java"
+        for abi in arm64-v8a armeabi-v7a; do
+          test -s "$DEST/jniLibs/$abi/libtdjni.so"
+        done
+        (cd "$DEST" && sha256sum -c SHA256SUMS)
+
+    - name: Validate and stage TDLib runtime
+      shell: bash
+      run: |
+        set -euo pipefail
+        RUNTIME="$RUNNER_TEMP/iocloud-tdlib-api23"
+        test -s "$RUNTIME/java/org/drinkless/tdlib/Client.java"
+        test -s "$RUNTIME/java/org/drinkless/tdlib/TdApi.java"
+        for abi in arm64-v8a armeabi-v7a; do
+          test -s "$RUNTIME/jniLibs/$abi/libtdjni.so"
+        done
+        (cd "$RUNTIME" && sha256sum -c SHA256SUMS)
+        bash scripts/prepare-tdlib-runtime.sh "$RUNTIME"
