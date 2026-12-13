@@ -416,6 +416,7 @@ object TelegramEngine {
                     channelMessage = "Channel iOCLOUD terhubung dan izin pengiriman file terverifikasi.",
                     isCreatingChannel = false, isBusy = false
                 )
+                refreshChannelFiles()
             }
     }
 
