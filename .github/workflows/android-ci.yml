@@ -133,3 +133,27 @@ jobs:
           bash scripts/prepare-tdlib-runtime.sh "$RUNNER_TEMP/tdlib-runtime"
       - name: Run lint
         run: gradle --no-daemon :app:lintDebug
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build, unit-test, lint]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: iocloud-release-apk
+          path: release-assets
+      - name: Publish iOCLOUD v0.1.2
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.2
+          name: iOCLOUD v0.1.2
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.apk
