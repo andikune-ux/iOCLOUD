@@ -1648,7 +1648,7 @@ object TelegramEngine {
             val array = org.json.JSONArray(prefs.getString("events", "[]"))
             List(array.length()) { array.getString(it) }
         }.getOrDefault(emptyList())
-        val event = rawEvents.firstOrNull()?.let {
+        val event = rawEvents.firstNotNullOfOrNull {
             ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + it)
         } ?: return
         metadataSendInFlight = true
