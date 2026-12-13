@@ -25,6 +25,19 @@ class ChannelMetadataEventTest {
     }
 
     @Test
+    fun fileRenameMetadataRoundTrips() {
+        val original = ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "456",
+            name = "dokumen-final.pdf",
+            telegramMessageId = 456L,
+            updatedAt = 1_800_000_000_200L,
+            actorId = "device-a"
+        )
+        assertEquals(original, ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + original.toJson()))
+    }
+
+    @Test
     fun permanentDeleteTombstoneRoundTrips() {
         val original = ChannelMetadataEvent(
             kind = "file_delete",
