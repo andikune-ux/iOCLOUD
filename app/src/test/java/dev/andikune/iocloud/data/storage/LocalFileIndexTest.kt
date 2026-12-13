@@ -101,4 +101,40 @@ class LocalFileIndexTest {
         index.deleteFolder(folder.id)
         assertFalse(index.folders().any { it.id == folder.id })
     }
+
+    @Test
+    fun reconciliationRemovesOnlyMessagesMissingFromCompleteChannelHistory() {
+        val index = newIndex()
+        val folder = index.createFolder("Arsip")
+        index.upsert(record(folderId = folder.id))
+        index.upsert(record().copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            fileName = "lama.pdf",
+            telegramFileId = 72
+        ))
+
+        val removed = index.removeMessagesMissingFromChannel(setOf(10L))
+
+        assertEquals(1, removed)
+        assertEquals(listOf("telegram:1:10"), index.all(includeTrash = true).map { it.id })
+        assertEquals(folder.id, index.all().single().folderId)
+    }
+
+    @Test
+    fun reconciliationKeepsAllRecordsWhenAllTelegramMessagesStillExist() {
+        val index = newIndex()
+        index.upsert(record())
+        index.upsert(record().copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            fileName = "kedua.pdf",
+            telegramFileId = 72
+        ))
+
+        val removed = index.removeMessagesMissingFromChannel(setOf(10L, 11L))
+
+        assertEquals(0, removed)
+        assertEquals(2, index.all(includeTrash = true).size)
+    }
 }
