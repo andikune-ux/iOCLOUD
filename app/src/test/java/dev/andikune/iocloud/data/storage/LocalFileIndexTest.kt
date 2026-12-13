@@ -144,6 +144,15 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun channelHistoryRefreshDoesNotResetCustomFileName() {
+        val index = newIndex()
+        index.upsert(record())
+        index.renameFile("telegram:1:10", "nama-khusus.jpg")
+        index.upsert(record())
+        assertEquals("nama-khusus.jpg", index.all().single().fileName)
+    }
+
+    @Test
     fun remoteRenameArrivingBeforeFileHistoryIsAppliedOnUpsert() {
         val index = newIndex()
         index.applyRemoteEvent(ChannelMetadataEvent(
