@@ -1162,6 +1162,7 @@ object TelegramEngine {
             .onSuccess {
                 mutableState.value = mutableState.value.copy(
                     channelConnected = true, channelChatId = chatId,
+                    hasMoreHistory = loadHistoryCursor(chatId) > 0L,
                     channelMessage = "Channel iOCLOUD terhubung dan izin pengiriman file terverifikasi.",
                     isCreatingChannel = false, isBusy = false
                 )
