@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import dev.andikune.iocloud.data.storage.DownloadLocationManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,7 +97,7 @@ private object UpdateManager {
         check(u.scheme=="https" && u.host=="github.com" && u.path.orEmpty().startsWith("/andikune-ux/iOCLOUD/releases/download/") && hash.matches(Regex("^sha256:[0-9a-fA-F]{64}$"))){"URL/checksum rilis tidak valid."}
         UpdateRelease(latest.first,abi,url,hash.removePrefix("sha256:").lowercase(),a.optLong("size",-1),latest.third.optString("name",latest.second),latest.third.optString("body"))
     }
-    suspend fun download(c:Context,u:UpdateRelease):File=withContext(Dispatchers.IO) {
+    suspend fun download(c:Context,u:UpdateRelease):Uri=withContext(Dispatchers.IO) {
         val conn=URL(u.url).openConnection() as HttpURLConnection
         conn.connectTimeout=20000; conn.readTimeout=60000; conn.instanceFollowRedirects=true
         val dir=File(c.cacheDir,"app-updates").apply{mkdirs()}
@@ -118,17 +118,24 @@ private object UpdateManager {
             val hasAbi=ZipFile(tmp).use{z->z.entries().asSequence().any{it.name.startsWith("lib/"+u.abi+"/") && it.name.endsWith(".so")}}
             check(hasAbi){"Isi APK bukan varian "+u.abi+"."}
             check(signers(p)==signers(pkg(c))){"Sertifikat APK berbeda dari aplikasi terpasang. Instalasi dibatalkan."}
-            if(out.exists())out.delete()
-            check(tmp.renameTo(out)){"Tidak dapat menyimpan APK terverifikasi."}
-            out
+            val destination = DownloadLocationManager.createDestination(c, out.name, "application/vnd.android.package-archive")
+            try {
+                val output = c.contentResolver.openOutputStream(destination, "w") ?: error("Folder Pembaruan Aplikasi tidak dapat ditulis.")
+                tmp.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
+                DownloadLocationManager.publish(c, destination)
+            } catch (error: Exception) {
+                DownloadLocationManager.discard(c, destination)
+                throw error
+            }
+            tmp.delete()
+            destination
         } catch(e:Exception){tmp.delete();throw e} finally{conn.disconnect()}
     }
-    fun install(c:Context,f:File) {
+    fun install(c:Context,uri:Uri) {
         if(Build.VERSION.SDK_INT>=26 && !c.packageManager.canRequestPackageInstalls()){
             c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             error("Izinkan pemasangan dari sumber ini, lalu tekan Pasang lagi.")
         }
-        val uri=FileProvider.getUriForFile(c,c.packageName+".fileprovider",f)
         c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -139,7 +146,7 @@ internal fun AppUpdateSection(){
     val scope=rememberCoroutineScope()
     val abi=remember(c){UpdateManager.installedAbi(c)}
     var release by remember{mutableStateOf<UpdateRelease?>(null)}
-    var apk by remember{mutableStateOf<File?>(null)}
+    var apk by remember{mutableStateOf<Uri?>(null)}
     var status by remember{mutableStateOf("Memeriksa update…")}
     var error by remember{mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}

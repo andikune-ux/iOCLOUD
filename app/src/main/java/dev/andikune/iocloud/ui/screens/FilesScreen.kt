@@ -40,17 +40,11 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
     var folderName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
-    var pendingDownload by remember { mutableStateOf<CloudFileRecord?>(null) }
     var pendingUploadFolderId by remember { mutableStateOf<String?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) TelegramEngine.uploadFile(uri, pendingUploadFolderId)
         pendingUploadFolderId = null
-    }
-    val downloadPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val file = pendingDownload
-        if (uri != null && file != null) TelegramEngine.downloadFile(file.id, uri)
-        pendingDownload = null
     }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId) {
         telegram.channelFiles.filter { file ->
@@ -173,7 +167,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
                         onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
-                        onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) },
+                        onDownload = { TelegramEngine.downloadFile(file.id) },
                         onPreview = { TelegramEngine.previewMedia(file.id) },
                         thumbnailPath = telegram.thumbnailPaths[file.id],
                         onRequestThumbnail = { TelegramEngine.requestThumbnail(file.id) })

@@ -7,6 +7,7 @@ import android.os.Build
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.storage.ChannelMetadataEvent
 import dev.andikune.iocloud.data.storage.CloudFileRecord
+import dev.andikune.iocloud.data.storage.DownloadLocationManager
 import dev.andikune.iocloud.data.storage.LocalFileIndex
 import dev.andikune.iocloud.data.storage.VirtualFolder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -881,16 +882,18 @@ object TelegramEngine {
         }.start()
     }
 
-    fun downloadFile(fileId: String, destinationUri: Uri, existingHistoryId: String? = null) {
+    fun downloadFile(fileId: String, destinationUri: Uri? = null, existingHistoryId: String? = null) {
         val current = mutableState.value
         val activeClient = client ?: return
         val chatId = current.channelChatId ?: return
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
-        runCatching {
-            appContext?.contentResolver?.takePersistableUriPermission(
-                destinationUri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
+        val context = appContext ?: return
+        val targetUri = try {
+            destinationUri ?: DownloadLocationManager.createDestination(context, record.fileName, record.mimeType)
+        } catch (error: Exception) {
+            mutableState.value = current.copy(downloadMessage = error.message ?: "Folder tujuan download gagal dibuat.")
+            return
         }
         currentDownloadFileId = record.telegramFileId
         currentDownloadName = record.fileName
@@ -913,11 +916,11 @@ object TelegramEngine {
             pendingDownloadHistoryIds[record.telegramFileId] = historyId
             val historyItem = TransferHistoryItem(
                 historyId, "DOWNLOAD", record.fileName, record.id, "RUNNING", 0,
-                "Menyiapkan download…", System.currentTimeMillis(), destinationUri.toString()
+                "Menyiapkan download…", System.currentTimeMillis(), targetUri.toString()
             )
             if (existingHistoryId == null) addTransferHistory(historyItem)
             else updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan unduhan yang tersimpan.")
-            pendingDownloadDestinations[record.telegramFileId] = destinationUri
+            pendingDownloadDestinations[record.telegramFileId] = targetUri
             appContext?.let { context -> runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(context, record.fileName, 0, 0L, null) } }
             activeClient.send(TdApi.DownloadFile(record.telegramFileId, 32, 0L, 0L, false)) downloadResult@{ result ->
                 if (currentDownloadFileId != record.telegramFileId || !pendingDownloadDestinations.containsKey(record.telegramFileId)) {
@@ -1020,6 +1023,7 @@ object TelegramEngine {
                 check(source.isFile && source.length() > 0L) { "File hasil download Telegram tidak ditemukan." }
                 val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Lokasi tujuan tidak dapat dibuka.")
                 source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
+                DownloadLocationManager.publish(context, destination)
                 pendingDownloadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Download selesai.") }
                 currentDownloadFileId = null
                 runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
@@ -1029,6 +1033,7 @@ object TelegramEngine {
                     downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = 0L
                 )
             } catch (error: Exception) {
+                DownloadLocationManager.discard(context, destination)
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
             }
         }.start()
@@ -1154,10 +1159,7 @@ object TelegramEngine {
         val item = mutableState.value.transferHistory.firstOrNull { it.id == historyId }
             ?: readTransferHistory().firstOrNull { it.id == historyId } ?: return
         if (item.direction != "DOWNLOAD") return
-        val destination = item.destinationUri?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: run {
-            mutableState.value = mutableState.value.copy(downloadMessage = "Lokasi tujuan lama tidak tersedia. Pilih lokasi penyimpanan baru.")
-            return
-        }
+        val destination = item.destinationUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val recordId = item.cloudFileId ?: return
         val record = mutableState.value.channelFiles.firstOrNull { it.id == recordId } ?: return
         if (item.status == "PAUSED" || item.status == "FAILED" || item.status == "CANCELLED") {

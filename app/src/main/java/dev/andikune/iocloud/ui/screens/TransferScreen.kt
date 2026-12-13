@@ -41,15 +41,8 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 @Composable
 fun TransferScreen(developerModeEnabled: Boolean) {
     val telegram by TelegramEngine.state.collectAsState()
-    var retryDownloadId by remember { mutableStateOf<String?>(null) }
     val retryUploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) TelegramEngine.uploadFile(uri)
-    }
-    val retryDownloadPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val id = retryDownloadId
-        val file = telegram.channelFiles.firstOrNull { it.id == id }
-        if (uri != null && file != null) TelegramEngine.downloadFile(file.id, uri)
-        retryDownloadId = null
     }
     val uploading = telegram.isUploadingFile
     val downloading = telegram.isDownloadingFile
