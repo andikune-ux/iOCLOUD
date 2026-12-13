@@ -644,7 +644,8 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(downloadProgress = progress)
             }
             return
-        }\n        if (!pendingDownloadDestinations.containsKey(file.id)) return
+        }
+        if (!pendingDownloadDestinations.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
         val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.local.isDownloadingCompleted) {
