@@ -1,0 +1,81 @@
+name: Publish successful Android build to Releases
+
+on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: iocloud-release-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish validated APK
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK from the successful CI run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: iocloud-debug-apk
+          path: release-assets
+
+      - name: Prepare release metadata
+        id: meta
+        shell: bash
+        env:
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          APK="$(find release-assets -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts 2>/dev/null | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+          if [[ -z "$VERSION" ]]; then
+            VERSION="development"
+          fi
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" >> "$GITHUB_OUTPUT"
+          echo "commit=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          sha256sum "$APK" > release-assets/SHA256SUMS.txt
+
+      - name: Checkout exact successful commit for version metadata
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Recalculate release metadata and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find release-assets -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          sha256sum "$APK" > release-assets/SHA256SUMS.txt
+          gh release create "$TAG" \
+            "$APK#iOCLOUD-debug.apk" \
+            "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" \
+            --target "$HEAD_SHA" \
+            --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" \
+            --prerelease \
+            --notes "Build otomatis dari Android CI yang seluruh validasinya berhasil (Build #${RUN_NUMBER}). Commit: $HEAD_SHA.
+
+**Catatan:** APK ini adalah build debug untuk pengujian. APK debug tidak menjamin kompatibilitas update dengan APK release yang ditandatangani menggunakan keystore permanen. Rilis produksi akan diterbitkan setelah signing release permanen dikonfigurasi."
