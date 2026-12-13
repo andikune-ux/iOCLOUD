@@ -224,7 +224,7 @@ object TelegramEngine {
                 applicationVersion = "iOCLOUD 0.1.5"
             })
             is TdApi.AuthorizationStateLoggingOut -> mutableState.value = mutableState.value.copy(
-                stage = AuthStage.INITIALIZING, message = "Mengakhiri sesi Telegram…", isBusy = true
+                message = "Mengakhiri sesi Telegram…", isBusy = true
             )
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 mutableState.value = State(AuthStage.WAITING_PHONE, "Masukkan nomor telepon dengan kode negara, contoh +628123456789.")
