@@ -28,9 +28,15 @@ fun FilesScreen() {
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
     var folderName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
+    var pendingDownload by remember { mutableStateOf<CloudFileRecord?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(TelegramEngine::uploadFile)
+    }
+    val downloadPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val file = pendingDownload
+        if (uri != null && file != null) TelegramEngine.downloadFile(file.id, uri)
+        pendingDownload = null
     }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId) {
         telegram.channelFiles.filter { file ->
@@ -90,6 +96,12 @@ fun FilesScreen() {
                 Text(telegram.uploadProgress.toString() + "%", style = MaterialTheme.typography.labelMedium)
             }
         }
+        if (telegram.downloadMessage.isNotBlank()) {
+            Text(telegram.downloadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (telegram.isDownloadingFile) {
+                LinearProgressIndicator(progress = telegram.downloadProgress / 100f, modifier = Modifier.fillMaxWidth())
+            }
+        }
         if (telegram.uploadMessage.isNotBlank()) {
             Text(telegram.uploadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (telegram.isUploadingFile) {
@@ -124,7 +136,8 @@ fun FilesScreen() {
                         onTrash = { TelegramEngine.moveFileToTrash(file.id) },
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
-                        onMove = { TelegramEngine.moveFileToFolder(file.id, it) })
+                        onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
+                        onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) })
                 }
             }
         }
@@ -180,7 +193,8 @@ private fun FileRow(
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
-    onMove: (String?) -> Unit
+    onMove: (String?) -> Unit,
+    onDownload: () -> Unit
 ) {
     val icon = when {
         file.mimeType.startsWith("image/") -> Icons.Outlined.Image
@@ -204,6 +218,7 @@ private fun FileRow(
                     OutlinedButton(onClick = onRestore) { Text("Pulihkan") }
                     TextButton(onClick = onDelete) { Text("Hapus permanen") }
                 } else {
+                    TextButton(onClick = onDownload) { Text("Unduh") }
                     TextButton(onClick = onTrash) { Text("Ke sampah") }
                     folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
                     if (file.folderId != null) TextButton(onClick = { onMove(null) }) { Text("Keluarkan") }
