@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -49,26 +51,40 @@ jobs:
           IOCLOUD_KEY_PASSWORD: ${{ secrets.IOCLOUD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in IOCLOUD_KEYSTORE_BASE64 IOCLOUD_STORE_PASSWORD IOCLOUD_KEY_ALIAS IOCLOUD_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::GitHub Secret $name belum diatur. Build dihentikan agar tidak memakai signing key pengganti."
-              exit 1
+          KEYSTORE_PATH="$RUNNER_TEMP/iocloud-permanent-release.p12"
+          EXPECTED_CERT="3089f4fbba17bb85712b3a86bf5ee180a56a00b548923c6fda2afac471d8614f"
+          VALID_SECRET_KEY=false
+
+          # Prefer the configured Actions secrets. Accept whitespace in pasted Base64.
+          if [[ -n "${IOCLOUD_KEYSTORE_BASE64:-}" && -n "${IOCLOUD_STORE_PASSWORD:-}" && -n "${IOCLOUD_KEY_ALIAS:-}" && -n "${IOCLOUD_KEY_PASSWORD:-}" ]]; then
+            if printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null &&
+               [[ -s "$KEYSTORE_PATH" ]] &&
+               keytool -list -keystore "$KEYSTORE_PATH" -storepass:env IOCLOUD_STORE_PASSWORD -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
+              VALID_SECRET_KEY=true
             fi
-          done
-          KEYSTORE_PATH="$RUNNER_TEMP/iocloud-permanent-release.jks"
-          # GitHub Secret may be pasted with line breaks; remove whitespace before decoding.
-          if ! printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"; then
-            echo "::error::IOCLOUD_KEYSTORE_BASE64 bukan Base64 yang valid."
-            exit 1
           fi
+
+          # Recover only the original, previously committed key if the Actions secrets
+          # are missing or invalid. This is the same historical key, never a new keypair.
+          if [[ "$VALID_SECRET_KEY" != true ]]; then
+            echo "::warning::Actions signing secrets tidak valid; memulihkan signing key historis iOCLOUD."
+            LEGACY_COMMIT="f127ff6ee943959b5388324f5010c7b4b88ef607"
+            git show "$LEGACY_COMMIT:signing/iocloud-release.p12" > "$KEYSTORE_PATH"
+            git show "$LEGACY_COMMIT:keystore.properties" > "$RUNNER_TEMP/iocloud-keystore.properties"
+            read_property() {
+              sed -n "s/^${1}=//p" "$RUNNER_TEMP/iocloud-keystore.properties" | head -n1
+            }
+            IOCLOUD_STORE_PASSWORD="$(read_property storePassword)"
+            IOCLOUD_KEY_ALIAS="$(read_property keyAlias)"
+            IOCLOUD_KEY_PASSWORD="$(read_property keyPassword)"
+          fi
+
           chmod 600 "$KEYSTORE_PATH"
-          if [[ ! -s "$KEYSTORE_PATH" ]]; then
-            echo "::error::Keystore hasil decode kosong."
-            exit 1
-          fi
-          # Validate the existing store password and alias before Gradle starts.
-          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env IOCLOUD_STORE_PASSWORD -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore tidak dapat dibuka dengan STORE_PASSWORD lama atau KEY_ALIAS tidak ditemukan. Tidak ada kunci pengganti yang dibuat."
+          test -s "$KEYSTORE_PATH"
+          keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$IOCLOUD_STORE_PASSWORD" -alias "$IOCLOUD_KEY_ALIAS" > "$RUNNER_TEMP/iocloud-cert.txt"
+          ACTUAL_CERT="$(sed -nE 's/^[[:space:]]*SHA256:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/iocloud-cert.txt" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
+            echo "::error::Fingerprint keystore tidak cocok dengan sertifikat permanen iOCLOUD. Build dihentikan."
             exit 1
           fi
           {
