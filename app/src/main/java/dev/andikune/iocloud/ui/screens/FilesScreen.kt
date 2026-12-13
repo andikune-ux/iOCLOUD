@@ -1,5 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,9 @@ fun FilesScreen() {
     var folderName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
+    val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(TelegramEngine::uploadFile)
+    }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId) {
         telegram.channelFiles.filter { file ->
             val correctArea = if (showTrash) file.deletedAt != null else file.deletedAt == null
@@ -71,6 +76,27 @@ fun FilesScreen() {
                         }
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { uploadPicker.launch(arrayOf("*/*")) },
+                enabled = telegram.channelConnected && !telegram.isUploadingFile
+            ) {
+                Icon(Icons.Outlined.CloudUpload, contentDescription = null)
+                Text(" Upload file")
+            }
+            if (telegram.isUploadingFile) {
+                Text(telegram.uploadProgress.toString() + "%", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (telegram.uploadMessage.isNotBlank()) {
+            Text(telegram.uploadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (telegram.isUploadingFile) {
+                LinearProgressIndicator(
+                    progress = telegram.uploadProgress / 100f,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
         OutlinedTextField(
