@@ -377,15 +377,18 @@ object TelegramEngine {
                 )
                 return@send
             }
+            val savedCursor = loadHistoryCursor(chatId)
+            val startsAtBeginning = savedCursor == 0L
             loadChannelHistoryPage(
                 activeClient = activeClient,
                 chatId = chatId,
                 fileIndex = fileIndex,
-                cursorMessageId = 0L,
+                cursorMessageId = savedCursor,
                 processedMessages = 0,
                 maxMessages = limit.coerceIn(100, 1000),
                 pageSize = 100,
-                seenMessageIds = mutableSetOf()
+                seenMessageIds = mutableSetOf(),
+                startsAtBeginning = startsAtBeginning
             )
         }
     }
@@ -394,6 +397,22 @@ object TelegramEngine {
      * Pages older messages from this one verified channel only.
      * A hard cap keeps manual sync bounded on mobile networks and devices.
      */
+    private fun loadHistoryCursor(chatId: Long): Long {
+        val context = appContext ?: return 0L
+        val prefs = context.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
+        return prefs.getLong("cursor_$chatId", 0L).coerceAtLeast(0L)
+    }
+
+    private fun saveHistoryCursor(chatId: Long, cursor: Long) {
+        appContext?.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
+            ?.edit()?.putLong("cursor_$chatId", cursor)?.apply()
+    }
+
+    private fun clearHistoryCursor(chatId: Long) {
+        appContext?.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
+            ?.edit()?.remove("cursor_$chatId")?.apply()
+    }
+
     private fun loadChannelHistoryPage(
         activeClient: Client,
         chatId: Long,
@@ -402,7 +421,8 @@ object TelegramEngine {
         processedMessages: Int,
         maxMessages: Int,
         pageSize: Int,
-        seenMessageIds: MutableSet<Long>
+        seenMessageIds: MutableSet<Long>,
+        startsAtBeginning: Boolean
     ) {
         activeClient.send(
             TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
@@ -446,13 +466,20 @@ object TelegramEngine {
                     nextProcessed, maxMessages, pageSize, seenMessageIds
                 )
             } else {
-                val reachedLimit = nextProcessed >= maxMessages
-                val note = if (reachedLimit) {
-                    "Batas sinkronisasi $maxMessages pesan tercapai."
+                val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
+                if (reachedLimit) {
+                    saveHistoryCursor(chatId, nextCursor)
                 } else {
-                    val removed = fileIndex.removeMessagesMissingFromChannel(seenMessageIds)
-                    if (removed > 0) "$removed file yang sudah tidak ada di channel dibersihkan dari indeks. "
-                    else ""
+                    clearHistoryCursor(chatId)
+                }
+                val note = when {
+                    reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
+                    startsAtBeginning -> {
+                        val removed = fileIndex.removeMessagesMissingFromChannel(seenMessageIds)
+                        if (removed > 0) "$removed file yang sudah tidak ada di channel dibersihkan dari indeks. "
+                        else ""
+                    }
+                    else -> "Pemindaian lanjutan selesai. Sinkronkan lagi untuk pemeriksaan penuh."
                 }
                 val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
                 finishChannelSync(fileIndex, "$completion ${fileIndex.all(includeTrash = true).size} file terindeks.")
