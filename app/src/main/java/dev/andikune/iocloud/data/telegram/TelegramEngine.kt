@@ -552,8 +552,14 @@ object TelegramEngine {
                     finishDownloadFailure(error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download.")
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
+                } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                    pendingDownloadDestinations.remove(record.telegramFileId)
+                    finishDownloadFailure("Telegram tidak menyediakan salinan file yang dapat diunduh. Sinkronkan ulang channel lalu coba lagi.")
                 } else {
-                    mutableState.value = mutableState.value.copy(downloadMessage = "Mengunduh " + record.fileName + " dari iOCLOUD...")
+                    mutableState.value = mutableState.value.copy(
+                        isDownloadingFile = true,
+                        downloadMessage = "Mengunduh " + record.fileName + " dari iOCLOUD..."
+                    )
                 }
             }
         }
@@ -565,8 +571,15 @@ object TelegramEngine {
         val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.local.isDownloadingCompleted) {
             completeDownload(file)
+        } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+            pendingDownloadDestinations.remove(file.id)
+            finishDownloadFailure("Download dihentikan Telegram karena file tidak lagi tersedia.")
         } else {
-            mutableState.value = mutableState.value.copy(isDownloadingFile = true, downloadProgress = progress, downloadMessage = "Mengunduh file dari iOCLOUD... " + progress + "%")
+            mutableState.value = mutableState.value.copy(
+                isDownloadingFile = true,
+                downloadProgress = progress,
+                downloadMessage = "Mengunduh file dari iOCLOUD... " + progress + "%"
+            )
         }
     }
 
