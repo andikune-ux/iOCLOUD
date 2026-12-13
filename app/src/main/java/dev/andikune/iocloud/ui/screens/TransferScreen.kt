@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -201,10 +202,17 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                 Text(listOf(sizeText, speedText + etaText).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (item.status == "RUNNING" && item.direction == "UPLOAD") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { TelegramEngine.pauseUpload(item.id) }) { Text("Jeda") }
+                                    TextButton(onClick = { TelegramEngine.cancelUpload(item.id) }) { Text("Batalkan") }
+                                }
+                            }
                             if (item.status == "FAILED" || item.status == "CANCELLED" || item.status == "PAUSED") {
                                 TextButton(onClick = {
-                                    if (item.direction == "UPLOAD") retryUploadPicker.launch(arrayOf("*/*"))
-                                    else TelegramEngine.retryDownload(item.id)
+                                    if (item.direction == "UPLOAD") {
+                                        if (!TelegramEngine.retryUpload(item.id)) retryUploadPicker.launch(arrayOf("*/*"))
+                                    } else TelegramEngine.retryDownload(item.id)
                                 }) { Text(if (item.status == "PAUSED") "Lanjutkan" else "Coba lagi") }
                             }
                         }
@@ -212,6 +220,14 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
             }
         }
+    }
+    if (telegram.transferNoticeTitle != null) {
+        AlertDialog(
+            onDismissRequest = { TelegramEngine.dismissTransferNotice() },
+            title = { Text(telegram.transferNoticeTitle) },
+            text = { Text(telegram.transferNoticeMessage) },
+            confirmButton = { TextButton(onClick = { TelegramEngine.dismissTransferNotice() }) { Text("Mengerti") } }
+        )
     }
     }
 }
