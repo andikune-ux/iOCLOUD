@@ -1107,7 +1107,17 @@ object TelegramEngine {
                     downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = 0L
                 )
             } catch (error: Exception) {
-                // Keep the pending destination URI so a retry can reuse the same file entry.
+                // Remove incomplete destination placeholders; retry creates a clean destination.
+                DownloadLocationManager.discard(context, destination)
+                pendingDownloadHistoryIds.remove(file.id)?.let { historyId ->
+                    updateTransferHistory(
+                        historyId,
+                        status = "FAILED",
+                        progress = mutableState.value.downloadProgress,
+                        message = error.message ?: "File gagal disimpan ke perangkat.",
+                        clearDestinationUri = true
+                    )
+                }
                 finishDownloadFailure(error.message ?: "File gagal disimpan ke perangkat.")
             }
         }.start()
