@@ -161,7 +161,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             if (telegram.transferHistory.isEmpty()) {
                 Text("Belum ada riwayat transfer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                telegram.transferHistory.take(50).forEach { item ->
+                telegram.transferHistory.forEach { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
