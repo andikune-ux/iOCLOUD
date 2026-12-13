@@ -55,7 +55,9 @@ object TelegramEngine {
         val previewFileName: String = "",
         val thumbnailPaths: Map<String, String> = emptyMap(),
         val previewMessage: String = "",
-        val transferHistory: List<TransferHistoryItem> = emptyList()
+        val transferHistory: List<TransferHistoryItem> = emptyList(),
+        val transferNoticeTitle: String? = null,
+        val transferNoticeMessage: String = ""
     )
 
     data class TransferHistoryItem(
@@ -73,7 +75,9 @@ object TelegramEngine {
         val speedBytesPerSecond: Long = 0L,
         val etaSeconds: Long? = null,
         val localPath: String? = null,
-        val sourceUri: String? = null
+        val sourceUri: String? = null,
+        val telegramFileId: Int? = null,
+        val folderId: String? = null
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -1117,10 +1121,11 @@ object TelegramEngine {
         val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return false
         if (item.direction != "UPLOAD" || item.status !in setOf("FAILED", "PAUSED", "CANCELLED")) return false
         val file = item.localPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L } ?: return false
-        val chatId = mutableState.value.channelChatId ?: return false
+        if (mutableState.value.channelChatId == null) return false
         val activeClient = client ?: return false
-        updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan upload dari file sementara…")
-        activeClient.send(TdApi.UploadFile(TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32)) { result ->
+        updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan upload dari bagian tersimpan…")
+        val input: TdApi.InputFile = item.telegramFileId?.let { TdApi.InputFileId(it) } ?: TdApi.InputFileLocal(file.absolutePath)
+        activeClient.send(TdApi.UploadFile(input, TdApi.FileTypeDocument(), 32)) { result ->
             val tdFile = result as? TdApi.File
             if (tdFile == null) {
                 val error = result as? TdApi.Error
@@ -1143,6 +1148,8 @@ object TelegramEngine {
 
     private fun handleUploadFileUpdate(file: TdApi.File) {
         if (!pendingUploadPaths.containsKey(file.id)) return
+        val historyId = pendingUploadHistoryIds[file.id] ?: return
+        if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "PAUSED") return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
         val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.remote.isUploadingCompleted) {
@@ -1158,8 +1165,7 @@ object TelegramEngine {
             if (elapsed >= 700L) { uploadSampleAt[file.id] = now; uploadSampleBytes[file.id] = file.remote.uploadedSize }
             val eta = if (speed > 0L && total > file.remote.uploadedSize) (total - file.remote.uploadedSize) / speed else null
             runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
-            val historyId = pendingUploadHistoryIds[file.id]
-            if (historyId != null) updateTransferHistory(historyId, progress = progress,
+            updateTransferHistory(historyId, progress = progress,
                 transferredBytes = file.remote.uploadedSize, totalBytes = total,
                 speedBytesPerSecond = speed, etaSeconds = eta)
             mutableState.value = mutableState.value.copy(
@@ -1262,7 +1268,9 @@ object TelegramEngine {
         transferredBytes: Long? = null,
         speedBytesPerSecond: Long? = null,
         etaSeconds: Long? = null,
-        localPath: String? = null
+        localPath: String? = null,
+        telegramFileId: Int? = null,
+        folderId: String? = null
     ) {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
@@ -1278,10 +1286,30 @@ object TelegramEngine {
                 speedBytesPerSecond = speedBytesPerSecond ?: item.speedBytesPerSecond,
                 etaSeconds = etaSeconds ?: item.etaSeconds,
                 localPath = localPath ?: item.localPath,
+                telegramFileId = telegramFileId ?: item.telegramFileId,
+                folderId = folderId ?: item.folderId,
                 updatedAt = System.currentTimeMillis()
             )
         }
         persistTransferHistory(prefs, updated)
+        val oldItem = previous.firstOrNull { it.id == id }
+        val newItem = updated.firstOrNull { it.id == id }
+        if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" && newItem.status in setOf("COMPLETED", "FAILED", "PAUSED")) {
+            val activeUploads = updated.any { it.direction == "UPLOAD" && it.status == "RUNNING" }
+            if (newItem.status != "COMPLETED" || !activeUploads) mutableState.value = mutableState.value.copy(
+                transferNoticeTitle = when (newItem.status) { "COMPLETED" -> "Upload berhasil"; "PAUSED" -> "Upload dijeda"; else -> "Upload gagal" },
+                transferNoticeMessage = newItem.message)
+        }
+        syncTransferForegroundNotification()
+    }
+
+    fun dismissTransferNotice() { mutableState.value = mutableState.value.copy(transferNoticeTitle = null, transferNoticeMessage = "") }
+
+    private fun syncTransferForegroundNotification() {
+        val context = appContext ?: return
+        val active = readTransferHistory().filter { it.status == "RUNNING" }.maxByOrNull { it.updatedAt }
+        if (active == null) runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
+        else runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(context, active.fileName, active.progress, active.speedBytesPerSecond, active.etaSeconds, if (active.direction == "UPLOAD") "Mengunggah" else "Mengunduh") }
     }
 
     @Synchronized
@@ -1322,7 +1350,9 @@ object TelegramEngine {
                     speedBytesPerSecond = item.optLong("speed_bytes_per_second"),
                     etaSeconds = if (item.isNull("eta_seconds")) null else item.optLong("eta_seconds"),
                     localPath = item.optString("local_path").takeIf { it.isNotBlank() },
-                    sourceUri = item.optString("source_uri").takeIf { it.isNotBlank() }
+                    sourceUri = item.optString("source_uri").takeIf { it.isNotBlank() },
+                    telegramFileId = if (item.isNull("telegram_file_id")) null else item.optInt("telegram_file_id"),
+                    folderId = item.optString("folder_id").takeIf { it.isNotBlank() }
                 )
             }
         }.getOrDefault(emptyList())
@@ -1348,6 +1378,8 @@ object TelegramEngine {
                 put("speed_bytes_per_second", item.speedBytesPerSecond)
                 if (item.etaSeconds == null) put("eta_seconds", org.json.JSONObject.NULL) else put("eta_seconds", item.etaSeconds)
                 put("local_path", item.localPath); put("source_uri", item.sourceUri)
+                if (item.telegramFileId == null) put("telegram_file_id", org.json.JSONObject.NULL) else put("telegram_file_id", item.telegramFileId)
+                put("folder_id", item.folderId)
             })
         }
         prefs.edit().putString("items", array.toString()).apply()
