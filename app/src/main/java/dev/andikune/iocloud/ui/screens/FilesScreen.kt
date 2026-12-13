@@ -218,6 +218,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
         )
     }
+    }
 }
 
 @Composable
