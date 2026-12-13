@@ -894,6 +894,7 @@ object TelegramEngine {
         mutableState.value = mutableState.value.copy(isDownloadingFile = false, downloadProgress = 0, downloadMessage = "Download dibatalkan.")
     }
 
+    @Synchronized
     private fun addTransferHistory(item: TransferHistoryItem) {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
@@ -901,6 +902,7 @@ object TelegramEngine {
         persistTransferHistory(prefs, (listOf(item) + items).take(50))
     }
 
+    @Synchronized
     private fun updateTransferHistory(
         id: String,
         status: String? = null,
@@ -924,8 +926,20 @@ object TelegramEngine {
         persistTransferHistory(prefs, updated)
     }
 
+    @Synchronized
     fun refreshTransferHistory() {
-        mutableState.value = mutableState.value.copy(transferHistory = readTransferHistory())
+        val items = readTransferHistory().map { item ->
+            if (item.status == "RUNNING") item.copy(
+                status = "FAILED",
+                message = "Proses terhenti saat aplikasi tidak aktif. Silakan coba lagi.",
+                updatedAt = System.currentTimeMillis()
+            ) else item
+        }
+        val context = appContext
+        if (context != null) persistTransferHistory(
+            context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE),
+            items
+        ) else mutableState.value = mutableState.value.copy(transferHistory = items)
     }
 
     private fun readTransferHistory(): List<TransferHistoryItem> {
@@ -967,9 +981,8 @@ object TelegramEngine {
                 put("updated_at", item.updatedAt)
             })
         }
-        if (prefs.edit().putString("items", array.toString()).commit()) {
-            mutableState.value = mutableState.value.copy(transferHistory = items)
-        }
+        prefs.edit().putString("items", array.toString()).apply()
+        mutableState.value = mutableState.value.copy(transferHistory = items)
     }
 
     private fun localIndex(): LocalFileIndex {
