@@ -13,9 +13,12 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import dev.andikune.iocloud.data.telegram.TelegramEngine
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,6 +44,11 @@ private val destinations = listOf(
 
 @Composable
 fun IoCloudApp() {
+    val context = LocalContext.current
+    LaunchedEffect(context) {
+        // Restore the encrypted Telegram session at app startup, not only when Settings opens.
+        TelegramEngine.connect(context)
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -82,7 +90,7 @@ fun IoCloudApp() {
             startDestination = "home",
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("home") { HomeScreen(onOpenFiles = { navController.navigate("files") }) }
+            composable("home") { HomeScreen(onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
             composable("files") { FilesScreen() }
             composable("transfer") { TransferScreen() }
             composable("settings") { SettingsScreen() }
