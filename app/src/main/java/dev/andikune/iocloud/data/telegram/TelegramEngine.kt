@@ -198,6 +198,7 @@ object TelegramEngine {
         if (update is TdApi.UpdateFile) {
             handleUploadFileUpdate(update.file)
             handleDownloadFileUpdate(update.file)
+            handleProfilePhotoFile(update.file)
             return
         }
         if (update is TdApi.UpdateUser) {
