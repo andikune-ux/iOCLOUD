@@ -1,182 +1,197 @@
 package dev.andikune.iocloud.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.storage.CloudFileRecord
+import dev.andikune.iocloud.data.storage.VirtualFolder
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
 fun FilesScreen() {
     var query by remember { mutableStateOf("") }
+    var showTrash by remember { mutableStateOf(false) }
+    var selectedFolderId by remember { mutableStateOf<String?>(null) }
+    var folderDialog by remember { mutableStateOf(false) }
+    var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
+    var folderName by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<CloudFileRecord?>(null) }
     val telegram by TelegramEngine.state.collectAsState()
-    val visibleFiles = remember(telegram.channelFiles, query) {
-        telegram.channelFiles.filter { it.fileName.contains(query, ignoreCase = true) }
+    val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId) {
+        telegram.channelFiles.filter { file ->
+            val correctArea = if (showTrash) file.deletedAt != null else file.deletedAt == null
+            val correctFolder = showTrash || selectedFolderId == null || file.folderId == selectedFolderId
+            correctArea && correctFolder && file.fileName.contains(query, ignoreCase = true)
+        }
     }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
                 Text("File saya", style = MaterialTheme.typography.headlineMedium)
-                Text("File dari channel khusus iOCLOUD", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Penyimpanan channel iOCLOUD", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(
-                onClick = { TelegramEngine.refreshChannelFiles() },
-                enabled = telegram.channelConnected && !telegram.isSyncingFiles
-            ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan file")
+            IconButton(onClick = { TelegramEngine.refreshChannelFiles() }, enabled = telegram.channelConnected && !telegram.isSyncingFiles) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan")
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            placeholder = { Text("Cari file") },
-            shape = RoundedCornerShape(16.dp)
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
-            Text("${visibleFiles.size} file", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !showTrash, onClick = { showTrash = false; selectedFolderId = null }, label = { Text("Semua file") })
+            FilterChip(selected = showTrash, onClick = { showTrash = true; selectedFolderId = null }, label = { Text("Sampah (" + telegram.channelFiles.count { it.deletedAt != null } + ")") })
         }
-        if (telegram.isSyncingFiles) {
-            Text("Menyinkronkan file dari channel iOCLOUD…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        } else if (telegram.syncMessage.isNotBlank() && telegram.channelConnected) {
-            Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!telegram.channelConnected) {
-            EmptyFilesCard(
-                icon = Icons.Outlined.CloudOff,
-                title = "Cloud belum terhubung",
-                message = "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi. File dari chat lain tidak akan dibaca."
-            )
-        } else if (visibleFiles.isEmpty()) {
-            EmptyFilesCard(
-                icon = Icons.Outlined.FolderOpen,
-                title = if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
-                message = if (query.isBlank()) "Belum ada file yang dapat dibaca dari channel iOCLOUD. Gunakan tombol sinkronkan untuk memeriksa kembali." else "Coba kata kunci lain."
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(visibleFiles, key = { it.id }) { file ->
-                    FileRow(file)
+        if (!showTrash) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { editingFolder = null; folderName = ""; folderDialog = true }) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
+                    Text(" Folder baru")
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 120.dp)) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = selectedFolderId == null, onClick = { selectedFolderId = null }, label = { Text("Semua") })
+                        telegram.folders.forEach { folder ->
+                            FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
+                            IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
+                            }
+                            IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
+                            }
+                        }
+                    }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text("Folder virtual tersedia sebagai pengelompokan lokal; pengelolaannya akan disambungkan pada tahap berikutnya.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            placeholder = { Text("Cari file") }, shape = RoundedCornerShape(16.dp)
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (showTrash) "Sampah" else "Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
+            Text(visibleFiles.size.toString() + " file", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (telegram.isSyncingFiles || (telegram.channelConnected && telegram.syncMessage.isNotBlank())) {
+            Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!telegram.channelConnected) {
+            EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.")
+        } else if (visibleFiles.isEmpty()) {
+            EmptyFilesCard(if (showTrash) Icons.Outlined.Delete else Icons.Outlined.FolderOpen,
+                if (showTrash) "Sampah kosong" else if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
+                if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.")
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(visibleFiles, key = { it.id }) { file ->
+                    FileRow(file, telegram.folders, showTrash,
+                        onTrash = { TelegramEngine.moveFileToTrash(file.id) },
+                        onRestore = { TelegramEngine.restoreFile(file.id) },
+                        onDelete = { pendingDelete = file },
+                        onMove = { TelegramEngine.moveFileToFolder(file.id, it) })
+                }
+            }
+        }
+    }
+
+    if (folderDialog) {
+        AlertDialog(
+            onDismissRequest = { folderDialog = false },
+            title = { Text(if (editingFolder == null) "Buat folder" else "Ubah nama folder") },
+            text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true, label = { Text("Nama folder") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val current = editingFolder
+                    if (current == null) TelegramEngine.createVirtualFolder(folderName)
+                    else TelegramEngine.renameVirtualFolder(current.id, folderName)
+                    folderDialog = false
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Batal") } }
+        )
+    }
+    pendingDelete?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Hapus permanen?") },
+            text = { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") },
+            confirmButton = {
+                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
+        )
     }
 }
 
 @Composable
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun FileRow(file: CloudFileRecord) {
+private fun FileRow(
+    file: CloudFileRecord,
+    folders: List<VirtualFolder>,
+    inTrash: Boolean,
+    onTrash: () -> Unit,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: (String?) -> Unit
+) {
     val icon = when {
         file.mimeType.startsWith("image/") -> Icons.Outlined.Image
         file.mimeType.startsWith("video/") -> Icons.Outlined.VideoFile
         file.mimeType.startsWith("audio/") -> Icons.Outlined.MusicNote
         else -> Icons.Outlined.Description
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Icon(icon, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    Text(formatBytes(file.sizeBytes) + " • " + file.mimeType, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                Text("${formatBytes(file.sizeBytes)} • ${file.mimeType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (inTrash) {
+                    OutlinedButton(onClick = onRestore) { Text("Pulihkan") }
+                    TextButton(onClick = onDelete) { Text("Hapus permanen") }
+                } else {
+                    TextButton(onClick = onTrash) { Text("Ke sampah") }
+                    folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
+                    if (file.folderId != null) TextButton(onClick = { onMove(null) }) { Text("Keluarkan") }
+                }
             }
         }
     }
 }
 
 private fun formatBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
+    if (bytes < 1024L) return bytes.toString() + " B"
     val units = listOf("KB", "MB", "GB", "TB")
     var value = bytes.toDouble()
     var unit = -1
-    while (value >= 1024.0 && unit < units.lastIndex) {
-        value /= 1024.0
-        unit++
-    }
+    while (value >= 1024.0 && unit < units.lastIndex) { value /= 1024.0; unit++ }
     return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
 }
