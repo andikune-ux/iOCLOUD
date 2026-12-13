@@ -53,30 +53,19 @@ jobs:
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/iocloud-permanent-release.p12"
           EXPECTED_CERT="3089f4fbba17bb85712b3a86bf5ee180a56a00b548923c6fda2afac471d8614f"
-          VALID_SECRET_KEY=false
-
-          # Prefer the configured Actions secrets. Accept whitespace in pasted Base64.
-          if [[ -n "${IOCLOUD_KEYSTORE_BASE64:-}" && -n "${IOCLOUD_STORE_PASSWORD:-}" && -n "${IOCLOUD_KEY_ALIAS:-}" && -n "${IOCLOUD_KEY_PASSWORD:-}" ]]; then
-            if printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null &&
-               [[ -s "$KEYSTORE_PATH" ]] &&
-               keytool -list -keystore "$KEYSTORE_PATH" -storepass:env IOCLOUD_STORE_PASSWORD -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
-              VALID_SECRET_KEY=true
-            fi
+          if [[ -z "${IOCLOUD_KEYSTORE_BASE64:-}" || -z "${IOCLOUD_STORE_PASSWORD:-}" || -z "${IOCLOUD_KEY_ALIAS:-}" || -z "${IOCLOUD_KEY_PASSWORD:-}" ]]; then
+            echo "::error::GitHub Actions signing secrets belum lengkap. Build dihentikan; kunci permanen tidak akan dipulihkan dari riwayat Git."
+            exit 1
           fi
 
-          # Recover only the original, previously committed key if the Actions secrets
-          # are missing or invalid. This is the same historical key, never a new keypair.
-          if [[ "$VALID_SECRET_KEY" != true ]]; then
-            echo "::warning::Actions signing secrets tidak valid; memulihkan signing key historis iOCLOUD."
-            LEGACY_COMMIT="f127ff6ee943959b5388324f5010c7b4b88ef607"
-            git show "$LEGACY_COMMIT:signing/iocloud-release.p12" > "$KEYSTORE_PATH"
-            git show "$LEGACY_COMMIT:keystore.properties" > "$RUNNER_TEMP/iocloud-keystore.properties"
-            read_property() {
-              sed -n "s/^${1}=//p" "$RUNNER_TEMP/iocloud-keystore.properties" | head -n1
-            }
-            IOCLOUD_STORE_PASSWORD="$(read_property storePassword)"
-            IOCLOUD_KEY_ALIAS="$(read_property keyAlias)"
-            IOCLOUD_KEY_PASSWORD="$(read_property keyPassword)"
+          # Use only protected Actions secrets. Never recover signing material from Git history.
+          if ! printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null; then
+            echo "::error::IOCLOUD_KEYSTORE_BASE64 bukan Base64 keystore yang valid."
+            exit 1
+          fi
+          if [[ ! -s "$KEYSTORE_PATH" ]] || ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$IOCLOUD_STORE_PASSWORD" -alias "$IOCLOUD_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore atau kredensial signing tidak valid."
+            exit 1
           fi
 
           chmod 600 "$KEYSTORE_PATH"
