@@ -113,6 +113,8 @@ object TelegramEngine {
     @Volatile private var currentDownloadName: String = ""
     @Volatile private var previewGeneration: Long = 0L
     @Volatile private var metadataSendInFlight: Boolean = false
+    private val metadataRetryScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val metadataRetryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
 
@@ -456,6 +458,7 @@ object TelegramEngine {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
+        flushMetadataOutbox()
         mutableState.value = mutableState.value.copy(
             isSyncingFiles = true,
             syncMessage = "Memeriksa channel iOCLOUD…"
@@ -1355,7 +1358,10 @@ object TelegramEngine {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
         val items = readTransferHistory().filterNot { it.id == item.id }
-        persistTransferHistory(prefs, (listOf(item) + items).take(200))
+        val ordered = listOf(item) + items
+        val retained = ordered.filter { it.status != "COMPLETED" && it.status != "CANCELLED" } +
+            ordered.filter { it.status == "COMPLETED" || it.status == "CANCELLED" }.take(200)
+        persistTransferHistory(prefs, retained)
     }
 
     @Synchronized
@@ -1554,9 +1560,18 @@ object TelegramEngine {
         prefs.edit().putString("events", array.toString()).commit()
     }
 
+    private fun scheduleMetadataRetry() {
+        if (!metadataRetryScheduled.compareAndSet(false, true)) return
+        metadataRetryExecutor.schedule({
+            metadataRetryScheduled.set(false)
+            flushMetadataOutbox()
+        }, 30, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     @Synchronized
     private fun flushMetadataOutbox() {
-        if (metadataSendInFlight || !mutableState.value.networkConnected || !mutableState.value.channelConnected) return
+        if (metadataSendInFlight) return
+        if (!mutableState.value.networkConnected || !mutableState.value.channelConnected) return
         val prefs = runCatching { metadataOutboxPreferences() }.getOrNull() ?: return
         val rawEvents = runCatching {
             val array = org.json.JSONArray(prefs.getString("events", "[]"))
@@ -1580,8 +1595,16 @@ object TelegramEngine {
     }
 
     private fun sendMetadataEvent(event: ChannelMetadataEvent) {
-        val activeClient = client ?: return
-        val chatId = mutableState.value.channelChatId ?: return
+        val activeClient = client ?: run {
+            metadataSendInFlight = false
+            scheduleMetadataRetry()
+            return
+        }
+        val chatId = mutableState.value.channelChatId ?: run {
+            metadataSendInFlight = false
+            scheduleMetadataRetry()
+            return
+        }
         activeClient.send(TdApi.GetChat(chatId)) { result ->
             val chat = result as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
@@ -1599,6 +1622,7 @@ object TelegramEngine {
                     mutableState.value = mutableState.value.copy(
                         syncMessage = "Izin mengirim metadata ke channel iOCLOUD tidak tersedia. Perubahan disimpan untuk dicoba lagi."
                     )
+                    scheduleMetadataRetry()
                     return@verifyPublishPermission
                 }
                 val text = ChannelMetadataEvent.PREFIX + event.toJson()
@@ -1614,6 +1638,7 @@ object TelegramEngine {
                         mutableState.value = mutableState.value.copy(
                             syncMessage = "Metadata belum tersinkron: ${error?.message ?: "Telegram belum menerima perubahan."}. Akan dicoba lagi."
                         )
+                        scheduleMetadataRetry()
                     } else {
                         metadataSendInFlight = false
                         removeMetadataEvent(event)
@@ -1738,7 +1763,21 @@ object TelegramEngine {
             activeClient.send(TdApi.DeleteMessages(chatId, longArrayOf(record.telegramMessageId), true)) { result ->
                 if (result is TdApi.Ok) {
                     runCatching {
-                        localIndex().also { it.permanentlyDelete(fileId); publishLocalIndex(it, "File dihapus permanen dari channel iOCLOUD.") }
+                        val index = localIndex()
+                        index.permanentlyDelete(fileId)
+                        val now = System.currentTimeMillis()
+                        val actor = metadataActorId()
+                        index.markLocalFileRevision(record.telegramMessageId, now, actor)
+                        publishMetadataEvent(
+                            ChannelMetadataEvent(
+                                kind = "file_delete",
+                                entityId = record.telegramMessageId.toString(),
+                                telegramMessageId = record.telegramMessageId,
+                                updatedAt = now,
+                                actorId = actor
+                            )
+                        )
+                        publishLocalIndex(index, "File dihapus permanen dari channel iOCLOUD dan perubahan dikirim ke perangkat lain.")
                     }.onFailure {
                         mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Pesan terhapus, tetapi indeks lokal gagal diperbarui.")
                     }
