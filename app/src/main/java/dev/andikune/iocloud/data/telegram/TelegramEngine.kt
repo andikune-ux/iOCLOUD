@@ -603,8 +603,9 @@ object TelegramEngine {
                     previewMessage = ""
                 )
             } catch (error: Exception) {
+                pendingPreviewMetadata.remove(file.id)
                 target.delete()
-                finishDownloadFailure(error.message ?: "Gambar gagal disiapkan untuk preview.")
+                finishDownloadFailure(error.message ?: "Media gagal disiapkan untuk pratinjau.")
             }
         }.start()
     }
