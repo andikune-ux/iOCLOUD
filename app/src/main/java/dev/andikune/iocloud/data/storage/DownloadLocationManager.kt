@@ -145,5 +145,19 @@ object DownloadLocationManager {
         }
     }
 
-    fun discard(context: Context, uri: Uri) { runCatching { context.contentResolver.delete(uri, null, null) } }
+    fun discard(context: Context, uri: Uri) {
+        if (uri.authority == context.packageName + ".fileprovider") {
+            val segments = uri.pathSegments
+            if (segments.firstOrNull() == "public_iocloud" && segments.size >= 2) {
+                @Suppress("DEPRECATION")
+                val target = File(
+                    Environment.getExternalStorageDirectory(),
+                    segments.drop(1).joinToString(File.separator)
+                )
+                runCatching { target.delete() }
+                return
+            }
+        }
+        runCatching { context.contentResolver.delete(uri, null, null) }
+    }
 }
