@@ -336,6 +336,8 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 }
             }
 
+            AppUpdateSection()
+
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),

@@ -62,7 +62,7 @@ android {
         applicationId = "dev.andikune.iocloud"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 6
         versionName = "0.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
