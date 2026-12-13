@@ -686,11 +686,26 @@ object TelegramEngine {
         activeClient.send(TdApi.DownloadFile(thumbnailId, 1, 0L, 0L, false)) { result ->
             val file = result as? TdApi.File
             when {
-                file == null -> pendingThumbnailFiles.remove(thumbnailId)
+                file == null -> {
+                    pendingThumbnailFiles.remove(thumbnailId)
+                    target.delete()
+                }
                 file.local.isDownloadingCompleted -> completeThumbnail(file)
-                !file.local.canBeDownloaded && !file.local.isDownloadingActive -> pendingThumbnailFiles.remove(thumbnailId)
+                !file.local.canBeDownloaded && !file.local.isDownloadingActive -> {
+                    pendingThumbnailFiles.remove(thumbnailId)
+                    target.delete()
+                }
             }
         }
+    }
+
+    private fun trimThumbnailCache(directory: File?, maxFiles: Int = 80) {
+        if (directory == null || !directory.isDirectory) return
+        directory.listFiles()
+            ?.filter { it.isFile }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(maxFiles)
+            ?.forEach { it.delete() }
     }
 
     private fun completeThumbnail(file: TdApi.File) {
@@ -701,6 +716,8 @@ object TelegramEngine {
                 val source = File(file.local.path)
                 check(source.isFile && source.length() > 0L) { "Thumbnail Telegram tidak ditemukan." }
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                target.setLastModified(System.currentTimeMillis())
+                trimThumbnailCache(target.parentFile)
                 mutableState.value = mutableState.value.copy(thumbnailPaths = mutableState.value.thumbnailPaths + (recordId to target.absolutePath))
             }.onFailure { target.delete() }
         }.start()
@@ -765,7 +782,7 @@ object TelegramEngine {
         Thread {
             try {
                 val source = File(file.local.path)
-                check(source.isFile && source.length() > 0L) { "File gambar hasil unduhan tidak ditemukan." }
+                check(source.isFile && source.length() > 0L) { "File media hasil unduhan tidak ditemukan." }
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                 val metadata = pendingPreviewMetadata.remove(file.id)
                 if (requestToken != previewGeneration) {
