@@ -30,6 +30,18 @@ Fondasi proyek dan kerangka UI awal. Integrasi TDLib, upload, download, sinkroni
 
 Memerlukan JDK 17, Android SDK 35, dan Gradle 8.9.
 
+### Penandatanganan APK
+
+- Build debug tetap digunakan selama pengembangan.
+- Build release wajib menggunakan satu keystore permanen yang sama untuk seluruh versi.
+- Private keystore dan password tidak pernah ditanam di APK atau disimpan di repositori publik.
+- Untuk build lokal, konfigurasi dapat dibaca dari file `keystore.properties` di root proyek (file ini diabaikan Git), Gradle properties, atau environment `IOCLOUD_*`.
+- Nama properti: `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`.
+- Environment yang didukung: `IOCLOUD_STORE_FILE`, `IOCLOUD_STORE_PASSWORD`, `IOCLOUD_KEY_ALIAS`, dan `IOCLOUD_KEY_PASSWORD`.
+- Build release akan dihentikan dengan pesan yang jelas jika konfigurasi atau file keystore belum tersedia. Jangan pernah membuat ulang keystore setelah APK release pertama dibagikan.
+
+Keystore permanen akan dibuat dan dipasang pada tahap finalisasi, setelah repositori dipindahkan ke Private. Sampai saat itu, hanya konfigurasi aman untuk signing yang disiapkan; tidak ada kunci privat di repositori publik.
+
 ```bash
 gradle :app:assembleDebug
 gradle :app:testDebugUnitTest
