@@ -52,7 +52,7 @@ object DownloadLocationManager {
     private fun uniqueName(context: Context, name: String, relativePath: String): String {
         fun exists(candidate: String): Boolean {
             val selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=? "
-            return context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID), selection, arrayOf(relativePath, candidate), null)?.use { it.moveToFirst() } ?: false
+            return context.contentResolver.query(collection(), arrayOf(MediaStore.MediaColumns._ID), selection, arrayOf(relativePath, candidate), null)?.use { it.moveToFirst() } ?: false
         }
         if (!exists(name)) return name
         val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
