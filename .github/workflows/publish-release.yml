@@ -17,9 +17,7 @@ concurrency:
 jobs:
   publish:
     name: Publish validated APK
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Download APK from the successful CI run
