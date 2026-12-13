@@ -626,7 +626,7 @@ object TelegramEngine {
         uploadPreparationIds[historyId] = true
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString(), folderId = folderId))
         runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
-        mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
+        mutableState.value = mutableState.value.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         uploadPreparationExecutor.execute {
             var stagedFile: File? = null
             try {
@@ -1387,6 +1387,8 @@ object TelegramEngine {
             context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE),
             items
         ) else mutableState.value = mutableState.value.copy(transferHistory = items)
+        mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0)
+        syncTransferForegroundNotification()
     }
 
     private fun readTransferHistory(): List<TransferHistoryItem> {
