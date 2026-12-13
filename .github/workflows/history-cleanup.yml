@@ -1,0 +1,46 @@
+name: Pembersihan Riwayat Rahasia
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/history-cleanup.yml
+
+permissions:
+  contents: write
+
+jobs:
+  purge-sensitive-history:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout seluruh riwayat dan tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Siapkan git-filter-repo
+        run: |
+          python -m pip install --user git-filter-repo
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Hapus file signing dari seluruh riwayat
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git filter-repo --force \
+            --path signing/iocloud-release.p12 \
+            --path keystore.properties \
+            --invert-paths
+
+          if git rev-list --all --objects | grep -E ' (signing/iocloud-release\.p12|keystore\.properties)$'; then
+            echo "File sensitif masih ditemukan dalam riwayat."
+            exit 1
+          fi
+
+          git remote add cleaned "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git push --force cleaned --all
+          git push --force cleaned --tags
