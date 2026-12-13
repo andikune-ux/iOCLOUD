@@ -62,7 +62,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
 
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp))
-    } {
+        { 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("File saya", style = MaterialTheme.typography.headlineMedium)
