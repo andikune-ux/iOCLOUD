@@ -397,20 +397,17 @@ object TelegramEngine {
      * Pages older messages from this one verified channel only.
      * A hard cap keeps manual sync bounded on mobile networks and devices.
      */
-    private fun loadHistoryCursor(chatId: Long): Long {
-        val context = appContext ?: return 0L
-        val prefs = context.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
-        return prefs.getLong("cursor_$chatId", 0L).coerceAtLeast(0L)
-    }
+    private fun historyCursorStore(): HistorySyncCursorStore =
+        HistorySyncCursorStore(checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." })
+
+    private fun loadHistoryCursor(chatId: Long): Long = historyCursorStore().load(chatId)
 
     private fun saveHistoryCursor(chatId: Long, cursor: Long) {
-        appContext?.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
-            ?.edit()?.putLong("cursor_$chatId", cursor)?.apply()
+        historyCursorStore().save(chatId, cursor)
     }
 
     private fun clearHistoryCursor(chatId: Long) {
-        appContext?.getSharedPreferences("iocloud_history_sync_v1", Context.MODE_PRIVATE)
-            ?.edit()?.remove("cursor_$chatId")?.apply()
+        historyCursorStore().clear(chatId)
     }
 
     private fun loadChannelHistoryPage(
