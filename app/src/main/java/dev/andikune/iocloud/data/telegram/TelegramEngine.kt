@@ -1954,7 +1954,7 @@ object TelegramEngine {
             is TdApi.MessageVoiceNote -> Triple(content.voiceNote.voice, "voice_" + message.id + ".ogg", content.voiceNote.mimeType.ifBlank { "audio/ogg" }) to null
             is TdApi.MessageVideoNote -> Triple(content.videoNote.video, "video_note_" + message.id + ".mp4", "video/mp4") to content.videoNote.thumbnail?.file?.id
             is TdApi.MessageSticker -> {
-                val sticker = content.sticker.sticker
+                val sticker = content.sticker
                 val extension = when (sticker.format) {
                     is TdApi.StickerFormatWebp -> ".webp"
                     is TdApi.StickerFormatTgs -> ".tgs"
