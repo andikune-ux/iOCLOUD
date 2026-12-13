@@ -39,7 +39,9 @@ object TelegramEngine {
         val uploadMessage: String = "",
         val isDownloadingFile: Boolean = false,
         val downloadProgress: Int = 0,
-        val downloadMessage: String = ""
+        val downloadMessage: String = "",
+        val previewImagePath: String? = null,
+        val previewMessage: String = ""
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -56,6 +58,7 @@ object TelegramEngine {
     @Volatile private var channelCheckInProgress = false
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
+    private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
 
     @Synchronized
     fun connect(context: Context) {
@@ -530,6 +533,70 @@ object TelegramEngine {
         }.start()
     }
 
+    /** Downloads an image from the verified channel into private cache for an in-app preview. */
+    fun previewImage(fileId: String) {
+        val current = mutableState.value
+        val activeClient = client ?: return
+        val chatId = current.channelChatId ?: return
+        val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
+        if (!current.channelConnected || record.deletedAt != null || !record.mimeType.startsWith("image/")) return
+        if (current.isDownloadingFile) return
+        val context = appContext ?: return
+        val cacheDir = File(context.cacheDir, "iocloud/previews")
+        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
+            mutableState.value = current.copy(previewMessage = "Cache preview tidak dapat dibuat.")
+            return
+        }
+        val target = File(cacheDir, record.id.hashCode().toString() + "_" + record.fileName.substringAfterLast('/'))
+        mutableState.value = current.copy(
+            isDownloadingFile = true, downloadProgress = 0,
+            downloadMessage = "Menyiapkan pratinjau gambar…", previewMessage = ""
+        )
+        activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+            val chat = chatResult as? TdApi.Chat
+            if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                finishDownloadFailure("Channel iOCLOUD tidak valid. Preview dibatalkan.")
+                return@send
+            }
+            pendingPreviewFiles[record.telegramFileId] = target
+            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
+                val file = result as? TdApi.File
+                if (file == null) {
+                    pendingPreviewFiles.remove(record.telegramFileId)
+                    finishDownloadFailure((result as? TdApi.Error)?.message ?: "Gagal mengambil gambar.")
+                } else if (file.local.isDownloadingCompleted) {
+                    completePreview(file)
+                } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                    pendingPreviewFiles.remove(record.telegramFileId)
+                    finishDownloadFailure("Gambar tidak tersedia untuk diunduh dari Telegram.")
+                } else {
+                    mutableState.value = mutableState.value.copy(
+                        isDownloadingFile = true, downloadMessage = "Mengunduh gambar untuk preview…"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun completePreview(file: TdApi.File) {
+        val target = pendingPreviewFiles.remove(file.id) ?: return
+        Thread {
+            try {
+                val source = File(file.local.path)
+                check(source.isFile && source.length() > 0L) { "File gambar hasil unduhan tidak ditemukan." }
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                mutableState.value = mutableState.value.copy(
+                    isDownloadingFile = false, downloadProgress = 100,
+                    downloadMessage = "Pratinjau siap.", previewImagePath = target.absolutePath,
+                    previewMessage = ""
+                )
+            } catch (error: Exception) {
+                target.delete()
+                finishDownloadFailure(error.message ?: "Gambar gagal disiapkan untuk preview.")
+            }
+        }.start()
+    }
+
     fun downloadFile(fileId: String, destinationUri: Uri) {
         val current = mutableState.value
         val activeClient = client ?: return
@@ -566,7 +633,7 @@ object TelegramEngine {
     }
 
     private fun handleDownloadFileUpdate(file: TdApi.File) {
-        if (!pendingDownloadDestinations.containsKey(file.id)) return
+        if (pendingPreviewFiles.containsKey(file.id)) {\n            if (file.local.isDownloadingCompleted) completePreview(file)\n            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) { pendingPreviewFiles.remove(file.id); finishDownloadFailure("Preview gambar gagal karena file tidak tersedia.") }\n            else mutableState.value = mutableState.value.copy(downloadProgress = ((file.local.downloadedSize * 100L) / file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)).toInt().coerceIn(0, 100))\n            return\n        }\n        if (!pendingDownloadDestinations.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
         val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.local.isDownloadingCompleted) {
@@ -584,7 +651,7 @@ object TelegramEngine {
     }
 
     private fun completeDownload(file: TdApi.File) {
-        val destination = pendingDownloadDestinations.remove(file.id) ?: return
+        if (pendingPreviewFiles.containsKey(file.id)) { completePreview(file); return }\n        val destination = pendingDownloadDestinations.remove(file.id) ?: return
         val context = appContext ?: run {
             finishDownloadFailure("Penyimpanan perangkat tidak tersedia.")
             return
