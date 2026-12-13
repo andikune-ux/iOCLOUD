@@ -468,21 +468,21 @@ object TelegramEngine {
                     isSyncingFiles = false,
                     syncMessage = "Identitas channel berubah atau tidak valid. Hubungkan ulang channel iOCLOUD."
                 )
-                return@chatResult
+                return@send
             }
             val context = appContext
             if (context == null) {
                 mutableState.value = mutableState.value.copy(
                     isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
                 )
-                return@chatResult
+                return@send
             }
             val fileIndex = runCatching { LocalFileIndex(context) }.getOrElse { error ->
                 mutableState.value = mutableState.value.copy(
                     isSyncingFiles = false,
                     syncMessage = error.message ?: "Indeks lokal tidak dapat dibuka."
                 )
-                return@chatResult
+                return@send
             }
             val previousCursor = loadHistoryCursor(chatId)
             val savedCursor = if (continueHistory) previousCursor else 0L
@@ -543,7 +543,7 @@ object TelegramEngine {
                     error?.message?.let { "Sinkronisasi terhenti: $it" }
                         ?: "Riwayat channel belum dapat dibaca."
                 )
-                return@chatResult
+                return@send
             }
 
             val pageMessages = page.messages.orEmpty()
@@ -557,7 +557,7 @@ object TelegramEngine {
                 }
             }.onFailure { error ->
                 finishChannelSync(fileIndex, error.message ?: "Indeks file gagal diperbarui.")
-                return@chatResult
+                return@send
             }
 
             seenMessageIds.addAll(pageMessages.map { it.id })
@@ -667,29 +667,29 @@ object TelegramEngine {
                 val stageStatus = readTransferHistory().firstOrNull { it.id == historyId }?.status
                 if (stageStatus != "RUNNING") {
                     if (stageStatus == "CANCELLED") stagedFile!!.delete()
-                    return@Thread
+                    return@execute
                 }
                 if (cancelledUploadHistoryIds.containsKey(historyId)) {
                     stagedFile!!.delete()
                     updateTransferHistory(historyId, status = "CANCELLED", message = "Upload dibatalkan.")
                     finishUploadCancelled(historyId)
-                    return@Thread
+                    return@execute
                 }
                 val localFile = stagedFile!!
                 activeClient.send(TdApi.GetChat(chatId)) chatResult@{ chatResult ->
                     if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
                         if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "CANCELLED") localFile.delete()
-                        return@chatResult
+                        return@send
                     }
                     if (cancelledUploadHistoryIds.contains(historyId)) {
                         localFile.delete()
                         finishUploadCancelled(historyId)
-                        return@chatResult
+                        return@send
                     }
                     val chat = chatResult as? TdApi.Chat
                     if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
                         finishUploadFailure("Channel iOCLOUD tidak valid. Upload dibatalkan.", historyId)
-                        return@chatResult
+                        return@send
                     }
                     verifyPublishPermission(chatId) permissionResult@{ allowed ->
                         if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING") {
@@ -873,7 +873,7 @@ object TelegramEngine {
                 val metadata = pendingPreviewMetadata.remove(file.id)
                 if (requestToken != previewGeneration) {
                     target.delete()
-                    return@Thread
+                    return@execute
                 }
                 mutableState.value = mutableState.value.copy(
                     isDownloadingFile = false, downloadProgress = 100,
