@@ -90,6 +90,9 @@ class LocalFileIndex(context: Context) {
         require(record.telegramMessageId > 0L) { "ID pesan Telegram tidak valid." }
         require(record.fileName.isNotBlank()) { "Nama file tidak boleh kosong." }
         require(record.sizeBytes >= 0L) { "Ukuran file tidak valid." }
+        if (record.folderId != null) {
+            require(readFolders().any { it.id == record.folderId }) { "Folder file tidak ditemukan." }
+        }
         val records = readAll().filterNot { it.id == record.id }.toMutableList()
         records.add(record)
         persist(records)
@@ -120,8 +123,8 @@ class LocalFileIndex(context: Context) {
 
     @Synchronized
     fun clearIndex() {
-        check(preferences.edit().remove(KEY_RECORDS).commit()) {
-            "Indeks file gagal dibersihkan."
+        check(preferences.edit().remove(KEY_RECORDS).remove(KEY_FOLDERS).commit()) {
+            "Indeks file dan folder gagal dibersihkan."
         }
     }
 
