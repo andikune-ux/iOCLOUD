@@ -880,16 +880,16 @@ object TelegramEngine {
 
     fun cancelUpload() {
         val activeClient = client
+        val alreadySentHistoryIds = pendingUploadHistoryIds.values.toSet()
         pendingUploadPaths.keys.toList().forEach { fileId ->
             activeClient?.send(TdApi.CancelUploadFile(fileId)) { }
             pendingUploadPaths.remove(fileId)?.delete()
             pendingUploadHistoryIds.remove(fileId)?.let {
-                cancelledUploadHistoryIds.add(it)
                 updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
             }
         }
         currentUploadHistoryId?.let {
-            cancelledUploadHistoryIds.add(it)
+            if (it !in alreadySentHistoryIds) cancelledUploadHistoryIds.add(it)
             updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
             currentUploadHistoryId = null
         }
