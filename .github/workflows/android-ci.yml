@@ -49,20 +49,25 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           mapfile -d '' APKS < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0 | sort -z)
           test "${#APKS[@]}" -gt 0
-          EXPECTED=""
+          EXPECTED_CERT="3089f4fbba17bb85712b3a86bf5ee180a56a00b548923c6fda2afac471d8614f"
+          ACTUAL_CERT=""
           for APK in "${APKS[@]}"; do
             OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
             printf '%s\n' "$OUTPUT"
-            FINGERPRINT="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' | head -n1)"
+            FINGERPRINT="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+).*/\1/p' | head -n1 | tr '[:upper:]' '[:lower:]')"
             test -n "$FINGERPRINT"
-            if [ -z "$EXPECTED" ]; then
-              EXPECTED="$FINGERPRINT"
-            elif [ "$EXPECTED" != "$FINGERPRINT" ]; then
+            if [ "$FINGERPRINT" != "$EXPECTED_CERT" ]; then
+              echo "Sertifikat APK berbeda dari kunci permanen iOCLOUD."
+              exit 1
+            fi
+            if [ -z "$ACTUAL_CERT" ]; then
+              ACTUAL_CERT="$FINGERPRINT"
+            elif [ "$ACTUAL_CERT" != "$FINGERPRINT" ]; then
               echo "Sertifikat antar-APK tidak konsisten."
               exit 1
             fi
           done
-          echo "Semua APK release memakai sertifikat SHA-256 yang sama: $EXPECTED"
+          echo "Semua APK release memakai sertifikat permanen iOCLOUD: $ACTUAL_CERT"
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
