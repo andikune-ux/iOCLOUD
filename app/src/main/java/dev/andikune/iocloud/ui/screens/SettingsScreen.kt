@@ -276,7 +276,13 @@ fun SettingsScreen() {
                     }
                 }
 
-                if (telegramState.stage == TelegramEngine.AuthStage.ERROR) {
+                if (telegramState.stage == TelegramEngine.AuthStage.ERROR ||
+                    (telegramState.stage in setOf(
+                        TelegramEngine.AuthStage.WAITING_PHONE,
+                        TelegramEngine.AuthStage.WAITING_CODE,
+                        TelegramEngine.AuthStage.WAITING_PASSWORD
+                    ) && telegramState.message.startsWith("Telegram ("))
+                ) {
                     Text(
                         telegramState.message,
                         style = MaterialTheme.typography.bodySmall,
