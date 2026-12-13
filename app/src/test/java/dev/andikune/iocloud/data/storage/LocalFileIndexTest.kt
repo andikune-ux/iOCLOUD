@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.data.storage
 
 import android.content.Context
+import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,14 +17,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class LocalFileIndexTest {
     private val context get() = RuntimeEnvironment.getApplication() as Context
+    private val openIndexes = mutableListOf<LocalFileIndex>()
 
     @Before
     fun clearIndexBeforeTest() {
+        closeIndexes()
         context.deleteDatabase("iocloud_file_index.db")
         context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    private fun newIndex() = LocalFileIndex(context)
+    @After
+    fun closeIndexesAfterTest() {
+        closeIndexes()
+    }
+
+    private fun closeIndexes() {
+        openIndexes.forEach { runCatching { it.close() } }
+        openIndexes.clear()
+    }
+
+    private fun newIndex(): LocalFileIndex = LocalFileIndex(context).also(openIndexes::add)
 
     private fun record(
         folderId: String? = null,
@@ -122,7 +135,7 @@ class LocalFileIndexTest {
 
         assertEquals(1_200, index.all(includeTrash = true).size)
         assertEquals(1_188, index.all().size)
-        assertEquals(588, index.inFolder("folder-a").size)
+        assertEquals(594, index.inFolder("folder-a").size)
         assertEquals(12, index.trash().size)
         assertEquals("file-1.bin", index.all().first().fileName)
     }
@@ -157,7 +170,7 @@ class LocalFileIndexTest {
         firstSession.moveToTrash("telegram:1:10", deletedAt = 77_000L)
 
         // A new helper/index instance represents a fresh application process reading the same DB.
-        val nextSession = LocalFileIndex(context)
+        val nextSession = newIndex()
 
         assertEquals(1, nextSession.all(includeTrash = true).size)
         assertTrue(nextSession.all().isEmpty())
