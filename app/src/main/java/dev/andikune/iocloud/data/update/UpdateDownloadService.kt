@@ -96,6 +96,18 @@ class UpdateDownloadService : Service() {
         }
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        cancelled = true
+        mutableState.value = mutableState.value.copy(
+            status = "paused",
+            speed = 0L,
+            etaSeconds = -1L,
+            error = "Unduhan dijeda oleh batas waktu layanan Android. Tekan Lanjutkan."
+        )
+        stopForeground(true)
+        stopSelf(startId)
+    }
+
     private fun downloadAndValidate(url: String, name: String, hash: String, expectedSize: Long, build: Long, abi: String): Uri {
         val dir = File(cacheDir, "app-updates").apply { mkdirs() }
         val part = File(dir, name + ".part")
