@@ -10,10 +10,7 @@ on:
 permissions:
   contents: read
 
-# Keep only the newest main-branch run. Jobs inside the active run remain parallel.
-concurrency:
-  group: iocloud-ci-${{ github.ref }}
-  cancel-in-progress: true
+# Each push gets its own run; build, tests, and lint execute concurrently without cancelling or queuing behind another push.
 
 jobs:
   build:
