@@ -92,6 +92,7 @@ class LocalFileIndex(context: Context) {
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
         val merged = if (existing == null) record else record.copy(
+            fileName = existing.fileName,
             folderId = existing.folderId ?: record.folderId,
             deletedAt = existing.deletedAt
         )
