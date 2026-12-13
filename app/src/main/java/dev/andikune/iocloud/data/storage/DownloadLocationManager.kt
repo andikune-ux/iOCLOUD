@@ -152,7 +152,7 @@ object DownloadLocationManager {
                 @Suppress("DEPRECATION")
                 val target = File(
                     Environment.getExternalStorageDirectory(),
-                    segments.drop(1).joinToString(File.separator)
+                    "$ROOT" + File.separator + segments.drop(1).joinToString(File.separator)
                 )
                 runCatching { target.delete() }
                 return
