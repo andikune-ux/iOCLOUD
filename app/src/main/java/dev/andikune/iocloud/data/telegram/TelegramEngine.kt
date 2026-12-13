@@ -740,7 +740,7 @@ object TelegramEngine {
                                 pendingUploadHistoryIds.remove(record.telegramFileId)
                                 val message = error.message ?: "Indeks file gagal diperbarui."
                                 updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
-                                finishUploadFailure(message)
+                                finishUploadFailure(message, historyId)
                             }
                         }
                     }
@@ -749,7 +749,7 @@ object TelegramEngine {
                 stagedFile?.delete()
                 val message = error.message ?: "File gagal disiapkan untuk upload."
                 updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
-                finishUploadFailure(message)
+                finishUploadFailure(message, historyId)
             }
         }.start()
     }
@@ -1094,9 +1094,7 @@ object TelegramEngine {
         val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.remote.isUploadingCompleted) {
             pendingUploadPaths.remove(file.id)?.delete()
-            uploadPreparationIds.remove(pendingUploadHistoryIds[file.id])
             pendingUploadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Upload selesai.") }
-            uploadSampleBytes.remove(file.id); uploadSampleAt.remove(file.id)
             uploadSampleBytes.remove(file.id); uploadSampleAt.remove(file.id)
             mutableState.value = mutableState.value.copy(
                 isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 100, uploadMessage = "Upload selesai."
@@ -1113,7 +1111,6 @@ object TelegramEngine {
             val eta = if (speed > 0L && total > file.remote.uploadedSize) (total - file.remote.uploadedSize) / speed else null
             runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
             val historyId = pendingUploadHistoryIds[file.id]
-            val eta = if (speed > 0L && total > file.remote.uploadedSize) (total - file.remote.uploadedSize) / speed else null
             if (historyId != null) updateTransferHistory(historyId, progress = progress,
                 transferredBytes = file.remote.uploadedSize, totalBytes = total,
                 speedBytesPerSecond = speed, etaSeconds = eta)
@@ -1147,7 +1144,6 @@ object TelegramEngine {
 
     fun cancelUpload() {
         val activeClient = client
-        val alreadySentHistoryIds = pendingUploadHistoryIds.values.toSet()
         pendingUploadPaths.keys().toList().forEach { fileId ->
             runCatching {
                 localIndex().all(includeTrash = true)
