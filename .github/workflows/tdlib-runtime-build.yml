@@ -34,7 +34,15 @@ jobs:
           cmdline-tools-version: 15859902
           packages: "ndk;28.2.13676358 cmake;3.22.1 platforms;android-34"
 
+      - name: Restore verified TDLib runtime cache
+        id: tdlib-runtime-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/iocloud-tdlib-runtime-cache
+          key: tdlib-runtime-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v2
+
       - name: Install TDLib native build tools
+        if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --yes gperf php-cli ninja-build
