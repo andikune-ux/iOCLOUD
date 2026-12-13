@@ -6,7 +6,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Process
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
@@ -39,7 +38,15 @@ import java.util.Date
 import java.util.zip.ZipFile
 
 private data class UpdateRelease(val build:Int,val abi:String,val url:String,val hash:String,val size:Long,val name:String,val notes:String)
-private data class UpdateHistoryItem(val name:String,val uri:Uri,val file:File?,val size:Long,val modified:Long)
+private data class UpdateHistoryItem(
+    val name:String,
+    val uri:Uri,
+    val file:File?,
+    val size:Long,
+    val modified:Long,
+    val versionLabel:String = "Versi tidak terbaca",
+    val status:String = "Belum diverifikasi"
+)
 
 private object UpdateManager {
     private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases?per_page=100"
@@ -50,10 +57,10 @@ private object UpdateManager {
             when { e.name.startsWith("lib/arm64-v8a/") && e.name.endsWith(".so")->"arm64-v8a"; e.name.startsWith("lib/armeabi-v7a/") && e.name.endsWith(".so")->"armeabi-v7a"; else->null }
         }.toList() } }.getOrDefault(emptyList()) }.toSet()
         if(abis.size==1) return abis.first()
-        val lib=c.applicationInfo.nativeLibraryDir.orEmpty().lowercase()
-        if(lib.contains("arm64") || lib.contains("aarch64")) return "arm64-v8a"
-        if(lib.contains("armeabi") || lib.endsWith("/arm")) return "armeabi-v7a"
-        if(abis.size>1) return if(Process.is64Bit()) "arm64-v8a" else "armeabi-v7a"
+        val nativePath=File(c.applicationInfo.nativeLibraryDir.orEmpty()).absolutePath.lowercase()
+        if(nativePath.contains("/arm64") || nativePath.endsWith("arm64-v8a")) return "arm64-v8a"
+        if(nativePath.contains("/arm") || nativePath.endsWith("armeabi-v7a")) return "armeabi-v7a"
+        // Never infer the installed package ABI from the device/process bitness.
         return null
     }
     suspend fun check(c:Context):UpdateRelease?=withContext(Dispatchers.IO) {
@@ -62,7 +69,8 @@ private object UpdateManager {
         conn.connectTimeout=15000; conn.readTimeout=20000; conn.setRequestProperty("Accept","application/vnd.github+json"); conn.setRequestProperty("User-Agent","iOCLOUD-Updater")
         val body=try { check(conn.responseCode==200){"GitHub gagal merespons HTTP ${conn.responseCode}"}; conn.inputStream.bufferedReader().use{it.readText()} } finally { conn.disconnect() }
         val releases=JSONArray(body)
-        val candidates=(0 until releases.length()).mapNotNull{releases.optJSONObject(it)}.filter{!it.optBoolean("draft",true)}
+        val candidates=(0 until releases.length()).mapNotNull{releases.optJSONObject(it)}
+            .filter{!it.optBoolean("draft",true) && !it.optBoolean("prerelease",false)}
             .mapNotNull{r->val tag=r.optString("tag_name"); if(!tag.startsWith(PREFIX)) null else tag.removePrefix(PREFIX).toIntOrNull()?.let{Triple(it,tag,r)}}.sortedByDescending{it.first}
         val installed=pkg(c)
         val current=if(Build.VERSION.SDK_INT>=28)installed.longVersionCode else {@Suppress("DEPRECATION") installed.versionCode.toLong()}
@@ -107,7 +115,44 @@ private object UpdateManager {
                 result.add(UpdateHistoryItem(file.name,uri,file,file.length(),file.lastModified()))
             }
         }
-        result.sortedByDescending{it.modified}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+            @Suppress("DEPRECATION")
+            val directory=File(Environment.getExternalStorageDirectory(),"iOCLOUD/Pembaruan Aplikasi")
+            directory.listFiles()?.filter{it.isFile && it.extension.equals("apk",true)}?.forEach { file ->
+                if (result.none { it.name.equals(file.name, ignoreCase = true) }) {
+                    val uri=FileProvider.getUriForFile(c,c.packageName+".fileprovider",file)
+                    result.add(UpdateHistoryItem(file.name,uri,file,file.length(),file.lastModified()))
+                }
+            }
+        }
+        result.map { item ->
+            val temp = if (item.file?.isFile == true) item.file else {
+                runCatching {
+                    File(c.cacheDir,"iocloud-history-${item.name.hashCode()}.apk").also { target ->
+                        c.contentResolver.openInputStream(item.uri)?.use { input ->
+                            target.outputStream().use { output -> input.copyTo(output) }
+                        } ?: error("APK riwayat tidak dapat dibaca.")
+                    }
+                }.getOrNull()
+            }
+            val archive = temp?.takeIf { it.isFile }?.let { file ->
+                runCatching {
+                    val flags = if(Build.VERSION.SDK_INT>=28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+                    c.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
+                }.getOrNull()
+            }
+            val version = archive?.let {
+                val code=if(Build.VERSION.SDK_INT>=28) it.longVersionCode else {@Suppress("DEPRECATION") it.versionCode.toLong()}
+                "${it.versionName ?: "?"} (build $code)"
+            } ?: "Versi tidak terbaca"
+            val status = when {
+                archive == null -> "APK tidak valid atau tidak dapat dibaca"
+                archive.packageName != c.packageName -> "Package ID tidak cocok"
+                else -> "APK valid untuk iOCLOUD"
+            }
+            if (temp != null && temp != item.file) temp.delete()
+            item.copy(versionLabel=version,status=status)
+        }.sortedByDescending{it.modified}
     }
     fun delete(c:Context,item:UpdateHistoryItem) {
         val deleted=if(item.file!=null) item.file.delete() else c.contentResolver.delete(item.uri,null,null)>0
@@ -178,7 +223,8 @@ internal fun AppUpdateSection(){
                         Icon(Icons.Outlined.InsertDriveFile,contentDescription=null,tint=MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                             Text(item.name,style=MaterialTheme.typography.bodyMedium,maxLines=2)
-                            Text("${formatBytes(item.size)} • ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(item.modified))}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.versionLabel,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${item.status} • ${formatBytes(item.size)} • ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(item.modified))}",style=MaterialTheme.typography.labelSmall,color=if(item.status.startsWith("APK valid")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                         }
                         IconButton(onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}}){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
                         IconButton(onClick={pendingDelete=item}){Icon(Icons.Outlined.Delete,contentDescription="Hapus ${item.name}",tint=MaterialTheme.colorScheme.error)}
