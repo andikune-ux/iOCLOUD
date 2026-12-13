@@ -887,6 +887,11 @@ object TelegramEngine {
         val chatId = current.channelChatId ?: return
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
+        runCatching {
+            appContext?.contentResolver?.takePersistableUriPermission(
+                destinationUri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
         currentDownloadFileId = record.telegramFileId
         currentDownloadName = record.fileName
         lastDownloadSampleBytes = 0L
@@ -924,7 +929,7 @@ object TelegramEngine {
                     pendingDownloadDestinations.remove(record.telegramFileId)
                     val error = result as? TdApi.Error
                     val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
-                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message) }
+                    pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message) }
                     finishDownloadFailure(message)
                 } else if (file.local.isDownloadingCompleted) {
                     completeDownload(file)
