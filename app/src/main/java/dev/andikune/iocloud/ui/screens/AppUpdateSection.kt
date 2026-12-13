@@ -82,7 +82,11 @@ private object UpdateManager {
                 val tag=r.optString("tag_name")
                 if(!tag.startsWith(PREFIX)) null else tag.removePrefix(PREFIX).toIntOrNull()?.let{Triple(it,tag,r)}
             }.sortedByDescending{it.first}
-        val latest=candidates.firstOrNull{it.first>BuildConfig.VERSION_CODE} ?: return@withContext null
+        val installedPackage = pkg(c)
+        val installedBuild = if (Build.VERSION.SDK_INT >= 28) installedPackage.longVersionCode else {
+            @Suppress("DEPRECATION") installedPackage.versionCode.toLong()
+        }
+        val latest=candidates.firstOrNull{it.first>installedBuild} ?: return@withContext null
         val assets=latest.third.optJSONArray("assets") ?: JSONArray()
         val exact="app-"+abi+"-release.apk"
         val a=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}.firstOrNull{it.optString("name")==exact}
@@ -153,7 +157,15 @@ internal fun AppUpdateSection(){
                 Text("Pembaruan Aplikasi",style=MaterialTheme.typography.titleMedium)
             }
             Text("Periksa rilis iOCLOUD. APK dipilih berdasarkan ABI aplikasi yang benar-benar terpasang.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Versi "+BuildConfig.VERSION_NAME+" • Build "+BuildConfig.VERSION_CODE,style=MaterialTheme.typography.bodySmall)
+            val installedPackageInfo = remember(c) {
+                @Suppress("DEPRECATION")
+                c.packageManager.getPackageInfo(c.packageName, 0)
+            }
+            val installedVersionName = installedPackageInfo.versionName ?: "Tidak diketahui"
+            val installedBuildCode = if (Build.VERSION.SDK_INT >= 28) installedPackageInfo.longVersionCode else {
+                @Suppress("DEPRECATION") installedPackageInfo.versionCode.toLong()
+            }
+            Text("Versi "+installedVersionName+" • Build "+installedBuildCode,style=MaterialTheme.typography.bodySmall)
             Text("ABI terpasang: "+(abi ?: "Tidak dapat dipastikan"),style=MaterialTheme.typography.bodySmall)
             if(busy) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){CircularProgressIndicator();Text("Memproses…")}
             else Text(status)
