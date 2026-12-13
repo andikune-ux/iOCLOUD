@@ -34,7 +34,11 @@ object DownloadLocationManager {
     fun createDestination(context: Context, originalName: String, mimeType: String?): Uri {
         val safeName = originalName.substringAfterLast('/').replace("/", "_").replace("\\", "_").replace(":", "_").replace("*", "_").replace("?", "_").replace("\"", "_").replace("<", "_").replace(">", "_").replace("|", "_").trim().ifBlank { "file-iocloud" }
         val folder = category(safeName, mimeType)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) createMediaStoreDestination(context, safeName, mimeType, folder) else createLegacyDestination(context, safeName, folder)
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> createSharedStorageDestination(context, safeName, folder)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> createMediaStoreDestination(context, safeName, mimeType, folder)
+            else -> createLegacyDestination(context, safeName, folder)
+        }
     }
 
     private fun createMediaStoreDestination(context: Context, name: String, mimeType: String?, folder: String): Uri {
@@ -64,8 +68,19 @@ object DownloadLocationManager {
     }
 
     @Suppress("DEPRECATION")
+    private fun createSharedStorageDestination(context: Context, name: String, folder: String): Uri {
+        check(Environment.isExternalStorageManager()) { "Izinkan iOCLOUD mengelola semua file melalui pengaturan akses penyimpanan." }
+        return createFileProviderDestination(context, name, folder)
+    }
+
+    @Suppress("DEPRECATION")
     private fun createLegacyDestination(context: Context, name: String, folder: String): Uri {
         check(ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) { "Izin penyimpanan belum diberikan." }
+        return createFileProviderDestination(context, name, folder)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun createFileProviderDestination(context: Context, name: String, folder: String): Uri {
         val directory = File(Environment.getExternalStorageDirectory(), "$ROOT/$folder")
         check(directory.exists() || directory.mkdirs()) { "Folder Penyimpanan internal/iOCLOUD/$folder gagal dibuat." }
         val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
