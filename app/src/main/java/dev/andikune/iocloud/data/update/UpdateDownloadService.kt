@@ -1,5 +1,7 @@
 package dev.andikune.iocloud.data.update
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -10,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.andikune.iocloud.R
 import dev.andikune.iocloud.data.storage.DownloadLocationManager
@@ -42,7 +45,7 @@ data class UpdateDownloadState(
 
 class UpdateDownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var cancelled = false
+    @Volatile private var cancelled = false
 
     override fun onCreate() {
         super.onCreate()
@@ -52,7 +55,7 @@ class UpdateDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             cancelled = true
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopForegroundCompat(remove = true)
             stopSelf()
             mutableState.value = mutableState.value.copy(status = "paused", error = "Unduhan dijeda.")
             return START_NOT_STICKY
@@ -77,11 +80,20 @@ class UpdateDownloadService : Service() {
                     updateNotification(name, mutableState.value.progress, 0, -1, false)
                 }
             } finally {
-                @Suppress("DEPRECATION") stopForeground(false)
+                stopForegroundCompat(remove = false)
                 stopSelf(startId)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun stopForegroundCompat(remove: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(if (remove) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(remove)
+        }
     }
 
     private fun downloadAndValidate(url: String, name: String, hash: String, expectedSize: Long, build: Long, abi: String): Uri {
@@ -103,9 +115,10 @@ class UpdateDownloadService : Service() {
                 error("Server tidak menerima resume (HTTP $code). Coba lanjutkan lagi.")
             } else check(code == 200 || code == 206) { "Unduhan gagal HTTP $code." }
             val responseTotal = if (code == 206) {
-                val range = connection.getHeaderField("Content-Range")
-                range?.substringAfterLast('/')?.toLongOrNull() ?: expectedSize
-            } else connection.contentLengthLong.takeIf { it > 0 } ?: expectedSize
+                connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: expectedSize
+            } else {
+                connection.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it > 0L } ?: expectedSize
+            }
             val total = expectedSize.takeIf { it > 0 } ?: responseTotal
             var downloaded = offset
             var lastBytes = downloaded
@@ -133,8 +146,7 @@ class UpdateDownloadService : Service() {
             }
             check(expectedSize <= 0 || part.length() == expectedSize) { "Ukuran APK belum lengkap. Tekan Lanjutkan untuk meneruskan." }
             check(sha256(part) == hash.lowercase(Locale.ROOT)) { "Checksum SHA-256 tidak cocok. APK ditolak." }
-            val archive = packageManager.getPackageArchiveInfo(part.absolutePath, signingFlags())
-                ?: error("APK tidak valid.")
+            val archive = packageManager.getPackageArchiveInfo(part.absolutePath, signingFlags()) ?: error("APK tidak valid.")
             check(archive.packageName == packageName) { "Package ID APK tidak cocok." }
             val version = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
                 @Suppress("DEPRECATION") archive.versionCode.toLong()
@@ -184,7 +196,7 @@ class UpdateDownloadService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Pembaruan iOCLOUD", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CHANNEL, "Pembaruan iOCLOUD", NotificationManager.IMPORTANCE_LOW))
     }
 
     private fun notification(name: String, progress: Int, speed: Long, eta: Long): android.app.Notification =
@@ -193,7 +205,10 @@ class UpdateDownloadService : Service() {
             .setContentText("$progress% • ${format(speed)}/s" + if (eta >= 0) " • sisa ${eta}s" else "")
             .setProgress(100, progress, false).setOngoing(true).setOnlyAlertOnce(true).build()
 
+    @SuppressLint("MissingPermission")
     private fun updateNotification(name: String, progress: Int, speed: Long, eta: Long, ongoing: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(name, progress, speed, eta).let {
             if (ongoing) it else NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(if (progress == 100) "Pembaruan siap dipasang" else "Unduhan gagal")
