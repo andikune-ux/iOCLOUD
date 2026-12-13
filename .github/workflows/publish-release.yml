@@ -51,4 +51,4 @@ jobs:
             sha256sum "$APK" >> release-assets/SHA256SUMS.txt
           done
           NOTES="APK release ditandatangani dengan signing key permanen iOCLOUD. Build #${RUN_NUMBER}. Commit: ${HEAD_SHA}. Sertifikat signing diverifikasi pada tahap Android CI."
-          gh release create "$TAG" "${APKS[@]}" "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" --target "$HEAD_SHA" --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" --prerelease --notes "$NOTES"
+          gh release create "$TAG" "${APKS[@]}" "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" --target "$HEAD_SHA" --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" --latest --notes "$NOTES"
