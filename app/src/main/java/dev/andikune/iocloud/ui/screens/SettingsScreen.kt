@@ -1,7 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.compose.material3.Switch
-import android.widget.Toast
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,7 +44,7 @@ import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boolean) -> Unit) {
+fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boolean) -> Unit, onShowToast: (String) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { TelegramCredentialsStore(context) }
     val telegramState by TelegramEngine.state.collectAsState()
@@ -329,12 +328,10 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                         checked = developerModeEnabled,
                         onCheckedChange = { enabled ->
                             onDeveloperModeChanged(enabled)
-                            Toast.makeText(
-                                context,
-                                if (enabled) "Mode Dev aktif. Teks layar dapat diseleksi dan disalin."
-                                else "Mode Dev nonaktif.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            onShowToast(
+                                if (enabled) "Mode Developer aktif. Teks layar dapat diseleksi dan disalin."
+                                else "Mode Developer nonaktif."
+                            )
                         }
                     )
                 }
