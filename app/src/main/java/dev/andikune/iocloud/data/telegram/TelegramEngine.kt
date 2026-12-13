@@ -43,6 +43,7 @@ object TelegramEngine {
         val previewImagePath: String? = null,
         val previewMimeType: String = "",
         val previewFileName: String = "",
+        val thumbnailPaths: Map<String, String> = emptyMap(),
         val previewMessage: String = ""
     )
 
@@ -62,6 +63,7 @@ object TelegramEngine {
     private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
     private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
+    private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
 
     @Synchronized
     fun connect(context: Context) {
@@ -537,6 +539,44 @@ object TelegramEngine {
     }
 
     /** Downloads an image from the verified channel into private cache for an in-app preview. */
+    /** Load a small Telegram thumbnail only when its file row is visible. */
+    fun requestThumbnail(fileId: String) {
+        val snapshot = mutableState.value
+        val record = snapshot.channelFiles.firstOrNull { it.id == fileId } ?: return
+        val thumbnailId = record.thumbnailFileId ?: return
+        if (!snapshot.channelConnected || snapshot.thumbnailPaths.containsKey(fileId) || pendingThumbnailFiles.containsKey(thumbnailId)) return
+        val activeClient = client ?: return
+        val context = appContext ?: return
+        val directory = File(context.cacheDir, "iocloud/thumbnails")
+        if (!directory.exists() && !directory.mkdirs()) return
+        val target = File(directory, fileId.hashCode().toString() + ".jpg")
+        if (target.isFile && target.length() > 0L) {
+            mutableState.value = mutableState.value.copy(thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to target.absolutePath))
+            return
+        }
+        pendingThumbnailFiles[thumbnailId] = fileId to target
+        activeClient.send(TdApi.DownloadFile(thumbnailId, 1, 0L, 0L, false)) { result ->
+            val file = result as? TdApi.File
+            when {
+                file == null -> pendingThumbnailFiles.remove(thumbnailId)
+                file.local.isDownloadingCompleted -> completeThumbnail(file)
+                !file.local.canBeDownloaded && !file.local.isDownloadingActive -> pendingThumbnailFiles.remove(thumbnailId)
+            }
+        }
+    }
+
+    private fun completeThumbnail(file: TdApi.File) {
+        val pending = pendingThumbnailFiles.remove(file.id) ?: return
+        val (recordId, target) = pending
+        Thread {
+            runCatching {
+                val source = File(file.local.path)
+                check(source.isFile && source.length() > 0L) { "Thumbnail Telegram tidak ditemukan." }
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                mutableState.value = mutableState.value.copy(thumbnailPaths = mutableState.value.thumbnailPaths + (recordId to target.absolutePath))
+            }.onFailure { target.delete() }
+        }.start()
+    }
     fun previewImage(fileId: String) = previewMedia(fileId)
 
     fun previewMedia(fileId: String) {
@@ -646,6 +686,11 @@ object TelegramEngine {
     }
 
     private fun handleDownloadFileUpdate(file: TdApi.File) {
+        if (pendingThumbnailFiles.containsKey(file.id)) {
+            if (file.local.isDownloadingCompleted) completeThumbnail(file)
+            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) pendingThumbnailFiles.remove(file.id)
+            return
+        }
         if (pendingPreviewFiles.containsKey(file.id)) {
             if (file.local.isDownloadingCompleted) completePreview(file)
             else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
@@ -820,43 +865,29 @@ object TelegramEngine {
     }
 
     private fun toCloudFileRecord(message: TdApi.Message): CloudFileRecord? {
-        val media = when (val content = message.content) {
-            is TdApi.MessageDocument -> Triple(
-                content.document.document,
-                content.document.fileName.ifBlank { "file_${message.id}" },
-                content.document.mimeType.ifBlank { "application/octet-stream" }
-            )
-            is TdApi.MessageVideo -> Triple(
-                content.video.video,
-                content.video.fileName.ifBlank { "video_${message.id}.mp4" },
-                content.video.mimeType.ifBlank { "video/mp4" }
-            )
-            is TdApi.MessageAudio -> Triple(
-                content.audio.audio,
-                content.audio.fileName.ifBlank { listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "audio_${message.id}" } },
-                content.audio.mimeType.ifBlank { "audio/mpeg" }
-            )
-            is TdApi.MessageAnimation -> Triple(
-                content.animation.animation,
-                content.animation.fileName.ifBlank { "animation_${message.id}.mp4" },
-                content.animation.mimeType.ifBlank { "video/mp4" }
-            )
+        val (media, thumbnailId) = when (val content = message.content) {
+            is TdApi.MessageDocument -> Triple(content.document.document, content.document.fileName.ifBlank { "file_" + message.id }, content.document.mimeType.ifBlank { "application/octet-stream" }) to content.document.thumbnail?.file?.id
+            is TdApi.MessageVideo -> Triple(content.video.video, content.video.fileName.ifBlank { "video_" + message.id + ".mp4" }, content.video.mimeType.ifBlank { "video/mp4" }) to content.video.thumbnail?.file?.id
+            is TdApi.MessageAudio -> Triple(content.audio.audio, content.audio.fileName.ifBlank { listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "audio_" + message.id } }, content.audio.mimeType.ifBlank { "audio/mpeg" }) to content.audio.albumCoverThumbnail?.file?.id
+            is TdApi.MessageAnimation -> Triple(content.animation.animation, content.animation.fileName.ifBlank { "animation_" + message.id + ".mp4" }, content.animation.mimeType.ifBlank { "video/mp4" }) to content.animation.thumbnail?.file?.id
             is TdApi.MessagePhoto -> {
-                val photoFile = content.photo.sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo
-                    ?: return null
-                Triple(photoFile, "photo_${message.id}.jpg", "image/jpeg")
+                val sizes = content.photo.sizes
+                val photoFile = sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo ?: return null
+                val thumb = sizes.filter { it.photo.id != photoFile.id }.minByOrNull { it.width.toLong() * it.height.toLong() }?.photo?.id
+                Triple(photoFile, "photo_" + message.id + ".jpg", "image/jpeg") to thumb
             }
             else -> return null
         }
         val file = media.first
         if (file.id <= 0) return null
         return CloudFileRecord(
-            id = "telegram:${message.chatId}:${message.id}",
+            id = "telegram:" + message.chatId + ":" + message.id,
             telegramMessageId = message.id,
             fileName = media.second,
             mimeType = media.third,
             sizeBytes = file.size.coerceAtLeast(0L),
             telegramFileId = file.id,
+            thumbnailFileId = thumbnailId?.takeIf { it > 0 && it != file.id },
             createdAt = message.date.toLong()
         )
     }
