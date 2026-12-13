@@ -332,7 +332,7 @@ class LocalFileIndex(context: Context) {
         database.replaceFolders(folders)
     }
 
-    private fun readAll(): MutableList<CloudFileRecord> = database.readFiles()
+    private fun readAll(): MutableList<CloudFileRecord> = database.readFiles(includeTrash = true)
 
     private fun persist(records: List<CloudFileRecord>) {
         database.replaceFiles(records)
