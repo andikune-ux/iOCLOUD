@@ -1466,9 +1466,27 @@ object TelegramEngine {
 
     private fun syncTransferForegroundNotification() {
         val context = appContext ?: return
-        val active = readTransferHistory().filter { it.status == "RUNNING" }.maxByOrNull { it.updatedAt }
-        if (active == null) runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
-        else runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(context, active.fileName, active.progress, active.speedBytesPerSecond, active.etaSeconds, if (active.direction == "UPLOAD") "Mengunggah" else "Mengunduh") }
+        val activeItems = readTransferHistory().filter { it.status == "RUNNING" }
+        if (activeItems.isEmpty()) {
+            runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
+            return
+        }
+        val latest = activeItems.maxByOrNull { it.updatedAt } ?: return
+        val progress = activeItems.map { it.progress.coerceIn(0, 100) }.average().toInt()
+        val speed = activeItems.sumOf { it.speedBytesPerSecond.coerceAtLeast(0L) }
+        val directions = activeItems.map { it.direction }.toSet()
+        val direction = when {
+            directions.size > 1 -> "Transfer aktif"
+            directions.firstOrNull() == "UPLOAD" -> "Mengunggah"
+            else -> "Mengunduh"
+        }
+        val title = if (activeItems.size > 1) "${activeItems.size} transfer aktif" else latest.fileName
+        val eta = if (activeItems.size == 1) latest.etaSeconds else null
+        runCatching {
+            dev.andikune.iocloud.data.transfer.TransferForegroundService.start(
+                context, title, progress, speed, eta, direction
+            )
+        }
     }
 
     @Synchronized
