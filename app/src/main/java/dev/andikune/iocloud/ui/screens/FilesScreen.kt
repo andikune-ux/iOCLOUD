@@ -3,6 +3,7 @@ package dev.andikune.iocloud.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.*
@@ -149,13 +150,13 @@ fun FilesScreen() {
     }
 
     telegram.previewImagePath?.let { previewPath ->
-        val bitmap = remember(previewPath) { BitmapFactory.decodeFile(previewPath)?.asImageBitmap() }
+        val bitmap = remember(previewPath) { decodePreviewBitmap(previewPath)?.asImageBitmap() }
         Dialog(onDismissRequest = { TelegramEngine.dismissImagePreview() }) {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Pratinjau gambar", style = MaterialTheme.typography.titleMedium)
                     if (bitmap != null) {
-                        Image(bitmap = bitmap, contentDescription = "Pratinjau gambar", modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp))
+                        Image(bitmap = bitmap, contentDescription = "Pratinjau gambar", modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), contentScale = ContentScale.Fit)
                     } else {
                         Text("Gambar tidak dapat ditampilkan.")
                     }
@@ -249,6 +250,24 @@ private fun FileRow(
             }
         }
     }
+}
+
+private fun decodePreviewBitmap(path: String): android.graphics.Bitmap? {
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val maxDimension = 1800
+        while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeFile(path, options)
+    }.getOrNull()
 }
 
 private fun formatBytes(bytes: Long): String {
