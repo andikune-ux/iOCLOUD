@@ -317,47 +317,103 @@ object TelegramEngine {
                 )
                 return@send
             }
-            activeClient.send(TdApi.GetChatHistory(chatId, 0L, 0, limit.coerceIn(1, 100), false)) { historyResult ->
-                val messages = historyResult as? TdApi.Messages
-                if (messages == null) {
-                    val error = historyResult as? TdApi.Error
-                    mutableState.value = mutableState.value.copy(
-                        isSyncingFiles = false,
-                        syncMessage = error?.message?.let { "Sinkronisasi gagal: $it" }
-                            ?: "Riwayat channel belum dapat dibaca."
-                    )
-                    return@send
+            val context = appContext
+            if (context == null) {
+                mutableState.value = mutableState.value.copy(
+                    isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
+                )
+                return@send
+            }
+            val fileIndex = runCatching { LocalFileIndex(context) }.getOrElse { error ->
+                mutableState.value = mutableState.value.copy(
+                    isSyncingFiles = false,
+                    syncMessage = error.message ?: "Indeks lokal tidak dapat dibuka."
+                )
+                return@send
+            }
+            loadChannelHistoryPage(
+                activeClient = activeClient,
+                chatId = chatId,
+                fileIndex = fileIndex,
+                cursorMessageId = 0L,
+                processedMessages = 0,
+                maxMessages = limit.coerceIn(100, 1000),
+                pageSize = 100
+            )
+        }
+    }
+
+    /**
+     * Pages older messages from this one verified channel only.
+     * A hard cap keeps manual sync bounded on mobile networks and devices.
+     */
+    private fun loadChannelHistoryPage(
+        activeClient: Client,
+        chatId: Long,
+        fileIndex: LocalFileIndex,
+        cursorMessageId: Long,
+        processedMessages: Int,
+        maxMessages: Int,
+        pageSize: Int
+    ) {
+        activeClient.send(
+            TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
+        ) { result ->
+            val page = result as? TdApi.Messages
+            if (page == null) {
+                val error = result as? TdApi.Error
+                finishChannelSync(
+                    fileIndex,
+                    error?.message?.let { "Sinkronisasi terhenti: $it" }
+                        ?: "Riwayat channel belum dapat dibaca."
+                )
+                return@send
+            }
+
+            val pageMessages = page.messages.orEmpty()
+                .filter { it.chatId == chatId }
+                .filter { cursorMessageId == 0L || it.id < cursorMessageId }
+            runCatching {
+                pageMessages.mapNotNull(::toCloudFileRecord).forEach(fileIndex::upsert)
+            }.onFailure { error ->
+                finishChannelSync(fileIndex, error.message ?: "Indeks file gagal diperbarui.")
+                return@send
+            }
+
+            val nextProcessed = processedMessages + pageMessages.size
+            val nextCursor = pageMessages.minOfOrNull { it.id } ?: 0L
+            val canContinue = page.messages.size >= pageSize &&
+                nextCursor > 0L &&
+                nextCursor != cursorMessageId &&
+                pageMessages.isNotEmpty() &&
+                nextProcessed < maxMessages
+
+            if (canContinue) {
+                mutableState.value = mutableState.value.copy(
+                    syncMessage = "Menyinkronkan riwayat… $nextProcessed pesan diperiksa."
+                )
+                loadChannelHistoryPage(
+                    activeClient, chatId, fileIndex, nextCursor,
+                    nextProcessed, maxMessages, pageSize
+                )
+            } else {
+                val note = if (nextProcessed >= maxMessages) {
+                    "Batas sinkronisasi $maxMessages pesan tercapai."
+                } else {
+                    "Riwayat channel selesai diperiksa."
                 }
-                val context = appContext
-                if (context == null) {
-                    mutableState.value = mutableState.value.copy(
-                        isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
-                    )
-                    return@send
-                }
-                val index = runCatching { LocalFileIndex(context) }
-                val synced = runCatching {
-                    val fileIndex = index.getOrThrow()
-                    messages.messages.orEmpty()
-                        .filter { it.chatId == chatId }
-                        .mapNotNull(::toCloudFileRecord)
-                        .forEach(fileIndex::upsert)
-                    fileIndex.all()
-                }
-                synced.onSuccess { records ->
-                    mutableState.value = mutableState.value.copy(
-                        channelFiles = records,
-                        isSyncingFiles = false,
-                        syncMessage = "Sinkronisasi selesai. ${records.size} file terindeks."
-                    )
-                }.onFailure { error ->
-                    mutableState.value = mutableState.value.copy(
-                        isSyncingFiles = false,
-                        syncMessage = error.message ?: "Indeks file gagal diperbarui."
-                    )
-                }
+                finishChannelSync(fileIndex, "$note ${fileIndex.all().size} file terindeks.")
             }
         }
+    }
+
+    private fun finishChannelSync(fileIndex: LocalFileIndex, message: String) {
+        val records = runCatching { fileIndex.all() }.getOrElse { emptyList() }
+        mutableState.value = mutableState.value.copy(
+            channelFiles = records,
+            isSyncingFiles = false,
+            syncMessage = message
+        )
     }
 
     private fun toCloudFileRecord(message: TdApi.Message): CloudFileRecord? {
