@@ -924,7 +924,7 @@ object TelegramEngine {
     fun dismissImagePreview() {
         previewGeneration += 1L
         val activeClient = client
-        pendingPreviewFiles.keys.toList().forEach { fileId ->
+        pendingPreviewFiles.keys().toList().forEach { fileId ->
             pendingPreviewFiles.remove(fileId)?.delete()
             pendingPreviewMetadata.remove(fileId)
             pendingPreviewTokens.remove(fileId)
@@ -994,7 +994,7 @@ object TelegramEngine {
     fun cancelUpload() {
         val activeClient = client
         val alreadySentHistoryIds = pendingUploadHistoryIds.values.toSet()
-        pendingUploadPaths.keys.toList().forEach { fileId ->
+        pendingUploadPaths.keys().toList().forEach { fileId ->
             runCatching {
                 localIndex().all(includeTrash = true)
                     .firstOrNull { it.telegramFileId == fileId }
@@ -1020,7 +1020,7 @@ object TelegramEngine {
     }
 
     fun cancelDownload() {
-        val fileId = currentDownloadFileId ?: pendingDownloadDestinations.keys.firstOrNull() ?: return
+        val fileId = currentDownloadFileId ?: pendingDownloadDestinations.keys().toList().firstOrNull() ?: return
         val activeClient = client
         activeClient?.send(TdApi.CancelDownloadFile(fileId, false)) { }
         pendingDownloadDestinations.remove(fileId)
