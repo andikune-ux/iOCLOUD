@@ -9,7 +9,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/iocloud-tdlib-api23
-        key: iocloud-tdlib-api23-${{ runner.os }}-tdlib-1.8.70-api23-c8828d50-v1
+        key: iocloud-tdlib-api23-${{ runner.os }}-tdlib-1.8.70-api23-sha256-12e70fcde8653869f2cd8cb37157413aff1a9e5ff2b0ec8d770320926760c7f3-v1
 
     - name: Download and verify pinned TDLib runtime on cache miss
       if: steps.tdlib-cache.outputs.cache-hit != 'true'
