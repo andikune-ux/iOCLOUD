@@ -176,11 +176,10 @@ class LocalFileIndex(context: Context) {
     }
 
     private fun isFolderDeletedAfter(folderId: String, event: ChannelMetadataEvent): Boolean {
-        val folderRevision = readRevision("folder:$folderId") ?: return false
-        return readFolders().none { it.id == folderId } && (
-            folderRevision.first > event.updatedAt ||
-                (folderRevision.first == event.updatedAt && folderRevision.second > event.actorId)
-            )
+        // Folder IDs are never reused. Once a delete revision is known, stale offline
+        // file-state events must not resurrect references to that deleted folder.
+        return readFolders().none { it.id == folderId } &&
+            readRevision("folder:$folderId") != null
     }
 
     private fun isNewer(key: String, event: ChannelMetadataEvent): Boolean {
