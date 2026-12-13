@@ -1,0 +1,74 @@
+name: Build and publish pinned TDLib runtime
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-tdlib-android-api23.sh"
+      - ".github/workflows/tdlib-runtime-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iocloud-tdlib-runtime-api23
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build TDLib once and publish immutable runtime
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: 15859902
+          packages: "ndk;28.2.13676358 cmake;3.22.1 platforms;android-34"
+
+      - name: Install TDLib native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gperf php-cli ninja-build
+
+      - name: Build pinned TDLib API 23 runtime
+        run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
+
+      - name: Package and checksum runtime
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tar -czf iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz iocloud-tdlib-api23
+          sha256sum iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz > iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz.sha256
+          digest="$(sha256sum iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz | awk '{print $1}')"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "TDLib runtime SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
+          cat iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz.sha256 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish immutable TDLib runtime release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="tdlib-1.8.70-api23"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Refusing to replace a pinned runtime."
+            exit 1
+          fi
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz#TDLib Android API 23 runtime" \
+            "$RUNNER_TEMP/iOCLOUD-TDLib-1.8.70-Android-API23.tar.gz.sha256#SHA-256 checksum" \
+            --title "TDLib 1.8.70 Android API 23 runtime" \
+            --notes "Pinned TDLib runtime for iOCLOUD. Source commit: c8828d50f5eac2fc7089ce1089d7ce9095c61b5e. Android NDK 28.2.13676358, minimum API 23, ABIs arm64-v8a and armeabi-v7a. This release is immutable; publish a new tag for future runtime changes."
