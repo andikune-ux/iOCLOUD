@@ -83,7 +83,19 @@ private object UpdateManager {
         UpdateRelease(latest.first,abi,uri.toString(),hash.removePrefix("sha256:").lowercase(),asset.optLong("size",-1),latest.third.optString("name",latest.second),latest.third.optString("body"))
     }
     @Suppress("DEPRECATION")
-    private fun pkg(c:Context):PackageInfo { val flags=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES; return c.packageManager.getPackageInfo(c.packageName,flags) }
+    private fun pkg(c:Context):PackageInfo {
+        val flags=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        return c.packageManager.getPackageInfo(c.packageName,flags)
+    }
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info:PackageInfo):Set<String> {
+        val signatures=if(Build.VERSION.SDK_INT>=28) info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+            else info.signatures?.toList().orEmpty()
+        return signatures.map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
     fun install(c:Context,uri:Uri) {
         if(Build.VERSION.SDK_INT>=26 && !c.packageManager.canRequestPackageInstalls()) {
             c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -148,6 +160,7 @@ private object UpdateManager {
             val status = when {
                 archive == null -> "APK tidak valid atau tidak dapat dibaca"
                 archive.packageName != c.packageName -> "Package ID tidak cocok"
+                signerDigests(archive).isEmpty() || signerDigests(archive) != signerDigests(pkg(c)) -> "Sertifikat tanda tangan tidak cocok"
                 else -> "APK valid untuk iOCLOUD"
             }
             if (temp != null && temp != item.file) temp.delete()
