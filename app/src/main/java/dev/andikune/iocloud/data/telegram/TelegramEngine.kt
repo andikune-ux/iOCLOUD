@@ -103,6 +103,7 @@ object TelegramEngine {
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val uploadPreparationIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val uploadPreparationExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
     private val uploadSampleBytes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val uploadSampleAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -626,7 +627,7 @@ object TelegramEngine {
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString(), folderId = folderId))
         runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
-        Thread {
+        uploadPreparationExecutor.execute {
             var stagedFile: File? = null
             try {
                 val resolver = context.contentResolver
@@ -742,7 +743,7 @@ object TelegramEngine {
                 updateTransferHistory(historyId, status = "FAILED", progress = 0, message = message)
                 finishUploadFailure(message, historyId)
             }
-        }.start()
+        }
     }
 
     /** Downloads an image from the verified channel into private cache for an in-app preview. */
