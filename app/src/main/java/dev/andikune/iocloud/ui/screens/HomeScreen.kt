@@ -29,12 +29,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun HomeScreen(onOpenFiles: () -> Unit) {
+fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
+    val telegramState by TelegramEngine.state.collectAsState()
+    val isConnected = telegramState.stage == TelegramEngine.AuthStage.READY
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -101,7 +106,7 @@ fun HomeScreen(onOpenFiles: () -> Unit) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Penyimpanan", style = MaterialTheme.typography.titleLarge)
+            Text("Status Telegram", style = MaterialTheme.typography.titleLarge)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -113,12 +118,72 @@ fun HomeScreen(onOpenFiles: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Icon(Icons.Outlined.Cloud, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (isConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                            contentDescription = null,
+                            modifier = Modifier.padding(12.dp).size(24.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Menunggu koneksi", style = MaterialTheme.typography.titleMedium)
-                        Text("Informasi penggunaan akan muncul setelah akun tersambung.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        when (telegramState.stage) {
+                            TelegramEngine.AuthStage.READY -> {
+                                Text("Telegram terhubung", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    telegramState.accountName.ifBlank { "Akun Telegram aktif" },
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "Akun berhasil diverifikasi. Integrasi cloud siap dilanjutkan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TelegramEngine.AuthStage.INITIALIZING -> {
+                                Text("Menghubungkan Telegram…", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    telegramState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TelegramEngine.AuthStage.WAITING_PHONE,
+                            TelegramEngine.AuthStage.WAITING_CODE,
+                            TelegramEngine.AuthStage.WAITING_PASSWORD -> {
+                                Text("Verifikasi Telegram diperlukan", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Selesaikan langkah login di Pengaturan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TelegramEngine.AuthStage.ERROR -> {
+                                Text("Koneksi Telegram bermasalah", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    telegramState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            TelegramEngine.AuthStage.NOT_CONFIGURED -> {
+                                Text("Telegram belum dikonfigurasi", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Hubungkan akun Telegram melalui Pengaturan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
+                }
+                if (!isConnected) {
+                    androidx.compose.material3.TextButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                    ) { Text("Buka pengaturan Telegram") }
                 }
             }
         }
