@@ -30,6 +30,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipFile
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class UpdateDownloadState(
     val status: String = "idle",
@@ -46,6 +47,8 @@ data class UpdateDownloadState(
 class UpdateDownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var cancelled = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    private val downloadRunning = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +58,7 @@ class UpdateDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             cancelled = true
+            activeConnection?.disconnect()
             stopForegroundCompat(remove = true)
             stopSelf()
             mutableState.value = mutableState.value.copy(status = "paused", error = "Unduhan dijeda.")
@@ -66,6 +70,10 @@ class UpdateDownloadService : Service() {
         val expectedSize = intent.getLongExtra(EXTRA_SIZE, -1L)
         val build = intent.getLongExtra(EXTRA_BUILD, -1L)
         val abi = intent.getStringExtra(EXTRA_ABI) ?: return START_NOT_STICKY
+        if (!downloadRunning.compareAndSet(false, true)) {
+            mutableState.value = mutableState.value.copy(error = "Unduhan pembaruan sedang berjalan. Tunggu proses saat ini selesai.")
+            return START_NOT_STICKY
+        }
         cancelled = false
         startForeground(NOTIFICATION_ID, notification(name, 0, 0, -1))
         mutableState.value = mutableState.value.copy(status = "downloading", name = name, error = null)
@@ -80,6 +88,7 @@ class UpdateDownloadService : Service() {
                     updateNotification(name, mutableState.value.progress, 0, -1, false)
                 }
             } finally {
+                downloadRunning.set(false)
                 stopForegroundCompat(remove = false)
                 stopSelf(startId)
             }
@@ -114,6 +123,7 @@ class UpdateDownloadService : Service() {
         var offset = part.takeIf { it.exists() }?.length() ?: 0L
         if (expectedSize > 0 && offset > expectedSize) { part.delete(); offset = 0L }
         val connection = URL(url).openConnection() as HttpURLConnection
+        activeConnection = connection
         connection.connectTimeout = 20000
         connection.readTimeout = 30000
         connection.instanceFollowRedirects = true
@@ -180,6 +190,7 @@ class UpdateDownloadService : Service() {
             part.delete()
             return destination
         } finally {
+            activeConnection = null
             connection.disconnect()
         }
     }
@@ -232,7 +243,7 @@ class UpdateDownloadService : Service() {
     private fun format(value: Long): String = if (value < 1024) "$value B" else String.format(Locale.US, "%.1f MB", value / 1048576.0)
 
     override fun onBind(intent: Intent?): IBinder? = null
-    override fun onDestroy() { serviceScope.cancel(); super.onDestroy() }
+    override fun onDestroy() { cancelled = true; activeConnection?.disconnect(); serviceScope.cancel(); super.onDestroy() }
 
     companion object {
         private const val CHANNEL = "iocloud_app_updates"
