@@ -126,6 +126,39 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun localAndRemoteFileRenamePersistAcrossIndexRefresh() {
+        val index = newIndex()
+        index.upsert(record())
+        index.renameFile("telegram:1:10", "nama-baru.jpg")
+        assertEquals("nama-baru.jpg", index.all().single().fileName)
+
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            name = "nama-perangkat-lain.jpg",
+            telegramMessageId = 10L,
+            updatedAt = 1_000L,
+            actorId = "device-b"
+        ))
+        assertEquals("nama-perangkat-lain.jpg", index.all().single().fileName)
+    }
+
+    @Test
+    fun remoteRenameArrivingBeforeFileHistoryIsAppliedOnUpsert() {
+        val index = newIndex()
+        index.applyRemoteEvent(ChannelMetadataEvent(
+            kind = "file_state",
+            entityId = "10",
+            name = "nama-remote.pdf",
+            telegramMessageId = 10L,
+            updatedAt = 1_100L,
+            actorId = "device-b"
+        ))
+        index.upsert(record())
+        assertEquals("nama-remote.pdf", index.all().single().fileName)
+    }
+
+    @Test
     fun newerRemoteFileMetadataWinsAndOlderEventIsIgnored() {
         val index = newIndex()
         val folder = index.createFolder("Arsip")
