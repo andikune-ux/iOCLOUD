@@ -363,7 +363,7 @@ object TelegramEngine {
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
      */
-    fun refreshChannelFiles(limit: Int = 1000) {
+    fun refreshChannelFiles(limit: Int = 1000, continueHistory: Boolean = false) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
@@ -395,8 +395,9 @@ object TelegramEngine {
                 )
                 return@send
             }
-            val savedCursor = loadHistoryCursor(chatId)
-            val startsAtBeginning = savedCursor == 0L
+            val previousCursor = loadHistoryCursor(chatId)
+            val savedCursor = if (continueHistory) previousCursor else 0L
+            val startsAtBeginning = !continueHistory
             mutableState.value = mutableState.value.copy(hasMoreHistory = !startsAtBeginning)
             loadChannelHistoryPage(
                 activeClient = activeClient,
@@ -488,7 +489,10 @@ object TelegramEngine {
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
                 if (reachedLimit) {
-                    saveHistoryCursor(chatId, nextCursor)
+                    val cursorToSave = if (!continueHistory && previousCursor > 0L) {
+                        minOf(previousCursor, nextCursor)
+                    } else nextCursor
+                    saveHistoryCursor(chatId, cursorToSave)
                 } else {
                     clearHistoryCursor(chatId)
                 }
