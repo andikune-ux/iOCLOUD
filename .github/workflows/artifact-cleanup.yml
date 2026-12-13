@@ -43,7 +43,7 @@ jobs:
           repo = os.environ["GH_REPO"]
           rows = []
           for line in sys.stdin:
-              fields = line.rstrip("\\n").split("\\t")
+              fields = line.rstrip().split("\t")
               if len(fields) == 4:
                   artifact_id, name, created_at, expired = fields
                   rows.append((artifact_id, name, created_at, expired == "true"))
@@ -67,7 +67,7 @@ jobs:
               deleted[name] += 1
               print(f"DELETE {name} | {artifact_id} | {created_at}")
 
-          print("\\nCleanup summary:")
+          print("\nCleanup summary:")
           for name in sorted(set(kept) | set(deleted)):
               print(f"{name}: kept={kept[name]}, deleted={deleted[name]}")
           '
