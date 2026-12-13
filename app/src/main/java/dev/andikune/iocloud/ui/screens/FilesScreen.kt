@@ -147,7 +147,9 @@ fun FilesScreen() {
                         onDelete = { pendingDelete = file },
                         onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
                         onDownload = { pendingDownload = file; downloadPicker.launch(file.fileName) },
-                        onPreview = { TelegramEngine.previewMedia(file.id) })
+                        onPreview = { TelegramEngine.previewMedia(file.id) },
+                        thumbnailPath = telegram.thumbnailPaths[file.id],
+                        onRequestThumbnail = { TelegramEngine.requestThumbnail(file.id) })
                 }
             }
         }
@@ -213,8 +215,16 @@ private fun FileRow(
     onDelete: () -> Unit,
     onMove: (String?) -> Unit,
     onDownload: () -> Unit,
-    onPreview: () -> Unit
+    onPreview: () -> Unit,
+    thumbnailPath: String?,
+    onRequestThumbnail: () -> Unit
 ) {
+    LaunchedEffect(file.id, file.thumbnailFileId) {
+        if (file.thumbnailFileId != null) onRequestThumbnail()
+    }
+    val thumbnailBitmap = remember(thumbnailPath) {
+        thumbnailPath?.let { decodePreviewBitmap(it)?.asImageBitmap() }
+    }
     val icon = when {
         file.mimeType.startsWith("image/") -> Icons.Outlined.Image
         file.mimeType.startsWith("video/") -> Icons.Outlined.VideoFile
@@ -225,7 +235,16 @@ private fun FileRow(
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    if (thumbnailBitmap != null) {
+                        Image(
+                            bitmap = thumbnailBitmap,
+                            contentDescription = "Thumbnail " + file.fileName,
+                            modifier = Modifier.size(52.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(icon, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
