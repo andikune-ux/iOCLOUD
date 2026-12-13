@@ -92,12 +92,9 @@ class LocalFileIndex(context: Context) {
         require(record.telegramMessageId > 0L) { "ID pesan Telegram tidak valid." }
         require(record.fileName.isNotBlank()) { "Nama file tidak boleh kosong." }
         require(record.sizeBytes >= 0L) { "Ukuran file tidak valid." }
-        if (record.folderId != null) {
-            require(readFolders().any { it.id == record.folderId }) { "Folder file tidak ditemukan." }
-        }
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
-        // Telegram history refresh must never undo a user's local folder or Trash decision.
+        // History refresh preserves local decisions; pending cloud events are applied below.
         val merged = if (existing == null) record else record.copy(
             folderId = existing.folderId ?: record.folderId,
             deletedAt = existing.deletedAt
@@ -105,7 +102,108 @@ class LocalFileIndex(context: Context) {
         val updated = records.filterNot { it.id == record.id }.toMutableList()
         updated.add(merged)
         persist(updated)
+        val pendingKey = pendingFileKey(record.telegramMessageId)
+        val pendingRaw = preferences.getString(pendingKey, null)
+        if (pendingRaw != null) {
+            val event = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + pendingRaw)
+            if (event != null) {
+                val latest = readAll()
+                val position = latest.indexOfFirst { it.telegramMessageId == record.telegramMessageId }
+                if (position >= 0) {
+                    latest[position] = latest[position].copy(
+                        folderId = event.folderId,
+                        deletedAt = event.deletedAt
+                    )
+                    persist(latest)
+                }
+            }
+            preferences.edit().remove(pendingKey).apply()
+        }
     }
+
+    @Synchronized
+    fun markLocalFolderRevision(folderId: String, updatedAt: Long, actorId: String) {
+        saveRevision("folder:$folderId", updatedAt, actorId)
+    }
+
+    @Synchronized
+    fun markLocalFileRevision(messageId: Long, updatedAt: Long, actorId: String) {
+        saveRevision("file:$messageId", updatedAt, actorId)
+    }
+
+    @Synchronized
+    fun applyRemoteEvent(event: ChannelMetadataEvent) {
+        when (event.kind) {
+            "folder_upsert" -> {
+                if (!isNewer("folder:${event.entityId}", event)) return
+                val name = event.name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                val folders = readFolders()
+                val conflict = folders.firstOrNull {
+                    it.id != event.entityId && it.name.equals(name, ignoreCase = true)
+                }
+                val safeName = if (conflict == null) name else "$name (${event.entityId.take(4)})"
+                val folder = VirtualFolder(event.entityId, safeName, event.createdAt)
+                persistFolders(folders.filterNot { it.id == event.entityId } + folder)
+                saveRevision("folder:${event.entityId}", event.updatedAt, event.actorId)
+            }
+            "folder_delete" -> {
+                if (!isNewer("folder:${event.entityId}", event)) return
+                persistFolders(readFolders().filterNot { it.id == event.entityId })
+                val records = readAll().map {
+                    if (it.folderId == event.entityId) it.copy(folderId = null) else it
+                }
+                persist(records)
+                saveRevision("folder:${event.entityId}", event.updatedAt, event.actorId)
+            }
+            "file_state" -> {
+                if (!isNewer("file:${event.telegramMessageId}", event)) return
+                val records = readAll()
+                val position = records.indexOfFirst { it.telegramMessageId == event.telegramMessageId }
+                if (position < 0) {
+                    preferences.edit().putString(
+                        pendingFileKey(event.telegramMessageId),
+                        event.toJson()
+                    ).apply()
+                } else {
+                    val record = records[position]
+                    val folderId = event.folderId?.takeUnless { isFolderDeletedAfter(it, event) }
+                    records[position] = record.copy(folderId = folderId, deletedAt = event.deletedAt)
+                    persist(records)
+                }
+                saveRevision("file:${event.telegramMessageId}", event.updatedAt, event.actorId)
+            }
+        }
+    }
+
+    private fun isFolderDeletedAfter(folderId: String, event: ChannelMetadataEvent): Boolean {
+        val folderRevision = readRevision("folder:$folderId") ?: return false
+        return folderRevision.first > event.updatedAt ||
+            (folderRevision.first == event.updatedAt && folderRevision.second > event.actorId &&
+                readFolders().none { it.id == folderId })
+    }
+
+    private fun isNewer(key: String, event: ChannelMetadataEvent): Boolean {
+        val current = readRevision(key) ?: return true
+        return event.updatedAt > current.first ||
+            (event.updatedAt == current.first && event.actorId > current.second)
+    }
+
+    private fun readRevision(key: String): Pair<Long, String>? {
+        val raw = preferences.getString("revision_$key", null) ?: return null
+        return runCatching {
+            val value = org.json.JSONObject(raw)
+            value.getLong("updated_at") to value.getString("actor_id")
+        }.getOrNull()
+    }
+
+    private fun saveRevision(key: String, updatedAt: Long, actorId: String) {
+        preferences.edit().putString(
+            "revision_$key",
+            org.json.JSONObject().put("updated_at", updatedAt).put("actor_id", actorId).toString()
+        ).apply()
+    }
+
+    private fun pendingFileKey(messageId: Long) = "pending_file_$messageId"
 
     @Synchronized
     fun moveToFolder(fileId: String, folderId: String?) {
