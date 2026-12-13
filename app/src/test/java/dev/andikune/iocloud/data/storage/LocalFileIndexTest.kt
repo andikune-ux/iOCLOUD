@@ -417,13 +417,18 @@ class LocalFileIndexTest {
         first.applyRemoteEvent(b)
         val firstOrder = first.folders().map { it.id to it.name }.sortedBy { it.first }
 
+        first.close()
+        second.close()
+        context.deleteDatabase("iocloud_file_index.db")
         context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE)
             .edit().clear().commit()
-        second.applyRemoteEvent(b)
-        second.applyRemoteEvent(a)
-        val reverseOrder = second.folders().map { it.id to it.name }.sortedBy { it.first }
+        val reverseIndex = newIndex()
+        reverseIndex.applyRemoteEvent(b)
+        reverseIndex.applyRemoteEvent(a)
+        val reverseOrder = reverseIndex.folders().map { it.id to it.name }.sortedBy { it.first }
 
         assertEquals(firstOrder, reverseOrder)
+        reverseIndex.close()
     }
 
     @Test
