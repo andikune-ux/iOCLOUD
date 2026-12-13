@@ -146,12 +146,14 @@ class LocalFileIndex(context: Context) {
                     )
                 }
                 val resolved = if (conflicts.isEmpty()) listOf(incoming) else {
-                    (conflicts + incoming).map { folder ->
-                        folder.copy(name = "$name (${folder.id.take(6)})")
-                    }
+                    // Resolve the complete conflict set from stable IDs, not arrival order.
+                    (conflicts + incoming)
+                        .distinctBy { it.id }
+                        .sortedBy { it.id }
+                        .map { folder -> folder.copy(name = "$name (${folder.id.take(6)})") }
                 }
                 val replacedIds = resolved.map { it.id }.toSet()
-                persistFolders(folders.filterNot { it.id in replacedIds } + resolved)
+                persistFolders((folders.filterNot { it.id in replacedIds } + resolved).sortedBy { it.id })
                 saveRevision("folder:${event.entityId}", event.updatedAt, event.actorId)
             }
             "folder_delete" -> {
