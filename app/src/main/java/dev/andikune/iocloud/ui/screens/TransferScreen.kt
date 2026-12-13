@@ -221,10 +221,11 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             }
         }
     }
-    if (telegram.transferNoticeTitle != null) {
+    val transferNoticeTitle = telegram.transferNoticeTitle
+    if (transferNoticeTitle != null) {
         AlertDialog(
             onDismissRequest = { TelegramEngine.dismissTransferNotice() },
-            title = { Text(telegram.transferNoticeTitle) },
+            title = { Text(transferNoticeTitle) },
             text = { Text(telegram.transferNoticeMessage) },
             confirmButton = { TextButton(onClick = { TelegramEngine.dismissTransferNotice() }) { Text("Mengerti") } }
         )
