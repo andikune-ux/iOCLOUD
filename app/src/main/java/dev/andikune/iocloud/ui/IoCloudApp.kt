@@ -15,9 +15,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +24,7 @@ import androidx.compose.ui.Modifier
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -112,6 +110,7 @@ fun IoCloudApp() {
         }
     }
     DeveloperSelectionToastHost(
+        enabled = developerModeEnabled,
         message = developerToastMessage,
         onDismiss = { developerToastMessage = null }
     )
