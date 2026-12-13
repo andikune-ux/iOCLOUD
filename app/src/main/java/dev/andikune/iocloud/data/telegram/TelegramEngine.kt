@@ -277,7 +277,9 @@ object TelegramEngine {
         val photoId = profile?.id ?: 0L
         val photoFile = profile?.big ?: profile?.small
         if (photoId == 0L || photoFile == null || photoFile.id == 0) {
-            pendingProfilePhotoFiles.entries.removeIf { it.value.first == user.id }
+            pendingProfilePhotoFiles.forEach { (fileId, pending) ->
+                if (pending.first == user.id) pendingProfilePhotoFiles.remove(fileId, pending)
+            }
             mutableState.value = mutableState.value.copy(
                 accountName = name, profilePhotoPath = null, profilePhotoId = 0L
             )
@@ -304,7 +306,9 @@ object TelegramEngine {
             profilePhotoId = photoId
         )
         val activeClient = client ?: return
-        pendingProfilePhotoFiles.entries.removeIf { it.value.first == user.id }
+        pendingProfilePhotoFiles.forEach { (fileId, pending) ->
+                if (pending.first == user.id) pendingProfilePhotoFiles.remove(fileId, pending)
+            }
         val target = Triple(user.id, photoId, cachedPhoto.absolutePath)
         pendingProfilePhotoFiles[photoFile.id] = target
         if (photoFile.local.isDownloadingCompleted) {
