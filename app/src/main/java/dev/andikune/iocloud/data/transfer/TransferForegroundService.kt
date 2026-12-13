@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.andikune.iocloud.R
+import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 /**
  * Keeps Telegram file transfers alive while the user navigates elsewhere or backgrounds iOCLOUD.
@@ -45,6 +46,12 @@ class TransferForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        TelegramEngine.pauseTransfersForSystemLimit()
+        stopForeground(true)
+        stopSelf(startId)
+    }
 
     private fun showNotification(name: String, progress: Int, speed: Long, eta: Long, direction: String) {
         mainHandler.post { startForeground(NOTIFICATION_ID, buildNotification(name, progress, speed, eta, direction)) }
