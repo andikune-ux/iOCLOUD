@@ -556,7 +556,7 @@ object TelegramEngine {
         val target = File(cacheDir, record.id.hashCode().toString() + "_" + safeName)
         mutableState.value = current.copy(
             isDownloadingFile = true, downloadProgress = 0,
-            downloadMessage = "Menyiapkan pratinjau gambar…", previewMessage = ""
+            downloadMessage = "Menyiapkan pratinjau media…", previewMessage = ""
         )
         activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
             val chat = chatResult as? TdApi.Chat
@@ -576,10 +576,11 @@ object TelegramEngine {
                     completePreview(file)
                 } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
                     pendingPreviewFiles.remove(record.telegramFileId)
+                    pendingPreviewMetadata.remove(record.telegramFileId)
                     finishDownloadFailure("Gambar tidak tersedia untuk diunduh dari Telegram.")
                 } else {
                     mutableState.value = mutableState.value.copy(
-                        isDownloadingFile = true, downloadMessage = "Mengunduh gambar untuk preview…"
+                        isDownloadingFile = true, downloadMessage = "Mengunduh media untuk pratinjau…"
                     )
                 }
             }
