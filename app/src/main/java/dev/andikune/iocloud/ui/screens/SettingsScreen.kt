@@ -78,7 +78,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     )
-    } {
+        { 
         Text("Pengaturan", style = MaterialTheme.typography.headlineMedium)
 
         Card(shape = RoundedCornerShape(20.dp)) {
