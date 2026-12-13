@@ -526,6 +526,8 @@ object TelegramEngine {
                                     )
                                 }
                             }.onFailure { error ->
+                                localFile.delete()
+                                pendingUploadPaths.remove(record.telegramFileId)
                                 finishUploadFailure(error.message ?: "Indeks file gagal diperbarui.")
                             }
                         }
