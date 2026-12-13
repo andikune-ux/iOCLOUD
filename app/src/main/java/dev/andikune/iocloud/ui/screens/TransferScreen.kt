@@ -62,7 +62,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     )
-        { 
+    { 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Transfer", style = MaterialTheme.typography.headlineMedium)
             Text(
