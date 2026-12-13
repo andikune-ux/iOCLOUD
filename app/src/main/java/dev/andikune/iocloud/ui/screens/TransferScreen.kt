@@ -1,4 +1,5 @@
 package dev.andikune.iocloud.ui.screens
+import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun TransferScreen() {
+fun TransferScreen(developerModeEnabled: Boolean) {
     val telegram by TelegramEngine.state.collectAsState()
     var retryDownloadId by remember { mutableStateOf<String?>(null) }
     val retryUploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -56,10 +57,12 @@ fun TransferScreen() {
     val hasDownloadStatus = telegram.downloadMessage.isNotBlank()
     val activeCount = (if (uploading) 1 else 0) + (if (downloading) 1 else 0)
 
+    DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    )
+    } {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Transfer", style = MaterialTheme.typography.headlineMedium)
             Text(
