@@ -151,9 +151,10 @@ object TelegramEngine {
                 networkConnected = connected,
                 networkMessage = if (connected) "Telegram tersambung." else "Menghubungkan kembali ke Telegram…"
             )
-            if (connected && !wasConnected && mutableState.value.stage == AuthStage.READY &&
-                mutableState.value.channelChatId != null && !mutableState.value.isSyncingFiles
-            ) refreshChannelFiles()
+            if (connected && !wasConnected && mutableState.value.stage == AuthStage.READY) {
+                flushMetadataOutbox()
+                if (mutableState.value.channelChatId != null && !mutableState.value.isSyncingFiles) refreshChannelFiles()
+            }
             return
         }
         if (update is TdApi.UpdateFile) {
@@ -1114,24 +1115,81 @@ object TelegramEngine {
         }
     }
 
+    private fun metadataOutboxPreferences() =
+        checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." }
+            .getSharedPreferences("iocloud_metadata_outbox_v1", Context.MODE_PRIVATE)
+
+    private fun enqueueMetadataEvent(event: ChannelMetadataEvent) {
+        val prefs = metadataOutboxPreferences()
+        val current = runCatching {
+            val array = org.json.JSONArray(prefs.getString("events", "[]"))
+            List(array.length()) { array.getString(it) }
+        }.getOrDefault(emptyList())
+        val retained = current.filter { raw ->
+            val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
+            queued?.entityId != event.entityId
+        }
+        val array = org.json.JSONArray()
+        (retained + event.toJson()).forEach(array::put)
+        check(prefs.edit().putString("events", array.toString()).commit()) {
+            "Antrean metadata gagal disimpan."
+        }
+    }
+
+    private fun removeMetadataEvent(event: ChannelMetadataEvent) {
+        val prefs = metadataOutboxPreferences()
+        val current = runCatching {
+            val array = org.json.JSONArray(prefs.getString("events", "[]"))
+            List(array.length()) { array.getString(it) }
+        }.getOrDefault(emptyList())
+        val array = org.json.JSONArray()
+        current.filter { raw ->
+            val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
+            queued?.entityId != event.entityId || queued.updatedAt > event.updatedAt
+        }.forEach(array::put)
+        prefs.edit().putString("events", array.toString()).commit()
+    }
+
+    private fun flushMetadataOutbox() {
+        if (!mutableState.value.networkConnected || !mutableState.value.channelConnected) return
+        val prefs = runCatching { metadataOutboxPreferences() }.getOrNull() ?: return
+        val rawEvents = runCatching {
+            val array = org.json.JSONArray(prefs.getString("events", "[]"))
+            List(array.length()) { array.getString(it) }
+        }.getOrDefault(emptyList())
+        val event = rawEvents.firstOrNull()?.let {
+            ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + it)
+        } ?: return
+        sendMetadataEvent(event)
+    }
+
     private fun publishMetadataEvent(event: ChannelMetadataEvent) {
+        runCatching { enqueueMetadataEvent(event) }.onFailure {
+            mutableState.value = mutableState.value.copy(
+                syncMessage = it.message ?: "Antrean metadata gagal disimpan."
+            )
+            return
+        }
+        flushMetadataOutbox()
+    }
+
+    private fun sendMetadataEvent(event: ChannelMetadataEvent) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
-        if (!mutableState.value.channelConnected) return
         activeClient.send(TdApi.GetChat(chatId)) { result ->
             val chat = result as? TdApi.Chat
             if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
                 mutableState.value = mutableState.value.copy(
                     channelConnected = false,
                     channelChatId = null,
-                    syncMessage = "Channel iOCLOUD tidak valid. Metadata tidak dikirim."
+                    syncMessage = "Channel iOCLOUD tidak valid. Metadata menunggu verifikasi ulang."
                 )
                 return@send
             }
             verifyPublishPermission(chatId) { allowed ->
                 if (!allowed) {
                     mutableState.value = mutableState.value.copy(
-                        syncMessage = "Izin mengirim metadata ke channel iOCLOUD tidak tersedia."
+                        syncMessage = "Izin mengirim metadata ke channel iOCLOUD tidak tersedia. Perubahan disimpan untuk dicoba lagi."
                     )
                     return@verifyPublishPermission
                 }
@@ -1145,12 +1203,14 @@ object TelegramEngine {
                     if (sendResult !is TdApi.Message) {
                         val error = sendResult as? TdApi.Error
                         mutableState.value = mutableState.value.copy(
-                            syncMessage = "Metadata belum tersinkron: ${error?.message ?: "Telegram belum menerima perubahan."}"
+                            syncMessage = "Metadata belum tersinkron: ${error?.message ?: "Telegram belum menerima perubahan."}. Akan dicoba lagi."
                         )
                     } else {
+                        removeMetadataEvent(event)
                         mutableState.value = mutableState.value.copy(
                             syncMessage = "Perubahan metadata tersimpan di channel iOCLOUD."
                         )
+                        flushMetadataOutbox()
                     }
                 }
             }
