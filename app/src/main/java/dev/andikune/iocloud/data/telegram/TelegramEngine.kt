@@ -633,7 +633,18 @@ object TelegramEngine {
     }
 
     private fun handleDownloadFileUpdate(file: TdApi.File) {
-        if (pendingPreviewFiles.containsKey(file.id)) {\n            if (file.local.isDownloadingCompleted) completePreview(file)\n            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) { pendingPreviewFiles.remove(file.id); finishDownloadFailure("Preview gambar gagal karena file tidak tersedia.") }\n            else mutableState.value = mutableState.value.copy(downloadProgress = ((file.local.downloadedSize * 100L) / file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)).toInt().coerceIn(0, 100))\n            return\n        }\n        if (!pendingDownloadDestinations.containsKey(file.id)) return
+        if (pendingPreviewFiles.containsKey(file.id)) {
+            if (file.local.isDownloadingCompleted) completePreview(file)
+            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                pendingPreviewFiles.remove(file.id)
+                finishDownloadFailure("Preview gambar gagal karena file tidak tersedia.")
+            } else {
+                val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
+                val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
+                mutableState.value = mutableState.value.copy(downloadProgress = progress)
+            }
+            return
+        }\n        if (!pendingDownloadDestinations.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
         val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.local.isDownloadingCompleted) {
@@ -651,7 +662,11 @@ object TelegramEngine {
     }
 
     private fun completeDownload(file: TdApi.File) {
-        if (pendingPreviewFiles.containsKey(file.id)) { completePreview(file); return }\n        val destination = pendingDownloadDestinations.remove(file.id) ?: return
+        if (pendingPreviewFiles.containsKey(file.id)) {
+            completePreview(file)
+            return
+        }
+        val destination = pendingDownloadDestinations.remove(file.id) ?: return
         val context = appContext ?: run {
             finishDownloadFailure("Penyimpanan perangkat tidak tersedia.")
             return
