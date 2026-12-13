@@ -60,15 +60,15 @@ jobs:
 
       - name: Publish public updater fallback feed
         env:
-          RUN_NUMBER: \${{ github.event.workflow_run.run_number }}
-          REPOSITORY: \${{ github.repository }}
-          VERSION: \${{ github.event.workflow_run.head_branch }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ github.event.workflow_run.head_branch }}
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
           export VERSION
-          TAG="v\${VERSION}-build.\${RUN_NUMBER}"
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
           python3 - <<'PY'
           import hashlib, json, os
           from pathlib import Path
