@@ -3,6 +3,8 @@ package dev.andikune.iocloud.data.telegram
 import android.content.Context
 import android.os.Build
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
+import dev.andikune.iocloud.data.storage.CloudFileRecord
+import dev.andikune.iocloud.data.storage.LocalFileIndex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +24,10 @@ object TelegramEngine {
         val channelConnected: Boolean = false,
         val channelMessage: String = "Channel iOCLOUD belum diperiksa.",
         val channelChatId: Long? = null,
-        val isCreatingChannel: Boolean = false
+        val isCreatingChannel: Boolean = false,
+        val isSyncingFiles: Boolean = false,
+        val syncMessage: String = "File belum disinkronkan.",
+        val channelFiles: List<CloudFileRecord> = emptyList()
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -288,6 +293,113 @@ object TelegramEngine {
             callback(status is TdApi.ChatMemberStatusCreator ||
                 (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canPostMessages == true)
         }
+    }
+
+    /**
+     * Reads file messages only from the already verified iOCLOUD channel.
+     * The channel ID is revalidated before history is requested.
+     */
+    fun refreshChannelFiles(limit: Int = 100) {
+        val activeClient = client ?: return
+        val chatId = mutableState.value.channelChatId ?: return
+        if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
+        mutableState.value = mutableState.value.copy(
+            isSyncingFiles = true,
+            syncMessage = "Memeriksa channel iOCLOUD…"
+        )
+        activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+            val chat = chatResult as? TdApi.Chat
+            if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                mutableState.value = mutableState.value.copy(
+                    channelConnected = false, channelChatId = null,
+                    isSyncingFiles = false,
+                    syncMessage = "Identitas channel berubah atau tidak valid. Hubungkan ulang channel iOCLOUD."
+                )
+                return@send
+            }
+            activeClient.send(TdApi.GetChatHistory(chatId, 0L, 0, limit.coerceIn(1, 100), false)) { historyResult ->
+                val messages = historyResult as? TdApi.Messages
+                if (messages == null) {
+                    val error = historyResult as? TdApi.Error
+                    mutableState.value = mutableState.value.copy(
+                        isSyncingFiles = false,
+                        syncMessage = error?.message?.let { "Sinkronisasi gagal: $it" }
+                            ?: "Riwayat channel belum dapat dibaca."
+                    )
+                    return@send
+                }
+                val context = appContext
+                if (context == null) {
+                    mutableState.value = mutableState.value.copy(
+                        isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
+                    )
+                    return@send
+                }
+                val index = runCatching { LocalFileIndex(context) }
+                val synced = runCatching {
+                    val fileIndex = index.getOrThrow()
+                    messages.messages.orEmpty()
+                        .filter { it.chatId == chatId }
+                        .mapNotNull(::toCloudFileRecord)
+                        .forEach(fileIndex::upsert)
+                    fileIndex.all()
+                }
+                synced.onSuccess { records ->
+                    mutableState.value = mutableState.value.copy(
+                        channelFiles = records,
+                        isSyncingFiles = false,
+                        syncMessage = "Sinkronisasi selesai. ${records.size} file terindeks."
+                    )
+                }.onFailure { error ->
+                    mutableState.value = mutableState.value.copy(
+                        isSyncingFiles = false,
+                        syncMessage = error.message ?: "Indeks file gagal diperbarui."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun toCloudFileRecord(message: TdApi.Message): CloudFileRecord? {
+        val media = when (val content = message.content) {
+            is TdApi.MessageDocument -> Triple(
+                content.document.document,
+                content.document.fileName.ifBlank { "file_${message.id}" },
+                content.document.mimeType.ifBlank { "application/octet-stream" }
+            )
+            is TdApi.MessageVideo -> Triple(
+                content.video.video,
+                content.video.fileName.ifBlank { "video_${message.id}.mp4" },
+                content.video.mimeType.ifBlank { "video/mp4" }
+            )
+            is TdApi.MessageAudio -> Triple(
+                content.audio.audio,
+                content.audio.fileName.ifBlank { listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "audio_${message.id}" } },
+                content.audio.mimeType.ifBlank { "audio/mpeg" }
+            )
+            is TdApi.MessageAnimation -> Triple(
+                content.animation.animation,
+                content.animation.fileName.ifBlank { "animation_${message.id}.mp4" },
+                content.animation.mimeType.ifBlank { "video/mp4" }
+            )
+            is TdApi.MessagePhoto -> {
+                val photoFile = content.photo.sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo
+                    ?: return null
+                Triple(photoFile, "photo_${message.id}.jpg", "image/jpeg")
+            }
+            else -> return null
+        }
+        val file = media.first
+        if (file.id <= 0) return null
+        return CloudFileRecord(
+            id = "telegram:${message.chatId}:${message.id}",
+            telegramMessageId = message.id,
+            fileName = media.second,
+            mimeType = media.third,
+            sizeBytes = file.size.coerceAtLeast(0L),
+            telegramFileId = file.id,
+            createdAt = message.date.toLong()
+        )
     }
 
     private fun saveConnectedChannel(chatId: Long) {
