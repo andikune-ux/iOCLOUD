@@ -1,5 +1,7 @@
 package dev.andikune.iocloud.data.storage
 
+import android.content.Context
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,7 +15,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LocalFileIndexTest {
-    private fun newIndex() = LocalFileIndex(RuntimeEnvironment.getApplication())
+    private val context get() = RuntimeEnvironment.getApplication() as Context
+
+    @Before
+    fun clearIndexBeforeTest() {
+        context.getSharedPreferences("iocloud_file_index_v1", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    private fun newIndex() = LocalFileIndex(context)
 
     private fun record(
         folderId: String? = null,
