@@ -89,7 +89,9 @@ object TelegramEngine {
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingDownloadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
-    @Volatile private var currentUploadHistoryId: String? = null
+    private val uploadPreparationIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val uploadSampleBytes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val uploadSampleAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val cancelledUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     @Volatile private var currentDownloadFileId: Int? = null
     @Volatile private var lastDownloadSampleBytes: Long = 0L
@@ -587,6 +589,11 @@ object TelegramEngine {
         }
     }
 
+    /** Adds a selection of files; each upload is submitted independently to TDLib. */
+    fun uploadFiles(uris: List<Uri>, folderId: String? = null) {
+        uris.distinct().forEach { uploadFile(it, folderId) }
+    }
+
     /** Uploads a user-selected document to the one verified iOCLOUD channel. */
     fun uploadFile(uri: Uri, folderId: String? = null) {
         val snapshot = mutableState.value
@@ -594,7 +601,7 @@ object TelegramEngine {
         val activeClient = client
         val chatId = snapshot.channelChatId
         if (context == null || activeClient == null || chatId == null ||
-            !snapshot.channelConnected || snapshot.isUploadingFile
+            !snapshot.channelConnected
         ) return
         if (folderId != null && !runCatching { localIndex().folders().any { it.id == folderId } }.getOrDefault(false)) {
             finishUploadFailure("Folder tujuan tidak ditemukan. Pilih folder kembali sebelum upload.")
@@ -602,7 +609,7 @@ object TelegramEngine {
         }
 
         val historyId = java.util.UUID.randomUUID().toString()
-        currentUploadHistoryId = historyId
+        uploadPreparationIds[historyId] = true
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis()))
         mutableState.value = snapshot.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         Thread {
@@ -700,6 +707,9 @@ object TelegramEngine {
                                 if (record.folderId != null) publishFileState(record)
                                 pendingUploadPaths[record.telegramFileId] = localFile
                                 pendingUploadHistoryIds[record.telegramFileId] = historyId
+                                uploadPreparationIds.remove(historyId)
+                                uploadSampleBytes[record.telegramFileId] = 0L
+                                uploadSampleAt[record.telegramFileId] = System.currentTimeMillis()
                                 updateTransferHistory(historyId, cloudFileId = record.id, fileName = record.fileName, message = "Mengunggah ${record.fileName}…")
                                 publishLocalIndex(index, "File dikirim; menunggu konfirmasi upload Telegram.")
                                 val uploaded = (message.content as? TdApi.MessageDocument)?.document?.document
@@ -707,9 +717,8 @@ object TelegramEngine {
                                     pendingUploadPaths.remove(record.telegramFileId)?.delete()
                                     pendingUploadHistoryIds.remove(record.telegramFileId)
                                     updateTransferHistory(historyId, status = "COMPLETED", progress = 100, message = "Upload selesai.")
-                                    currentUploadHistoryId = null
                                     mutableState.value = mutableState.value.copy(
-                                        isUploadingFile = false, uploadProgress = 100,
+                                        isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 100,
                                         uploadMessage = "Upload selesai: " + record.fileName
                                     )
                                 } else {
@@ -1077,27 +1086,38 @@ object TelegramEngine {
         val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
         if (file.remote.isUploadingCompleted) {
             pendingUploadPaths.remove(file.id)?.delete()
+            uploadPreparationIds.remove(pendingUploadHistoryIds[file.id])
             pendingUploadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Upload selesai.") }
-            currentUploadHistoryId = null
+            uploadSampleBytes.remove(file.id); uploadSampleAt.remove(file.id)
+            uploadSampleBytes.remove(file.id); uploadSampleAt.remove(file.id)
             mutableState.value = mutableState.value.copy(
-                isUploadingFile = false, uploadProgress = 100, uploadMessage = "Upload selesai."
+                isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 100, uploadMessage = "Upload selesai."
             )
         } else {
             pendingUploadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunggah file ke iOCLOUD… $progress%") }
+            val now = System.currentTimeMillis()
+            val previousAt = uploadSampleAt[file.id] ?: now
+            val elapsed = (now - previousAt).coerceAtLeast(1L)
+            val previousBytes = uploadSampleBytes[file.id] ?: file.remote.uploadedSize
+            val delta = (file.remote.uploadedSize - previousBytes).coerceAtLeast(0L)
+            val speed = if (elapsed >= 700L) delta * 1000L / elapsed else 0L
+            if (elapsed >= 700L) { uploadSampleAt[file.id] = now; uploadSampleBytes[file.id] = file.remote.uploadedSize }
+            val eta = if (speed > 0L && total > file.remote.uploadedSize) (total - file.remote.uploadedSize) / speed else null
+            runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
             mutableState.value = mutableState.value.copy(
                 isUploadingFile = true, uploadProgress = progress,
-                uploadMessage = "Mengunggah file ke iOCLOUD… " + progress + "%"
+                uploadMessage = "Mengunggah " + (pendingUploadPaths[file.id]?.name ?: "file") + "… " + progress + "%"
             )
         }
     }
 
     private fun finishUploadFailure(message: String) {
-        currentUploadHistoryId?.let { id ->
+        uploadPreparationIds.keys().toList().forEach { id ->
             updateTransferHistory(id, status = "FAILED", progress = 0, message = message)
-            currentUploadHistoryId = null
+            uploadPreparationIds.remove(id)
         }
         mutableState.value = mutableState.value.copy(
-            isUploadingFile = false, uploadProgress = 0, uploadMessage = message
+            isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 0, uploadMessage = message
         )
     }
 
@@ -1127,18 +1147,17 @@ object TelegramEngine {
                 updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
             }
         }
-        currentUploadHistoryId?.let {
-            if (it !in alreadySentHistoryIds) cancelledUploadHistoryIds.put(it, true)
+        uploadPreparationIds.keys().toList().forEach {
             updateTransferHistory(it, status = "CANCELLED", message = "Upload dibatalkan.")
-            currentUploadHistoryId = null
+            uploadPreparationIds.remove(it)
         }
-        mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+        mutableState.value = mutableState.value.copy(isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
     }
 
     private fun finishUploadCancelled(historyId: String) {
         cancelledUploadHistoryIds.remove(historyId)
-        if (currentUploadHistoryId == historyId) currentUploadHistoryId = null
-        mutableState.value = mutableState.value.copy(isUploadingFile = false, uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
+        uploadPreparationIds.remove(historyId)
+        mutableState.value = mutableState.value.copy(isUploadingFile = pendingUploadPaths.isNotEmpty(), uploadProgress = 0, uploadMessage = "Upload dibatalkan.")
     }
 
     fun cancelDownload() {

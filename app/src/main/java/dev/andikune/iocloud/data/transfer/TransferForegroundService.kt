@@ -39,14 +39,15 @@ class TransferForegroundService : Service() {
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, 0) ?: 0
         val speed = intent?.getLongExtra(EXTRA_SPEED, 0L) ?: 0L
         val eta = intent?.getLongExtra(EXTRA_ETA, -1L) ?: -1L
-        showNotification(name, progress, speed, eta)
+        val direction = intent?.getStringExtra(EXTRA_DIRECTION) ?: "Mengunduh"
+        showNotification(name, progress, speed, eta, direction)
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun showNotification(name: String, progress: Int, speed: Long, eta: Long) {
-        mainHandler.post { startForeground(NOTIFICATION_ID, buildNotification(name, progress, speed, eta)) }
+    private fun showNotification(name: String, progress: Int, speed: Long, eta: Long, direction: String) {
+        mainHandler.post { startForeground(NOTIFICATION_ID, buildNotification(name, progress, speed, eta, direction)) }
     }
 
     private fun stopTransfer() {
@@ -65,12 +66,12 @@ class TransferForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(name: String, progress: Int, speed: Long, eta: Long): Notification {
+    private fun buildNotification(name: String, progress: Int, speed: Long, eta: Long, direction: String): Notification {
         val speedText = if (speed > 0L) " · ${formatBytes(speed)}/s" else ""
         val etaText = if (eta >= 0L) " · sisa ${eta}s" else ""
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Mengunduh: $name")
+            .setContentTitle("$direction: $name")
             .setContentText("$progress%$speedText$etaText")
             .setProgress(100, progress.coerceIn(0, 100), false)
             .setOngoing(true)
@@ -96,13 +97,14 @@ class TransferForegroundService : Service() {
         private const val EXTRA_PROGRESS = "progress"
         private const val EXTRA_SPEED = "speed"
         private const val EXTRA_ETA = "eta"
+        private const val EXTRA_DIRECTION = "direction"
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile private var activeInstance: TransferForegroundService? = null
 
-        fun start(context: Context, name: String, progress: Int, speed: Long, eta: Long?) {
+        fun start(context: Context, name: String, progress: Int, speed: Long, eta: Long?, direction: String = "Mengunduh") {
             val existing = activeInstance
             if (existing != null) {
-                existing.showNotification(name, progress, speed, eta ?: -1L)
+                existing.showNotification(name, progress, speed, eta ?: -1L, direction)
                 return
             }
             val intent = Intent(context, TransferForegroundService::class.java).apply {
@@ -110,6 +112,7 @@ class TransferForegroundService : Service() {
                 putExtra(EXTRA_PROGRESS, progress)
                 putExtra(EXTRA_SPEED, speed)
                 putExtra(EXTRA_ETA, eta ?: -1L)
+                putExtra(EXTRA_DIRECTION, direction)
             }
             ContextCompat.startForegroundService(context, intent)
         }

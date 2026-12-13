@@ -67,6 +67,7 @@ object DownloadLocationManager {
         return "$base ($index)$ext"
     }
 
+    @android.annotation.TargetApi(Build.VERSION_CODES.R)
     @Suppress("DEPRECATION")
     private fun createSharedStorageDestination(context: Context, name: String, folder: String): Uri {
         check(Environment.isExternalStorageManager()) { "Izinkan iOCLOUD mengelola semua file melalui pengaturan akses penyimpanan." }
