@@ -31,6 +31,26 @@ class LocalFileIndex(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    private val database = LocalFileIndexDatabase(context.applicationContext)
+
+    init {
+        migrateLegacyPreferences()
+    }
+
+    private fun migrateLegacyPreferences() {
+        if (preferences.getBoolean(KEY_SQLITE_MIGRATED, false)) return
+        val legacyRecords = preferences.getString(KEY_RECORDS, null)?.let(::parseLegacyRecords).orEmpty()
+        val legacyFolders = preferences.getString(KEY_FOLDERS, null)?.let(::parseLegacyFolders).orEmpty()
+        // The import is transactional and conflict-ignoring, so retrying after process death is safe.
+        database.importLegacy(legacyRecords, legacyFolders)
+        check(preferences.edit().putBoolean(KEY_SQLITE_MIGRATED, true).commit()) {
+            "Penanda migrasi indeks SQLite gagal disimpan; data lama tetap dipertahankan."
+        }
+        check(preferences.edit().remove(KEY_RECORDS).remove(KEY_FOLDERS).commit()) {
+            "Indeks lama belum dapat dibersihkan; data SQLite sudah tersimpan dan migrasi tidak akan diulang."
+        }
+    }
+
     @Synchronized
     fun folders(): List<VirtualFolder> = readFolders().sortedBy { it.name.lowercase() }
 
@@ -286,6 +306,8 @@ class LocalFileIndex(context: Context) {
 
     @Synchronized
     fun clearIndex() {
+        database.replaceFiles(emptyList())
+        database.replaceFolders(emptyList())
         check(preferences.edit().remove(KEY_RECORDS).remove(KEY_FOLDERS).commit()) {
             "Indeks file dan folder gagal dibersihkan."
         }
@@ -299,82 +321,53 @@ class LocalFileIndex(context: Context) {
         persist(records)
     }
 
-    private fun readFolders(): List<VirtualFolder> {
-        val raw = preferences.getString(KEY_FOLDERS, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            List(array.length()) { index ->
-                val item = array.getJSONObject(index)
-                VirtualFolder(item.getString("id"), item.getString("name"), item.optLong("created_at", 0L))
-            }
-        }.getOrElse {
-            throw IllegalStateException("Indeks folder iOCLOUD rusak; data tidak dihapus otomatis.", it)
-        }
-    }
+    private fun readFolders(): List<VirtualFolder> = database.readFolders()
 
     private fun persistFolders(folders: List<VirtualFolder>) {
-        val array = JSONArray()
-        folders.forEach { folder ->
-            array.put(JSONObject().apply {
-                put("id", folder.id)
-                put("name", folder.name)
-                put("created_at", folder.createdAt)
-            })
-        }
-        check(preferences.edit().putString(KEY_FOLDERS, array.toString()).commit()) {
-            "Indeks folder iOCLOUD gagal disimpan."
-        }
+        database.replaceFolders(folders)
     }
 
-    private fun readAll(): MutableList<CloudFileRecord> {
-        val raw = preferences.getString(KEY_RECORDS, null) ?: return mutableListOf()
-        return runCatching {
-            val array = JSONArray(raw)
-            MutableList(array.length()) { index ->
-                val item = array.getJSONObject(index)
-                CloudFileRecord(
-                    id = item.getString("id"),
-                    telegramMessageId = item.getLong("message_id"),
-                    fileName = item.getString("name"),
-                    mimeType = item.optString("mime_type", "application/octet-stream"),
-                    sizeBytes = item.optLong("size_bytes", 0L),
-                    telegramFileId = item.optInt("file_id", 0),
-                    thumbnailFileId = item.optInt("thumbnail_file_id", 0).takeIf { it > 0 },
-                    durationSeconds = item.optInt("duration_seconds", 0).takeIf { it > 0 },
-                    folderId = item.optString("folder_id").takeIf { it.isNotBlank() },
-                    deletedAt = if (item.isNull("deleted_at")) null else item.optLong("deleted_at"),
-                    createdAt = item.optLong("created_at", 0L)
-                )
-            }
-        }.getOrElse {
-            throw IllegalStateException("Indeks file iOCLOUD rusak; data tidak dihapus otomatis.", it)
-        }
-    }
+    private fun readAll(): MutableList<CloudFileRecord> = database.readFiles()
 
     private fun persist(records: List<CloudFileRecord>) {
-        val array = JSONArray()
-        records.forEach { record ->
-            array.put(JSONObject().apply {
-                put("id", record.id)
-                put("message_id", record.telegramMessageId)
-                put("name", record.fileName)
-                put("mime_type", record.mimeType)
-                put("size_bytes", record.sizeBytes)
-                put("file_id", record.telegramFileId)
-                put("thumbnail_file_id", record.thumbnailFileId ?: 0)
-                put("duration_seconds", record.durationSeconds ?: 0)
-                put("folder_id", record.folderId)
-                put("deleted_at", record.deletedAt)
-                put("created_at", record.createdAt)
-            })
+        database.replaceFiles(records)
+    }
+
+    private fun parseLegacyFolders(raw: String): List<VirtualFolder> = runCatching {
+        val array = JSONArray(raw)
+        List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            VirtualFolder(item.getString("id"), item.getString("name"), item.optLong("created_at", 0L))
         }
-        check(preferences.edit().putString(KEY_RECORDS, array.toString()).commit()) {
-            "Indeks file iOCLOUD gagal disimpan."
+    }.getOrElse {
+        throw IllegalStateException("Indeks folder iOCLOUD rusak; data lama tidak dihapus otomatis.", it)
+    }
+
+    private fun parseLegacyRecords(raw: String): List<CloudFileRecord> = runCatching {
+        val array = JSONArray(raw)
+        List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            CloudFileRecord(
+                id = item.getString("id"),
+                telegramMessageId = item.getLong("message_id"),
+                fileName = item.getString("name"),
+                mimeType = item.optString("mime_type", "application/octet-stream"),
+                sizeBytes = item.optLong("size_bytes", 0L),
+                telegramFileId = item.optInt("file_id", 0),
+                thumbnailFileId = item.optInt("thumbnail_file_id", 0).takeIf { it > 0 },
+                durationSeconds = item.optInt("duration_seconds", 0).takeIf { it > 0 },
+                folderId = item.optString("folder_id").takeIf { it.isNotBlank() },
+                deletedAt = if (item.isNull("deleted_at")) null else item.optLong("deleted_at"),
+                createdAt = item.optLong("created_at", 0L)
+            )
         }
+    }.getOrElse {
+        throw IllegalStateException("Indeks file iOCLOUD rusak; data lama tidak dihapus otomatis.", it)
     }
 
     private companion object {
         const val KEY_RECORDS = "cloud_file_records"
         const val KEY_FOLDERS = "virtual_folders"
+        const val KEY_SQLITE_MIGRATED = "sqlite_migration_v1_done"
     }
 }
