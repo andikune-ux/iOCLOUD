@@ -164,6 +164,7 @@ class LocalFileIndex(context: Context) {
                 saveRevision("folder:${event.entityId}", event.updatedAt, event.actorId)
             }
             "file_state" -> {
+                if (preferences.getBoolean(permanentDeleteKey(event.telegramMessageId), false)) return
                 if (!isNewer("file:${event.telegramMessageId}", event)) return
                 val records = readAll()
                 val position = records.indexOfFirst { it.telegramMessageId == event.telegramMessageId }
