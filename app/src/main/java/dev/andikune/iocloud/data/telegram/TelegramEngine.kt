@@ -1143,6 +1143,7 @@ object TelegramEngine {
     fun pauseUpload(historyId: String) {
         val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return
         if (item.direction != "UPLOAD" || item.status != "RUNNING") return
+        uploadPreparationIds.remove(historyId)
         item.telegramFileId?.let { fileId ->
             client?.send(TdApi.CancelUploadFile(fileId)) { }
             pendingUploadPaths.remove(fileId)
@@ -1281,7 +1282,7 @@ object TelegramEngine {
         pendingDownloadDestinations.remove(fileId)
         pendingDownloadHistoryIds.remove(fileId)?.let { updateTransferHistory(it, status = "PAUSED", message = "Unduhan dijeda. File parsial dipertahankan untuk dilanjutkan.") }
         currentDownloadFileId = null
-        appContext?.let { runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(it) } }
+        syncTransferForegroundNotification()
         mutableState.value = mutableState.value.copy(
             isDownloadingFile = false, downloadMessage = "Download dijeda. Tekan Lanjutkan untuk meneruskan unduhan.",
             downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = null
@@ -1326,7 +1327,8 @@ object TelegramEngine {
     ) {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
-        val updated = readTransferHistory().map { item ->
+        val previous = readTransferHistory()
+        val updated = previous.map { item ->
             if (item.id != id) item else item.copy(
                 status = status ?: item.status,
                 progress = progress ?: item.progress,
@@ -1344,6 +1346,12 @@ object TelegramEngine {
             )
         }
         persistTransferHistory(prefs, updated)
+        val activeUploads = updated.filter { it.direction == "UPLOAD" && it.status == "RUNNING" }
+        val latestUpload = activeUploads.maxByOrNull { it.updatedAt }
+        mutableState.value = mutableState.value.copy(
+            isUploadingFile = activeUploads.isNotEmpty(), uploadProgress = latestUpload?.progress ?: 0,
+            uploadMessage = latestUpload?.message ?: (updated.firstOrNull { it.id == id }?.message ?: mutableState.value.uploadMessage)
+        )
         val oldItem = previous.firstOrNull { it.id == id }
         val newItem = updated.firstOrNull { it.id == id }
         if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" && newItem.status in setOf("COMPLETED", "FAILED", "PAUSED")) {
