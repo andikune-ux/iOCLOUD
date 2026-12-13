@@ -40,6 +40,31 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Prepare pinned TDLib runtime
         uses: ./.github/actions/prepare-tdlib-runtime
+      - name: Load existing permanent signing key
+        shell: bash
+        env:
+          IOCLOUD_KEYSTORE_BASE64: ${{ secrets.IOCLOUD_KEYSTORE_BASE64 }}
+          IOCLOUD_STORE_PASSWORD: ${{ secrets.IOCLOUD_STORE_PASSWORD }}
+          IOCLOUD_KEY_ALIAS: ${{ secrets.IOCLOUD_KEY_ALIAS }}
+          IOCLOUD_KEY_PASSWORD: ${{ secrets.IOCLOUD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in IOCLOUD_KEYSTORE_BASE64 IOCLOUD_STORE_PASSWORD IOCLOUD_KEY_ALIAS IOCLOUD_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::GitHub Secret $name belum diatur. Build dihentikan agar tidak memakai signing key pengganti."
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/iocloud-permanent-release.jks"
+          printf '%s' "$IOCLOUD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          {
+            echo "IOCLOUD_STORE_FILE=$KEYSTORE_PATH"
+            echo "IOCLOUD_STORE_PASSWORD=$IOCLOUD_STORE_PASSWORD"
+            echo "IOCLOUD_KEY_ALIAS=$IOCLOUD_KEY_ALIAS"
+            echo "IOCLOUD_KEY_PASSWORD=$IOCLOUD_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
       - name: Build signed release APK
         run: gradle --no-daemon :app:assembleRelease
       - name: Verify permanent signing certificate
