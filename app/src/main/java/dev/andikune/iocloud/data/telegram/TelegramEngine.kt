@@ -509,7 +509,6 @@ object TelegramEngine {
             processedMessages = 0,
             maxMessages = limit.coerceAtLeast(100),
             pageSize = 100,
-            seenMessageIds = mutableSetOf(),
             startsAtBeginning = startsAtBeginning,
             preservedCursor = previousCursor
         )
@@ -540,7 +539,6 @@ object TelegramEngine {
         processedMessages: Int,
         maxMessages: Int,
         pageSize: Int,
-        seenMessageIds: MutableSet<Long>,
         startsAtBeginning: Boolean,
         preservedCursor: Long
     ) {
@@ -572,7 +570,6 @@ object TelegramEngine {
                 return@send
             }
 
-            seenMessageIds.addAll(pageMessages.map { it.id })
             val nextProcessed = processedMessages + pageMessages.size
             val nextCursor = pageMessages.minOfOrNull { it.id } ?: 0L
             val canContinue = page.messages.size >= pageSize &&
@@ -587,7 +584,7 @@ object TelegramEngine {
                 )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
-                    nextProcessed, maxMessages, pageSize, seenMessageIds, startsAtBeginning, preservedCursor
+                    nextProcessed, maxMessages, pageSize, startsAtBeginning, preservedCursor
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
@@ -602,11 +599,7 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
                 val note = when {
                     reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
-                    startsAtBeginning -> {
-                        val removed = fileIndex.removeMessagesMissingFromChannel(seenMessageIds)
-                        if (removed > 0) "$removed file yang sudah tidak ada di channel dibersihkan dari indeks. "
-                        else ""
-                    }
+                    startsAtBeginning -> "Pemindaian awal selesai. Data indeks lokal yang tidak muncul dalam respons riwayat dipertahankan agar sinkronisasi yang tidak lengkap tidak menghilangkan file lama. "
                     else -> "Pemindaian lanjutan selesai. Sinkronkan lagi untuk pemeriksaan penuh."
                 }
                 val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
