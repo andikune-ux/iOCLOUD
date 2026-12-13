@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.andikune.iocloud.R
@@ -19,24 +21,40 @@ import dev.andikune.iocloud.R
 class TransferForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         createNotificationChannel()
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopForeground(true)
-            stopSelf()
+            stopTransfer()
             return START_NOT_STICKY
         }
         val name = intent?.getStringExtra(EXTRA_NAME) ?: "File iOCLOUD"
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, 0) ?: 0
         val speed = intent?.getLongExtra(EXTRA_SPEED, 0L) ?: 0L
         val eta = intent?.getLongExtra(EXTRA_ETA, -1L) ?: -1L
-        startForeground(NOTIFICATION_ID, buildNotification(name, progress, speed, eta))
+        showNotification(name, progress, speed, eta)
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun showNotification(name: String, progress: Int, speed: Long, eta: Long) {
+        mainHandler.post { startForeground(NOTIFICATION_ID, buildNotification(name, progress, speed, eta)) }
+    }
+
+    private fun stopTransfer() {
+        mainHandler.post {
+            stopForeground(true)
+            stopSelf()
+        }
+    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -78,8 +96,15 @@ class TransferForegroundService : Service() {
         private const val EXTRA_PROGRESS = "progress"
         private const val EXTRA_SPEED = "speed"
         private const val EXTRA_ETA = "eta"
+        private val mainHandler = Handler(Looper.getMainLooper())
+        @Volatile private var activeInstance: TransferForegroundService? = null
 
         fun start(context: Context, name: String, progress: Int, speed: Long, eta: Long?) {
+            val existing = activeInstance
+            if (existing != null) {
+                existing.showNotification(name, progress, speed, eta ?: -1L)
+                return
+            }
             val intent = Intent(context, TransferForegroundService::class.java).apply {
                 putExtra(EXTRA_NAME, name)
                 putExtra(EXTRA_PROGRESS, progress)
@@ -90,8 +115,12 @@ class TransferForegroundService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, TransferForegroundService::class.java).setAction(ACTION_STOP)
-            runCatching { context.startService(intent) }
+            val existing = activeInstance
+            if (existing != null) existing.stopTransfer()
+            else {
+                val intent = Intent(context, TransferForegroundService::class.java).setAction(ACTION_STOP)
+                runCatching { context.startService(intent) }
+            }
         }
     }
 }
