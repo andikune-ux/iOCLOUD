@@ -17,50 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tdlib-runtime:
-    name: Build TDLib for Android 6 (API 23)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@v4.0.4
-        with:
-          cmdline-tools-version: 15859902
-          packages: "ndk;28.2.13676358 cmake;3.22.1 platforms;android-34"
-      - name: Restore cached TDLib runtime binaries
-        id: tdlib-runtime-cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/iocloud-tdlib-runtime-cache
-          key: tdlib-runtime-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v2
-      # Reuse the earlier full-build cache if it exists, then migrate its
-      # finished outputs into the smaller runtime-only cache automatically.
-      - name: Restore legacy TDLib build cache
-        if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/iocloud-tdlib-build
-          key: tdlib-${{ runner.os }}-1.8.70-c8828d50f5eac2fc7089ce1089d7ce9095c61b5e-ndk28.2.13676358-api23-v1
-      - name: Install TDLib native build tools
-        if: steps.tdlib-runtime-cache.outputs.cache-hit != 'true'
-        run: sudo apt-get install --yes gperf php-cli ninja-build
-      - name: Build or restore pinned TDLib API 23 runtime
-        run: bash scripts/build-tdlib-android-api23.sh "$RUNNER_TEMP/iocloud-tdlib-api23"
-      - name: Upload TDLib runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: iocloud-tdlib-api23
-          path: ${{ runner.temp }}/iocloud-tdlib-api23/
-          if-no-files-found: error
-
   build:
-    needs: [tdlib-runtime]
     name: Build debug APK
     runs-on: ubuntu-latest
     steps:
@@ -82,13 +39,8 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download TDLib API 23 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: iocloud-tdlib-api23
-          path: tdlib-runtime
-      - name: Prepare TDLib runtime
-        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
+      - name: Prepare pinned TDLib runtime
+        uses: ./.github/actions/prepare-tdlib-runtime
       - name: Build
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload debug APK
@@ -121,13 +73,8 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download TDLib API 23 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: iocloud-tdlib-api23
-          path: tdlib-runtime
-      - name: Prepare TDLib runtime
-        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
+      - name: Prepare pinned TDLib runtime
+        uses: ./.github/actions/prepare-tdlib-runtime
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
@@ -154,13 +101,8 @@ jobs:
           packages: ""
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Download TDLib API 23 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: iocloud-tdlib-api23
-          path: tdlib-runtime
-      - name: Prepare TDLib runtime
-        run: bash scripts/prepare-tdlib-runtime.sh tdlib-runtime
+      - name: Prepare pinned TDLib runtime
+        uses: ./.github/actions/prepare-tdlib-runtime
 
       - name: Run lint
         run: gradle --no-daemon :app:lintDebug
