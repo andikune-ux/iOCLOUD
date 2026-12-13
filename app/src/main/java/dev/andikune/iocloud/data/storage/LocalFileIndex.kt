@@ -88,6 +88,7 @@ class LocalFileIndex(context: Context) {
         require(record.telegramMessageId > 0L) { "ID pesan Telegram tidak valid." }
         require(record.fileName.isNotBlank()) { "Nama file tidak boleh kosong." }
         require(record.sizeBytes >= 0L) { "Ukuran file tidak valid." }
+        if (preferences.getBoolean(permanentDeleteKey(record.telegramMessageId), false)) return
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
         val merged = if (existing == null) record else record.copy(
@@ -191,7 +192,10 @@ class LocalFileIndex(context: Context) {
         val records = readAll()
         val retained = records.filterNot { it.telegramMessageId == messageId }
         if (retained.size != records.size) persist(retained)
-        preferences.edit().remove(pendingFileKey(messageId)).apply()
+        check(preferences.edit()
+            .putBoolean(permanentDeleteKey(messageId), true)
+            .remove(pendingFileKey(messageId))
+            .commit()) { "Tombstone penghapusan permanen gagal disimpan." }
     }
 
     private fun isFolderDeletedAfter(folderId: String, event: ChannelMetadataEvent): Boolean {
@@ -221,6 +225,7 @@ class LocalFileIndex(context: Context) {
     }
 
     private fun pendingFileKey(messageId: Long) = "pending_file_$messageId"
+    private fun permanentDeleteKey(messageId: Long) = "permanent_delete_$messageId"
 
     @Synchronized
     fun moveToFolder(fileId: String, folderId: String?) {
@@ -241,8 +246,12 @@ class LocalFileIndex(context: Context) {
     @Synchronized
     fun permanentlyDelete(fileId: String) {
         val records = readAll()
-        check(records.any { it.id == fileId }) { "File tidak ditemukan." }
+        val target = records.firstOrNull { it.id == fileId }
+            ?: throw IllegalStateException("File tidak ditemukan.")
         persist(records.filterNot { it.id == fileId })
+        check(preferences.edit().putBoolean(permanentDeleteKey(target.telegramMessageId), true).commit()) {
+            "Tombstone penghapusan permanen gagal disimpan."
+        }
     }
 
     @Synchronized
