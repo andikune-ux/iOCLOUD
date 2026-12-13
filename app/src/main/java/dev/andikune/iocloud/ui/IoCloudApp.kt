@@ -1,0 +1,79 @@
+package dev.andikune.iocloud.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import dev.andikune.iocloud.ui.screens.FilesScreen
+import dev.andikune.iocloud.ui.screens.HomeScreen
+import dev.andikune.iocloud.ui.screens.SettingsScreen
+import dev.andikune.iocloud.ui.screens.TransferScreen
+
+private data class Destination(
+    val route: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+)
+
+private val destinations = listOf(
+    Destination("home", "Beranda", Icons.Outlined.Cloud),
+    Destination("files", "File", Icons.Outlined.Folder),
+    Destination("transfer", "Transfer", Icons.Outlined.SwapVert),
+    Destination("settings", "Pengaturan", Icons.Outlined.Settings)
+)
+
+@Composable
+fun IoCloudApp() {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                destinations.forEach { destination ->
+                    NavigationBarItem(
+                        selected = currentRoute == destination.route,
+                        onClick = {
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        label = { Text(destination.label) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = "home",
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable("home") { HomeScreen(onOpenFiles = { navController.navigate("files") }) }
+            composable("files") { FilesScreen() }
+            composable("transfer") { TransferScreen() }
+            composable("settings") { SettingsScreen() }
+        }
+    }
+}
