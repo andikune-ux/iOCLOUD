@@ -10,23 +10,19 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
-/**
- * Minimal TDLib authentication bridge. It owns only the app-wide Telegram session;
- * chat browsing and file operations are intentionally implemented in later layers.
- */
+/** Telegram session plus one verified storage channel. No unrelated chat media is enumerated. */
 object TelegramEngine {
-    enum class AuthStage {
-        NOT_CONFIGURED, INITIALIZING, WAITING_PHONE, WAITING_CODE, WAITING_PASSWORD, READY, ERROR
-    }
+    enum class AuthStage { NOT_CONFIGURED, INITIALIZING, WAITING_PHONE, WAITING_CODE, WAITING_PASSWORD, READY, ERROR }
 
     data class State(
         val stage: AuthStage = AuthStage.NOT_CONFIGURED,
         val message: String = "Telegram belum dihubungkan.",
         val accountName: String = "",
         val isBusy: Boolean = false,
-        val cloudConnected: Boolean = false,
-        val cloudMessage: String = "Saved Messages belum diperiksa.",
-        val savedMessagesChatId: Long? = null
+        val channelConnected: Boolean = false,
+        val channelMessage: String = "Channel iOCLOUD belum diperiksa.",
+        val channelChatId: Long? = null,
+        val isCreatingChannel: Boolean = false
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -34,11 +30,13 @@ object TelegramEngine {
 
     @Volatile private var client: Client? = null
     @Volatile private var appContext: Context? = null
-    @Volatile private var apiId: Int = 0
-    @Volatile private var apiHash: String = ""
-    @Volatile private var databaseDirectory: String = ""
-    @Volatile private var filesDirectory: String = ""
+    @Volatile private var apiId = 0
+    @Volatile private var apiHash = ""
+    @Volatile private var databaseDirectory = ""
+    @Volatile private var filesDirectory = ""
     @Volatile private var databaseKey: ByteArray = byteArrayOf()
+    @Volatile private var currentUserId: Int? = null
+    @Volatile private var channelCheckInProgress = false
 
     @Synchronized
     fun connect(context: Context) {
@@ -81,7 +79,6 @@ object TelegramEngine {
         databaseDirectory = databaseRoot.absolutePath
         filesDirectory = fileRoot.absolutePath
         mutableState.value = State(AuthStage.INITIALIZING, "Menginisialisasi TDLib…", isBusy = true)
-
         try {
             client = Client.create(
                 { update -> handleUpdate(update) },
@@ -97,26 +94,23 @@ object TelegramEngine {
     private fun handleUpdate(update: TdApi.Object) {
         if (update !is TdApi.UpdateAuthorizationState) return
         when (val auth = update.authorizationState) {
-            is TdApi.AuthorizationStateWaitTdlibParameters -> {
-                val parameters = TdApi.SetTdlibParameters().apply {
-                    useTestDc = false
-                    databaseDirectory = this@TelegramEngine.databaseDirectory
-                    filesDirectory = this@TelegramEngine.filesDirectory
-                    databaseEncryptionKey = this@TelegramEngine.databaseKey
-                    useFileDatabase = true
-                    useChatInfoDatabase = true
-                    useMessageDatabase = false
-                    useSecretChats = false
-                    this.apiId = this@TelegramEngine.apiId
-                    apiHash = this@TelegramEngine.apiHash
-                    systemLanguageCode = "id"
-                    deviceModel = listOf(Build.MANUFACTURER, Build.MODEL)
-                        .filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Android" }
-                    systemVersion = Build.VERSION.RELEASE.orEmpty()
-                    applicationVersion = "iOCLOUD 0.1.1"
-                }
-                send(parameters)
-            }
+            is TdApi.AuthorizationStateWaitTdlibParameters -> send(TdApi.SetTdlibParameters().apply {
+                useTestDc = false
+                databaseDirectory = this@TelegramEngine.databaseDirectory
+                filesDirectory = this@TelegramEngine.filesDirectory
+                databaseEncryptionKey = this@TelegramEngine.databaseKey
+                useFileDatabase = true
+                useChatInfoDatabase = true
+                useMessageDatabase = false
+                useSecretChats = false
+                this.apiId = this@TelegramEngine.apiId
+                apiHash = this@TelegramEngine.apiHash
+                systemLanguageCode = "id"
+                deviceModel = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }
+                    .joinToString(" ").ifBlank { "Android" }
+                systemVersion = Build.VERSION.RELEASE.orEmpty()
+                applicationVersion = "iOCLOUD 0.1.4"
+            })
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 mutableState.value = State(AuthStage.WAITING_PHONE, "Masukkan nomor telepon dengan kode negara, contoh +628123456789.")
             is TdApi.AuthorizationStateWaitCode ->
@@ -125,81 +119,199 @@ object TelegramEngine {
                 mutableState.value = State(AuthStage.WAITING_PASSWORD, "Masukkan kata sandi verifikasi dua langkah Telegram.")
             is TdApi.AuthorizationStateReady -> {
                 mutableState.value = mutableState.value.copy(
-                    stage = AuthStage.READY,
-                    message = "Telegram berhasil terhubung.",
-                    cloudConnected = false,
-                    cloudMessage = "Memverifikasi akses ke Saved Messages…",
-                    savedMessagesChatId = null,
-                    isBusy = true
+                    stage = AuthStage.READY, message = "Telegram berhasil terhubung.",
+                    channelConnected = false, channelMessage = "Memeriksa channel iOCLOUD…",
+                    channelChatId = null, isBusy = true
                 )
                 client?.send(TdApi.GetMe()) { result ->
                     if (result is TdApi.User) {
-                        val name = listOf(result.firstName, result.lastName)
-                            .filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Akun Telegram" }
+                        currentUserId = result.id
+                        val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }
+                            .joinToString(" ").ifBlank { "Akun Telegram" }
                         mutableState.value = mutableState.value.copy(accountName = name)
-                        verifySavedMessages(result.id)
-                    } else {
-                        setCloudUnavailable("Akun terverifikasi, tetapi identitas akun Telegram tidak dapat dibaca.")
-                    }
+                        findIocloudChannel()
+                    } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
                 }
             }
             is TdApi.AuthorizationStateClosed -> {
                 client = null
+                currentUserId = null
                 mutableState.value = State(AuthStage.ERROR, "Sesi TDLib tertutup. Kredensial dan database tetap dipertahankan.")
             }
             else -> mutableState.value = mutableState.value.copy(
-                stage = AuthStage.INITIALIZING,
-                message = auth.javaClass.simpleName,
-                isBusy = true
+                stage = AuthStage.INITIALIZING, message = auth.javaClass.simpleName, isBusy = true
             )
         }
     }
 
-    /**
-     * Verifies the actual self-chat used by Telegram Saved Messages.
-     * Authentication alone is not treated as a successful cloud connection.
-     */
-    private fun verifySavedMessages(userId: Int) {
-        val activeClient = client ?: run {
-            setCloudUnavailable("Koneksi TDLib terputus sebelum Saved Messages dapat diperiksa.")
-            return
+    /** Uses the previously verified chat_id first; otherwise searches only exact-title chat candidates. */
+    fun findIocloudChannel() {
+        val activeClient = client ?: return
+        if (channelCheckInProgress) return
+        channelCheckInProgress = true
+        mutableState.value = mutableState.value.copy(
+            channelConnected = false, channelMessage = "Mencari channel bernama iOCLOUD…",
+            channelChatId = null, isBusy = true
+        )
+        val savedId = appContext?.let {
+            runCatching { TelegramCredentialsStore(it).loadIocloudChannelId() }.getOrNull()
         }
-        activeClient.send(TdApi.CreatePrivateChat(userId, true)) { chatResult ->
-            if (chatResult !is TdApi.Chat) {
-                val detail = (chatResult as? TdApi.Error)?.message
-                setCloudUnavailable(
-                    detail?.let { "Saved Messages tidak dapat dibuka: $it" }
-                        ?: "Telegram tidak mengembalikan ruang Saved Messages."
-                )
+        if (savedId != null) {
+            activeClient.send(TdApi.GetChat(savedId)) { result ->
+                val chat = result as? TdApi.Chat
+                if (chat != null && isExactChannel(chat)) {
+                    verifyPublishPermission(chat.id) { allowed ->
+                        channelCheckInProgress = false
+                        if (allowed) saveConnectedChannel(chat.id)
+                        else {
+                            appContext?.let { runCatching { TelegramCredentialsStore(it).clearIocloudChannelId() } }
+                            searchForIocloudChannel(activeClient)
+                        }
+                    }
+                } else {
+                    appContext?.let { runCatching { TelegramCredentialsStore(it).clearIocloudChannelId() } }
+                    searchForIocloudChannel(activeClient)
+                }
+            }
+        } else searchForIocloudChannel(activeClient)
+    }
+
+    private fun searchForIocloudChannel(activeClient: Client) {
+        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, 100)) { result ->
+            channelCheckInProgress = false
+            if (result !is TdApi.Chats) {
+                setChannelUnavailable((result as? TdApi.Error)?.message?.let { "Pencarian channel gagal: $it" }
+                    ?: "Channel iOCLOUD belum dapat diperiksa.")
                 return@send
             }
-            activeClient.send(TdApi.GetChatHistory(chatResult.id, 0L, 0, 1, false)) { historyResult ->
-                if (historyResult is TdApi.Messages) {
-                    mutableState.value = mutableState.value.copy(
-                        cloudConnected = true,
-                        cloudMessage = "Saved Messages berhasil dijangkau dan siap disinkronkan.",
-                        savedMessagesChatId = chatResult.id,
-                        isBusy = false
-                    )
-                } else {
-                    val detail = (historyResult as? TdApi.Error)?.message
-                    setCloudUnavailable(
-                        detail?.let { "Ruang Saved Messages ditemukan, tetapi riwayatnya gagal dibaca: $it" }
-                            ?: "Ruang Saved Messages ditemukan, tetapi belum dapat dibaca."
-                    )
-                }
+            verifyCandidateChannels(result.chatIds.distinct(), 0)
+        }
+    }
+
+    private fun isExactChannel(chat: TdApi.Chat): Boolean =
+        chat.title == CHANNEL_TITLE && chat.type is TdApi.ChatTypeSupergroup &&
+            (chat.type as TdApi.ChatTypeSupergroup).isChannel
+
+    private fun verifyCandidateChannels(ids: List<Long>, index: Int) {
+        if (index >= ids.size) {
+            setChannelUnavailable("Channel dengan judul persis iOCLOUD belum ditemukan. Tekan BUAT iOCLOUD untuk membuatnya.")
+            return
+        }
+        val activeClient = client ?: return
+        activeClient.send(TdApi.GetChat(ids[index])) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat == null || !isExactChannel(chat)) {
+                verifyCandidateChannels(ids, index + 1)
+                return@send
+            }
+            verifyPublishPermission(chat.id) { allowed ->
+                if (allowed) saveConnectedChannel(chat.id)
+                else setChannelUnavailable("Channel iOCLOUD ditemukan, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file.")
             }
         }
     }
 
-    private fun setCloudUnavailable(message: String) {
+    /** Invoked only by the explicit BUAT iOCLOUD button. */
+    fun createIocloudChannel() {
+        if (mutableState.value.stage != AuthStage.READY || mutableState.value.isCreatingChannel) return
+        val activeClient = client ?: run {
+            finishCreateFailure("Koneksi Telegram belum siap.")
+            return
+        }
         mutableState.value = mutableState.value.copy(
-            cloudConnected = false,
-            cloudMessage = message,
-            savedMessagesChatId = null,
-            isBusy = false
+            isCreatingChannel = true, isBusy = true,
+            channelMessage = "Memastikan channel iOCLOUD belum tersedia…"
+        )
+        activeClient.send(TdApi.SearchChats(CHANNEL_TITLE, 100)) { result ->
+            if (result !is TdApi.Chats) {
+                finishCreateFailure((result as? TdApi.Error)?.message ?: "Tidak dapat memeriksa channel yang sudah ada.")
+                return@send
+            }
+            inspectBeforeCreate(result.chatIds.distinct(), 0) { createChannelNow(activeClient) }
+        }
+    }
+
+    private fun inspectBeforeCreate(ids: List<Long>, index: Int, create: () -> Unit) {
+        if (index >= ids.size) {
+            create()
+            return
+        }
+        val activeClient = client ?: run {
+            finishCreateFailure("Koneksi Telegram terputus.")
+            return
+        }
+        activeClient.send(TdApi.GetChat(ids[index])) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat == null || !isExactChannel(chat)) {
+                inspectBeforeCreate(ids, index + 1, create)
+                return@send
+            }
+            verifyPublishPermission(chat.id) { allowed ->
+                if (allowed) saveConnectedChannel(chat.id)
+                else finishCreateFailure("Channel iOCLOUD sudah ada, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file. Tidak dibuat channel duplikat.")
+            }
+        }
+    }
+
+    private fun createChannelNow(activeClient: Client) {
+        mutableState.value = mutableState.value.copy(channelMessage = "Membuat channel Telegram iOCLOUD…")
+        activeClient.send(TdApi.CreateNewSupergroupChat(
+            CHANNEL_TITLE,
+            "Penyimpanan file pribadi untuk aplikasi iOCLOUD.",
+            true,
+            false
+        )) { result ->
+            val chat = result as? TdApi.Chat
+            if (chat == null) {
+                finishCreateFailure((result as? TdApi.Error)?.message ?: "Telegram gagal membuat channel iOCLOUD.")
+                return@send
+            }
+            if (!isExactChannel(chat)) {
+                finishCreateFailure("Telegram mengembalikan ruang yang tidak sesuai. Channel tidak akan digunakan.")
+                return@send
+            }
+            verifyPublishPermission(chat.id) { allowed ->
+                if (allowed) saveConnectedChannel(chat.id)
+                else finishCreateFailure("Channel dibuat, tetapi izin pemilik untuk mengirim file belum dapat diverifikasi.")
+            }
+        }
+    }
+
+    private fun verifyPublishPermission(chatId: Long, callback: (Boolean) -> Unit) {
+        val activeClient = client ?: return callback(false)
+        val userId = currentUserId ?: return callback(false)
+        activeClient.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId))) { result ->
+            val status = (result as? TdApi.ChatMember)?.status
+            callback(status is TdApi.ChatMemberStatusCreator ||
+                (status as? TdApi.ChatMemberStatusAdministrator)?.canPostMessages == true)
+        }
+    }
+
+    private fun saveConnectedChannel(chatId: Long) {
+        val context = appContext
+        if (context == null) {
+            finishCreateFailure("Konteks aplikasi tidak tersedia untuk menyimpan identitas channel.")
+            return
+        }
+        runCatching { TelegramCredentialsStore(context).saveIocloudChannelId(chatId) }
+            .onFailure { finishCreateFailure(it.message ?: "Identitas channel gagal disimpan.") }
+            .onSuccess {
+                mutableState.value = mutableState.value.copy(
+                    channelConnected = true, channelChatId = chatId,
+                    channelMessage = "Channel iOCLOUD terhubung dan izin pengiriman file terverifikasi.",
+                    isCreatingChannel = false, isBusy = false
+                )
+            }
+    }
+
+    private fun finishCreateFailure(message: String) {
+        mutableState.value = mutableState.value.copy(
+            channelConnected = false, channelChatId = null, channelMessage = message,
+            isCreatingChannel = false, isBusy = false
         )
     }
+
+    private fun setChannelUnavailable(message: String) = finishCreateFailure(message)
 
     fun submitPhoneNumber(phone: String) {
         val normalized = phone.trim().replace(" ", "").replace("-", "")
@@ -230,16 +342,13 @@ object TelegramEngine {
             if (result is TdApi.Error) {
                 mutableState.value = mutableState.value.copy(
                     stage = if (function is TdApi.SetTdlibParameters) AuthStage.ERROR else mutableState.value.stage,
-                    message = "Telegram (${result.code}): ${result.message}",
-                    isBusy = false
+                    message = "Telegram (${result.code}): ${result.message}", isBusy = false
                 )
-            } else if (result is TdApi.Ok) {
-                mutableState.value = mutableState.value.copy(isBusy = false)
-            }
+            } else if (result is TdApi.Ok) mutableState.value = mutableState.value.copy(isBusy = false)
         }
     }
 
-    private fun setError(message: String) {
-        mutableState.value = State(AuthStage.ERROR, message)
-    }
+    private fun setError(message: String) { mutableState.value = State(AuthStage.ERROR, message) }
+
+    private const val CHANNEL_TITLE = "iOCLOUD"
 }

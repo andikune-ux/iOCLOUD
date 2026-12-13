@@ -63,6 +63,22 @@ class TelegramCredentialsStore(context: Context) {
         return key
     }
 
+    fun saveIocloudChannelId(chatId: Long) {
+        require(chatId != 0L) { "Identitas channel iOCLOUD tidak valid." }
+        check(preferences.edit().putLong(KEY_IOCLOUD_CHANNEL_ID, chatId).commit()) {
+            "Gagal menyimpan identitas channel iOCLOUD."
+        }
+    }
+
+    fun loadIocloudChannelId(): Long? =
+        preferences.getLong(KEY_IOCLOUD_CHANNEL_ID, 0L).takeIf { it != 0L }
+
+    fun clearIocloudChannelId() {
+        check(preferences.edit().remove(KEY_IOCLOUD_CHANNEL_ID).commit()) {
+            "Gagal menghapus identitas channel iOCLOUD."
+        }
+    }
+
     fun clear() {
         check(preferences.edit().remove(KEY_CREDENTIALS).commit()) {
             "Gagal menghapus kredensial Telegram."
@@ -121,6 +137,7 @@ class TelegramCredentialsStore(context: Context) {
         const val KEY_ALIAS = "iocloud_telegram_credentials_v1"
         const val KEY_CREDENTIALS = "encrypted_credentials"
         const val KEY_DATABASE_KEY = "encrypted_tdlib_database_key"
+        const val KEY_IOCLOUD_CHANNEL_ID = "iocloud_channel_id"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }

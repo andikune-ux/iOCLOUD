@@ -89,7 +89,7 @@ fun SettingsScreen() {
                     Text("Integrasi Telegram", style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
-                    "Telegram Saved Messages digunakan sebagai penyimpanan cloud pribadi iOCLOUD. Aplikasi ini tidak menyediakan fitur chat, grup, atau kontak.",
+                    "Channel Telegram bernama persis iOCLOUD menjadi satu-satunya ruang penyimpanan file. iOCLOUD tidak membaca media dari chat, grup, bot, atau channel Telegram lainnya.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -119,7 +119,7 @@ fun SettingsScreen() {
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     Text(
-                                        telegramState.cloudMessage,
+                                        telegramState.channelMessage,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

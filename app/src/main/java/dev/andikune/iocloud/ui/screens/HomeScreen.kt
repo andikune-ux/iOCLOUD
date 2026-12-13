@@ -40,7 +40,7 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
     val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
-    val isCloudConnected = telegramState.cloudConnected
+    val isCloudConnected = telegramState.channelConnected
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -95,8 +95,8 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                     }
                     Text(
                         when {
-                            isCloudConnected -> "SAVED MESSAGES TERHUBUNG"
-                            isTelegramAuthenticated -> "AKUN TERHUBUNG · CLOUD BELUM SIAP"
+                            isCloudConnected -> "CHANNEL iOCLOUD TERHUBUNG"
+                            isTelegramAuthenticated -> "AKUN TERHUBUNG · CHANNEL BELUM ADA"
                             telegramState.stage == TelegramEngine.AuthStage.INITIALIZING -> "MENGHUBUNGKAN CLOUD…"
                             else -> "CLOUD BELUM TERHUBUNG"
                         },
@@ -111,18 +111,33 @@ fun HomeScreen(onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
                 )
                 Text(
                     when {
-                        isCloudConnected -> "Saved Messages akun Telegram berhasil dijangkau. Koneksi cloud sudah terverifikasi."
-                        isTelegramAuthenticated -> telegramState.cloudMessage
-                        else -> "Hubungkan Telegram untuk mulai menggunakan Saved Messages sebagai penyimpanan pribadi."
+                        isCloudConnected -> "Channel Telegram iOCLOUD berhasil diverifikasi. Penyimpanan hanya menggunakan channel ini."
+                        isTelegramAuthenticated -> telegramState.channelMessage
+                        else -> "Hubungkan Telegram untuk membuat channel penyimpanan khusus iOCLOUD."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )
-                Button(
-                    onClick = if (isCloudConnected) onOpenFiles else onOpenSettings,
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(if (isCloudConnected) "Jelajahi ruang file" else "Periksa koneksi Telegram")
+                when {
+                    isCloudConnected -> Button(
+                        onClick = onOpenFiles,
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Jelajahi ruang file") }
+                    isTelegramAuthenticated && telegramState.isCreatingChannel -> {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp), strokeWidth = 2.dp
+                        )
+                        Text(telegramState.channelMessage, style = MaterialTheme.typography.bodySmall)
+                    }
+                    isTelegramAuthenticated -> Button(
+                        onClick = { TelegramEngine.createIocloudChannel() },
+                        enabled = !telegramState.isBusy,
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("BUAT iOCLOUD") }
+                    else -> Button(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Periksa koneksi Telegram") }
                 }
             }
         }
