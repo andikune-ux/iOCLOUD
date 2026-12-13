@@ -84,7 +84,7 @@ private object UpdateManager {
                         connection.getHeaderField("Retry-After")?.let{"retry-after=$it"},
                         connection.getHeaderField("X-GitHub-Request-Id")?.let{"request-id=$it"}
                     ).joinToString(", ")
-                    throw IllegalStateException("HTTP $code\${if(details.isNotBlank())" ($details)" else ""}\${if(response.isNotBlank())": $response" else ""}")
+                    throw IllegalStateException("HTTP $code${if(details.isNotBlank())" ($details)" else ""}${if(response.isNotBlank())": $response" else ""}")
                 }
                 response
             } finally { connection.disconnect() }
