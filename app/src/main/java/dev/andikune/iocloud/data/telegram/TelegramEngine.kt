@@ -1654,7 +1654,7 @@ object TelegramEngine {
             val queued = ChannelMetadataEvent.parse(ChannelMetadataEvent.PREFIX + raw)
             queued?.entityId != event.entityId || queued.kind.startsWith("folder_") != event.kind.startsWith("folder_") || queued.updatedAt > event.updatedAt
         }.forEach(array::put)
-        prefs.edit().putString("events", array.toString()).commit()
+        prefs.edit().putString("events", array.toString()).apply()
     }
 
     private fun scheduleMetadataRetry() {
