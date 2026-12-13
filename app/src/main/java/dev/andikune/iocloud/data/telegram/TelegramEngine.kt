@@ -714,6 +714,12 @@ object TelegramEngine {
                                 finishUploadFailure("Telegram gagal memulai upload: " + (error?.message ?: "respons file tidak valid"), historyId)
                                 return@send
                             }
+                            val uploadState = readTransferHistory().firstOrNull { it.id == historyId }?.status
+                            if (uploadState != "RUNNING") {
+                                activeClient.send(TdApi.CancelUploadFile(file.id)) { }
+                                if (uploadState == "CANCELLED") localFile.delete()
+                                return@send
+                            }
                             pendingUploadPaths[file.id] = localFile
                             pendingUploadHistoryIds[file.id] = historyId
                             pendingUploadFolderIds[file.id] = folderId
@@ -1027,7 +1033,7 @@ object TelegramEngine {
                 DownloadLocationManager.publish(context, destination)
                 pendingDownloadHistoryIds.remove(file.id)?.let { updateTransferHistory(it, status = "COMPLETED", progress = 100, message = "Download selesai.") }
                 currentDownloadFileId = null
-                runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
+                syncTransferForegroundNotification()
                 mutableState.value = mutableState.value.copy(
                     isDownloadingFile = false, downloadProgress = 100,
                     downloadMessage = "Download selesai dan file siap digunakan.",
@@ -1065,7 +1071,7 @@ object TelegramEngine {
             pendingDownloadHistoryIds.remove(entry.key)
             updateTransferHistory(entry.value, status = "FAILED", progress = 0, message = message)
         }
-        appContext?.let { runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(it) } }
+        syncTransferForegroundNotification()
         mutableState.value = mutableState.value.copy(
             isDownloadingFile = false, downloadMessage = message,
             downloadSpeedBytesPerSecond = 0L, downloadEtaSeconds = null
