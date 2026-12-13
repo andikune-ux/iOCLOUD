@@ -873,7 +873,7 @@ object TelegramEngine {
                 val metadata = pendingPreviewMetadata.remove(file.id)
                 if (requestToken != previewGeneration) {
                     target.delete()
-                    return@execute
+                    return@Thread
                 }
                 mutableState.value = mutableState.value.copy(
                     isDownloadingFile = false, downloadProgress = 100,
