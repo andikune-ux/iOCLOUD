@@ -5,6 +5,7 @@ import android.os.Build
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.storage.CloudFileRecord
 import dev.andikune.iocloud.data.storage.LocalFileIndex
+import dev.andikune.iocloud.data.storage.VirtualFolder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,8 @@ object TelegramEngine {
         val isCreatingChannel: Boolean = false,
         val isSyncingFiles: Boolean = false,
         val syncMessage: String = "File belum disinkronkan.",
-        val channelFiles: List<CloudFileRecord> = emptyList()
+        val channelFiles: List<CloudFileRecord> = emptyList(),
+        val folders: List<VirtualFolder> = emptyList()
     )
 
     private val mutableState = MutableStateFlow(State())
@@ -407,10 +409,88 @@ object TelegramEngine {
         }
     }
 
+    private fun localIndex(): LocalFileIndex {
+        val context = checkNotNull(appContext) { "Penyimpanan lokal tidak tersedia." }
+        return LocalFileIndex(context)
+    }
+
+    private fun publishLocalIndex(index: LocalFileIndex, message: String = mutableState.value.syncMessage) {
+        mutableState.value = mutableState.value.copy(
+            channelFiles = index.all(includeTrash = true),
+            folders = index.folders(),
+            syncMessage = message
+        )
+    }
+
+    fun createVirtualFolder(name: String) {
+        runCatching { localIndex().also { it.createFolder(name); publishLocalIndex(it, "Folder berhasil dibuat.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal dibuat.") }
+    }
+
+    fun renameVirtualFolder(folderId: String, name: String) {
+        runCatching { localIndex().also { it.renameFolder(folderId, name); publishLocalIndex(it, "Nama folder diperbarui.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder gagal diubah.") }
+    }
+
+    fun deleteVirtualFolder(folderId: String) {
+        runCatching { localIndex().also { it.deleteFolder(folderId); publishLocalIndex(it, "Folder dihapus.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Folder tidak dapat dihapus.") }
+    }
+
+    fun moveFileToFolder(fileId: String, folderId: String?) {
+        runCatching { localIndex().also { it.moveToFolder(fileId, folderId); publishLocalIndex(it, "Lokasi file diperbarui.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
+    }
+
+    fun moveFileToTrash(fileId: String) {
+        runCatching { localIndex().also { it.moveToTrash(fileId); publishLocalIndex(it, "File dipindahkan ke Sampah.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
+    }
+
+    fun restoreFile(fileId: String) {
+        runCatching { localIndex().also { it.restore(fileId); publishLocalIndex(it, "File dipulihkan.") } }
+            .onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipulihkan.") }
+    }
+
+    fun permanentlyDeleteFile(fileId: String) {
+        val activeClient = client ?: return
+        val current = mutableState.value
+        val chatId = current.channelChatId ?: return
+        val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
+        if (!current.channelConnected || record.deletedAt == null) return
+        activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+            val chat = chatResult as? TdApi.Chat
+            if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                mutableState.value = mutableState.value.copy(
+                    channelConnected = false,
+                    channelChatId = null,
+                    syncMessage = "Channel tidak valid. Penghapusan permanen dibatalkan."
+                )
+                return@send
+            }
+            activeClient.send(TdApi.DeleteMessages(chatId, longArrayOf(record.telegramMessageId), true)) { result ->
+                if (result is TdApi.Ok) {
+                    runCatching {
+                        localIndex().also { it.permanentlyDelete(fileId); publishLocalIndex(it, "File dihapus permanen dari channel iOCLOUD.") }
+                    }.onFailure {
+                        mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "Pesan terhapus, tetapi indeks lokal gagal diperbarui.")
+                    }
+                } else {
+                    val error = result as? TdApi.Error
+                    mutableState.value = mutableState.value.copy(
+                        syncMessage = "Penghapusan Telegram gagal: ${error?.message ?: "respons tidak dikenal"}"
+                    )
+                }
+            }
+        }
+    }
+
     private fun finishChannelSync(fileIndex: LocalFileIndex, message: String) {
-        val records = runCatching { fileIndex.all() }.getOrElse { emptyList() }
+        val records = runCatching { fileIndex.all(includeTrash = true) }.getOrElse { emptyList() }
+        val folders = runCatching { fileIndex.folders() }.getOrElse { emptyList() }
         mutableState.value = mutableState.value.copy(
             channelFiles = records,
+            folders = folders,
             isSyncingFiles = false,
             syncMessage = message
         )
