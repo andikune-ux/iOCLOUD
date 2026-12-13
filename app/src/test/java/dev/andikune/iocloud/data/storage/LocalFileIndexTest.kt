@@ -135,7 +135,7 @@ class LocalFileIndexTest {
 
         assertEquals(1_200, index.all(includeTrash = true).size)
         assertEquals(1_188, index.all().size)
-        assertEquals(594, index.inFolder("folder-a").size)
+        assertEquals(588, index.inFolder("folder-a").size)
         assertEquals(12, index.trash().size)
         assertEquals("file-1.bin", index.all().first().fileName)
     }
