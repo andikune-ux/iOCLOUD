@@ -25,7 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
-import androidx.compose.ui.clickable
+import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
