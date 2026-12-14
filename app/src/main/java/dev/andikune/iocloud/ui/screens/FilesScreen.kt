@@ -59,9 +59,15 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         if (uris.isNotEmpty()) TelegramEngine.uploadFiles(uris, pendingUploadFolderId)
         pendingUploadFolderId = null
     }
-    BackHandler(enabled = selectionMode) {
-        selectionMode = false
-        selectedFileIds = emptySet()
+    BackHandler(enabled = selectionMode || showTrash) {
+        if (selectionMode) {
+            selectionMode = false
+            selectedFileIds = emptySet()
+        } else {
+            showTrash = false
+            selectedFolderId = null
+            showFileActions = false
+        }
     }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId, selectedCategory) {
         telegram.channelFiles.filter { file ->
@@ -91,10 +97,21 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             }
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
-                    onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false; selectionMode = false; selectedFileIds = emptySet() },
+                    onClick = {
+                        showTrash = !showTrash
+                        selectedFolderId = null
+                        showFileActions = false
+                        selectionMode = false
+                        selectedFileIds = emptySet()
+                    },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Sampah", tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Icon(
+                        if (showTrash) Icons.Outlined.ArrowBack else Icons.Outlined.Delete,
+                        contentDescription = if (showTrash) "Kembali ke file" else "Sampah",
+                        tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 IconButton(
                     onClick = {
@@ -420,6 +437,29 @@ private fun FileRow(
                         add(file.mimeType)
                     }.joinToString(" • ")
                     Text(mediaDetails, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    if (inTrash && file.deletedAt != null) {
+                        var countdownNow by remember(file.id) { mutableStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(file.id, file.deletedAt) {
+                            while (true) {
+                                countdownNow = System.currentTimeMillis()
+                                delay(60_000)
+                            }
+                        }
+                        val remaining = (file.deletedAt + dev.andikune.iocloud.data.storage.LocalFileIndex.TRASH_RETENTION_MILLIS - countdownNow).coerceAtLeast(0L)
+                        val days = remaining / 86_400_000L
+                        val hours = (remaining % 86_400_000L) / 3_600_000L
+                        val minutes = (remaining % 3_600_000L) / 60_000L
+                        val countdown = when {
+                            days > 0 -> "${days} hari ${hours} jam"
+                            hours > 0 -> "${hours} jam ${minutes} menit"
+                            else -> "${minutes} menit"
+                        }
+                        Text(
+                            "Terhapus otomatis dalam $countdown",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (remaining <= 86_400_000L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
             }
             Row(
