@@ -1706,25 +1706,26 @@ object TelegramEngine {
 
         val snapshot = mutableState.value
         val activeClient = client
-        if (activeClient == null || snapshot.stage != AuthStage.READY || !snapshot.networkConnected) {
+        val chatId = snapshot.channelChatId
+        if (activeClient == null || !isUploadSessionReady(activeClient, chatId)) {
             updateTransferHistory(
                 historyId,
                 status = "PAUSED",
-                message = "Menunggu koneksi Telegram. File sumber tetap tersimpan; tekan Lanjutkan setelah Telegram terhubung."
+                message = "Menunggu akun, jaringan, dan channel Telegram iOCLOUD siap. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung."
             )
             return true
         }
+        val verifiedChatId = chatId ?: return false
 
-        updateTransferHistory(historyId, status = "RUNNING", message = "Memulihkan upload dari file sumber lokal…")
+        updateTransferHistory(historyId, status = "RUNNING", message = "Memeriksa izin channel sebelum melanjutkan upload…")
 
         fun keepPaused(message: String) {
             updateTransferHistory(historyId, status = "PAUSED", message = message)
         }
 
         fun startFromLocal() {
-            val current = mutableState.value
-            if (client !== activeClient || current.stage != AuthStage.READY || !current.networkConnected) {
-                keepPaused("Koneksi Telegram berubah sebelum upload dimulai. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
+            if (!isUploadSessionReady(activeClient, verifiedChatId)) {
+                keepPaused("Sesi, jaringan, atau channel Telegram berubah sebelum upload dimulai. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
                 return
             }
             runCatching {
@@ -1733,8 +1734,8 @@ object TelegramEngine {
                         TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32
                     )
                 ) localUploadCallback@{ result ->
-                    if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
-                        keepPaused("Sesi Telegram berubah. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
+                    if (!isUploadSessionReady(activeClient, verifiedChatId)) {
+                        keepPaused("Sesi atau channel Telegram berubah. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
                         return@localUploadCallback
                     }
                     val tdFile = result as? TdApi.File
@@ -1755,34 +1756,56 @@ object TelegramEngine {
             }
         }
 
-        val savedFileId = item.telegramFileId
-        if (savedFileId == null) {
-            startFromLocal()
-            return true
+        fun resumeVerifiedUpload() {
+            if (!isUploadSessionReady(activeClient, verifiedChatId)) {
+                keepPaused("Sesi atau channel Telegram berubah saat memeriksa upload. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
+                return
+            }
+            val savedFileId = item.telegramFileId
+            if (savedFileId == null) {
+                startFromLocal()
+                return
+            }
+
+            // Reuse only a Telegram temporary file that is already fully uploaded.
+            // A paused/cancelled preliminary upload is restarted from the retained local file.
+            runCatching {
+                activeClient.send(TdApi.GetFile(savedFileId)) fileLookupCallback@{ lookup ->
+                    if (!isUploadSessionReady(activeClient, verifiedChatId)) {
+                        keepPaused("Sesi Telegram berubah saat memeriksa upload. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
+                        return@fileLookupCallback
+                    }
+                    val savedFile = lookup as? TdApi.File
+                    if (savedFile != null && savedFile.remote.isUploadingCompleted) {
+                        registerUploadFile(historyId, item, file, savedFile)
+                    } else {
+                        // Do not resume a stale InputFileId after CancelPreliminaryUploadFile.
+                        if (savedFile != null) {
+                            runCatching { activeClient.send(TdApi.CancelPreliminaryUploadFile(savedFileId)) { } }
+                        }
+                        startFromLocal()
+                    }
+                }
+            }.onFailure {
+                // The old TDLib file ID may no longer exist. The staged local source is authoritative.
+                startFromLocal()
+            }
         }
 
-        // Reuse only a Telegram temporary file that is already fully uploaded.
-        // A paused/cancelled preliminary upload is restarted from the retained local file.
-        runCatching {
-            activeClient.send(TdApi.GetFile(savedFileId)) fileLookupCallback@{ lookup ->
-                if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
-                    keepPaused("Sesi Telegram berubah saat memeriksa upload. File sumber tetap tersimpan; tekan Lanjutkan setelah terhubung.")
-                    return@fileLookupCallback
-                }
-                val savedFile = lookup as? TdApi.File
-                if (savedFile != null && savedFile.remote.isUploadingCompleted) {
-                    registerUploadFile(historyId, item, file, savedFile)
-                } else {
-                    // Do not resume a stale InputFileId after CancelPreliminaryUploadFile.
-                    if (savedFile != null) {
-                        runCatching { activeClient.send(TdApi.CancelPreliminaryUploadFile(savedFileId)) { } }
-                    }
-                    startFromLocal()
-                }
+        // A resumed transfer must revalidate publishing rights just like a new upload.
+        // Channel permissions may have changed while the transfer was paused.
+        verifyPublishPermission(verifiedChatId) { allowed ->
+            if (!isUploadSessionReady(activeClient, verifiedChatId)) {
+                keepPaused("Sesi, jaringan, atau channel berubah saat memverifikasi izin. File sumber tetap tersimpan; tekan Lanjutkan.")
+            } else if (!allowed) {
+                updateTransferHistory(
+                    historyId,
+                    status = "FAILED",
+                    message = "Izin admin untuk mengirim file ke channel iOCLOUD tidak tersedia. File sumber tetap disimpan."
+                )
+            } else {
+                resumeVerifiedUpload()
             }
-        }.onFailure {
-            // The old TDLib file ID may no longer exist. The staged local source is authoritative.
-            startFromLocal()
         }
         return true
     }
