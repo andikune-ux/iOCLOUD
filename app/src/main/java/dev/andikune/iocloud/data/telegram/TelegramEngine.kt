@@ -160,6 +160,8 @@ object TelegramEngine {
             store.load()
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(
+                startupResolved = true,
+                hasLoginHistory = runCatching { store.hasLoginHistory() }.getOrDefault(false),
                 stage = AuthStage.ERROR,
                 message = error.message ?: "Kredensial Telegram gagal dibuka.",
                 isBusy = false,
@@ -839,7 +841,6 @@ object TelegramEngine {
         flushMetadataOutbox()
         mutableState.value = mutableState.value.copy(
             isSyncingFiles = true,
-            initialFileSyncComplete = false,
             syncMessage = "Memeriksa channel iOCLOUD…"
         )
         activeClient.send(TdApi.GetChat(chatId)) { result ->
@@ -2542,7 +2543,7 @@ object TelegramEngine {
             channelFiles = records,
             folders = folders,
             isSyncingFiles = false,
-            initialFileSyncComplete = completed,
+            initialFileSyncComplete = completed || mutableState.value.initialFileSyncComplete,
             syncMessage = message
         )
     }
