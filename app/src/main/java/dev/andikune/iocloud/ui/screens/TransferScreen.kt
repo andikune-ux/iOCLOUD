@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.SwapVert
@@ -28,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +57,14 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     val hasUploadStatus = telegram.uploadMessage.isNotBlank()
     val hasDownloadStatus = telegram.downloadMessage.isNotBlank()
     val activeCount = (if (uploading) 1 else 0) + (if (downloading) 1 else 0)
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedHistoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingDeleteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val deletableHistory = telegram.transferHistory.filter { it.status != "RUNNING" }
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedHistoryIds = emptySet()
+    }
 
     // Keep text selection enabled so transfer status and file details can be copied.
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
@@ -157,7 +172,27 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Riwayat transfer", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { TelegramEngine.refreshTransferHistory() }) { Text("Muat ulang") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { TelegramEngine.refreshTransferHistory() }) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Muat ulang riwayat")
+                    }
+                    IconButton(onClick = {
+                        selectionMode = !selectionMode
+                        selectedHistoryIds = emptySet()
+                    }) {
+                        Icon(if (selectionMode) Icons.Outlined.CheckBox else Icons.Outlined.Checklist,
+                            contentDescription = if (selectionMode) "Batalkan seleksi" else "Pilih riwayat")
+                    }
+                    if (selectionMode) {
+                        TextButton(onClick = {
+                            selectedHistoryIds = if (deletableHistory.isNotEmpty() && selectedHistoryIds.size == deletableHistory.size) emptySet()
+                            else deletableHistory.map { it.id }.toSet()
+                        }) { Text("Pilih Semua") }
+                        IconButton(enabled = selectedHistoryIds.isNotEmpty(), onClick = { pendingDeleteIds = selectedHistoryIds }) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus riwayat terpilih")
+                        }
+                    }
+                }
             }
             if (telegram.transferHistory.isEmpty()) {
                 Text("Belum ada riwayat transfer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -169,7 +204,15 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (selectionMode) {
+                                    IconButton(enabled = item.status != "RUNNING", onClick = {
+                                        selectedHistoryIds = if (item.id in selectedHistoryIds) selectedHistoryIds - item.id else selectedHistoryIds + item.id
+                                    }) {
+                                        Icon(if (item.id in selectedHistoryIds) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                                            contentDescription = "Pilih riwayat")
+                                    }
+                                }
                                 Text(
                                     (if (item.direction == "UPLOAD") "Upload" else "Download") + " · " + item.fileName,
                                     style = MaterialTheme.typography.titleSmall,
@@ -186,6 +229,11 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (!selectionMode && item.status != "RUNNING") {
+                                    IconButton(onClick = { pendingDeleteIds = setOf(item.id) }) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus riwayat ini")
+                                    }
+                                }
                             }
                             if (item.status == "RUNNING") {
                                 LinearProgressIndicator(progress = item.progress.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth())
@@ -221,6 +269,23 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
             }
         }
+    }
+    if (pendingDeleteIds.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteIds = emptySet() },
+            title = { Text("Hapus riwayat transfer?") },
+            text = { Text(if (pendingDeleteIds.size == 1) "Catatan riwayat ini akan dihapus. File asli dan file di Telegram tetap aman."
+                else "${pendingDeleteIds.size} catatan riwayat akan dihapus. File asli dan file di Telegram tetap aman.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    TelegramEngine.removeTransferHistory(pendingDeleteIds)
+                    selectedHistoryIds = selectedHistoryIds - pendingDeleteIds
+                    pendingDeleteIds = emptySet()
+                    if (selectedHistoryIds.isEmpty()) selectionMode = false
+                }) { Text("Hapus") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteIds = emptySet() }) { Text("Batal") } }
+        )
     }
     val transferNoticeTitle = telegram.transferNoticeTitle
     if (transferNoticeTitle != null) {
