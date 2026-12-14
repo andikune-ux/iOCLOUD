@@ -538,6 +538,7 @@ private fun MediaPreviewDialog(
                         var ready by remember(videoFileId) { mutableStateOf(false) }
                         var playing by remember(videoFileId) { mutableStateOf(false) }
                         var playbackError by remember(videoFileId) { mutableStateOf(false) }
+                        var playbackErrorMessage by remember(videoFileId) { mutableStateOf("") }
                         var durationMs by remember(videoFileId) { mutableStateOf(0) }
                         var positionMs by remember(videoFileId) { mutableStateOf(0) }
                         val player = remember(videoFileId) { MediaPlayer() }
@@ -566,14 +567,18 @@ private fun MediaPreviewDialog(
                                                     playing = true
                                                 }
                                                 player.setOnCompletionListener { playing = false }
-                                                player.setOnErrorListener { _, _, _ ->
+                                                player.setOnErrorListener { _, what, extra ->
                                                     playbackError = true
+                                                    playbackErrorMessage = "MediaPlayer gagal (kode $what/$extra)."
                                                     ready = false
                                                     playing = false
                                                     true
                                                 }
                                                 player.prepareAsync()
-                                            }.onFailure { playbackError = true }
+                                            }.onFailure {
+                                                playbackError = true
+                                                playbackErrorMessage = it.message ?: "Sumber streaming tidak dapat dibuka."
+                                            }
                                         }
                                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
                                         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -587,7 +592,7 @@ private fun MediaPreviewDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 when {
-                                    playbackError -> "Streaming gagal. Periksa koneksi Telegram atau format video."
+                                    playbackError -> playbackErrorMessage.ifBlank { "Streaming gagal. Periksa koneksi Telegram atau format video." }
                                     ready -> "Streaming aktif • ${formatBytes(videoSizeBytes)}"
                                     else -> "Mengambil bagian awal video dari Telegram…"
                                 },
