@@ -1,3 +1,10 @@
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
@@ -79,180 +86,136 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         verticalArrangement = Arrangement.spacedBy(22.dp)
     )
         { 
+        LaunchedEffect(
+            telegramState.stage,
+            telegramState.channelConnected,
+            telegramState.initialFileSyncComplete
+        ) {
+            if (telegramState.stage == TelegramEngine.AuthStage.READY &&
+                telegramState.channelConnected &&
+                telegramState.initialFileSyncComplete
+            ) {
+                while (true) {
+                    delay(60_000)
+                    TelegramEngine.refreshChannelFiles(limit = 100)
+                }
+            }
+        }
+
+        var showTelegramLoginDialog by remember { mutableStateOf(false) }
+        if (showTelegramLoginDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showTelegramLoginDialog = false },
+                title = { Text("Hubungkan Telegram") },
+                text = {
+                    Text("Masuk ke akun Telegram melalui Pengaturan untuk menghubungkan akun dan menyinkronkan seluruh file channel iOCLOUD.")
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            showTelegramLoginDialog = false
+                            onOpenSettings()
+                        }
+                    ) { Text("Buka Pengaturan") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showTelegramLoginDialog = false }) {
+                        Text("Nanti")
+                    }
+                }
+            )
+        }
+
+        val syncStatus = when {
+            telegramState.stage != TelegramEngine.AuthStage.READY -> "Terputus"
+            !telegramState.networkConnected -> "Menghubungkan ulang…"
+            !telegramState.channelConnected -> "Terputus"
+            telegramState.isSyncingFiles -> "Sinkronisasi…"
+            !telegramState.initialFileSyncComplete -> "Sinkronisasi…"
+            else -> "Terhubung"
+        }
+        val syncStatusColor = when {
+            syncStatus == "Terhubung" -> androidx.compose.ui.graphics.Color(0xFF2EAD65)
+            syncStatus == "Terputus" -> androidx.compose.ui.graphics.Color(0xFFE04444)
+            else -> androidx.compose.ui.graphics.Color(0xFFE0A32E)
+        }
+        val profileBitmap = remember(telegramState.profilePhotoPath) {
+            telegramState.profilePhotoPath?.let { path ->
+                runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+            }
+        }
+        val syncTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "homeSync")
+        val syncRotation by syncTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)
+            ),
+            label = "homeSyncRotation"
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(17.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Icon(
-                        Icons.Outlined.Cloud,
-                        contentDescription = null,
-                        modifier = Modifier.padding(12.dp).size(30.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("iOCLOUD", style = MaterialTheme.typography.headlineSmall)
-                    Text("Ruang penyimpanan pribadi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                Icon(Icons.Outlined.Security, contentDescription = "Keamanan", modifier = Modifier.padding(11.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            Row(
+                modifier = Modifier.weight(1f).clickable {
+                    if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    if (profileBitmap != null) {
+                        Image(
+                            bitmap = profileBitmap,
+                            contentDescription = "Foto profil Telegram",
+                            modifier = Modifier.size(42.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
                         Icon(
-                            if (isCloudConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
-                            contentDescription = null,
-                            modifier = Modifier.padding(8.dp).size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            androidx.compose.material.icons.outlined.AccountCircle,
+                            contentDescription = "Akun Telegram",
+                            modifier = Modifier.padding(7.dp).size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        when {
-                            isCloudConnected -> "CHANNEL iOCLOUD TERHUBUNG"
-                            isTelegramAuthenticated -> "AKUN TERHUBUNG · CHANNEL BELUM ADA"
-                            telegramState.stage == TelegramEngine.AuthStage.INITIALIZING -> "MENGHUBUNGKAN CLOUD…"
-                            else -> "CLOUD BELUM TERHUBUNG"
+                        telegramState.accountName.ifBlank {
+                            if (telegramState.stage == TelegramEngine.AuthStage.READY) "Akun Telegram" else "Belum login"
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 14.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
-                }
-                Text(
-                    "Semua file, satu tempat.",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    when {
-                        isCloudConnected -> "Channel Telegram iOCLOUD berhasil diverifikasi. Penyimpanan hanya menggunakan channel ini."
-                        isTelegramAuthenticated -> telegramState.channelMessage
-                        else -> "Hubungkan Telegram untuk membuat channel penyimpanan khusus iOCLOUD."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                )
-                when {
-                    isCloudConnected -> Button(
-                        onClick = onOpenFiles,
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("Jelajahi ruang file") }
-                    isTelegramAuthenticated && telegramState.isCreatingChannel -> {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp), strokeWidth = 2.dp
-                        )
-                        Text(telegramState.channelMessage, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(7.dp).background(syncStatusColor, CircleShape))
+                        Text(syncStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    isTelegramAuthenticated -> Button(
-                        onClick = { TelegramEngine.createIocloudChannel() },
-                        enabled = !telegramState.isBusy,
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("BUAT iOCLOUD") }
-                    else -> Button(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("Periksa koneksi Telegram") }
                 }
             }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Status Telegram", style = MaterialTheme.typography.titleLarge)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            IconButton(
+                onClick = {
+                    if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
+                    else if (telegramState.channelConnected && !telegramState.isSyncingFiles) {
+                        TelegramEngine.refreshChannelFiles(limit = if (telegramState.initialFileSyncComplete) 100 else Int.MAX_VALUE)
+                    }
+                },
+                enabled = !telegramState.isSyncingFiles
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Icon(
-                            if (isTelegramAuthenticated) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
-                            contentDescription = null,
-                            modifier = Modifier.padding(12.dp).size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        when (telegramState.stage) {
-                            TelegramEngine.AuthStage.READY -> {
-                                Text("Telegram terhubung", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    telegramState.accountName.ifBlank { "Akun Telegram aktif" },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    telegramState.channelMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TelegramEngine.AuthStage.INITIALIZING -> {
-                                Text("Menghubungkan Telegram…", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    telegramState.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TelegramEngine.AuthStage.WAITING_PHONE,
-                            TelegramEngine.AuthStage.WAITING_CODE,
-                            TelegramEngine.AuthStage.WAITING_PASSWORD -> {
-                                Text("Verifikasi Telegram diperlukan", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Selesaikan langkah login di Pengaturan.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TelegramEngine.AuthStage.ERROR -> {
-                                Text("Koneksi Telegram bermasalah", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    telegramState.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                            TelegramEngine.AuthStage.NOT_CONFIGURED -> {
-                                Text("Telegram belum dikonfigurasi", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Hubungkan akun Telegram melalui Pengaturan.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-                if (!isTelegramAuthenticated || !isCloudConnected) {
-                    androidx.compose.material3.TextButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
-                    ) { Text("Buka pengaturan Telegram") }
-                }
+                Icon(
+                    androidx.compose.material.icons.Icons.Outlined.Refresh,
+                    contentDescription = "Sinkronisasi Telegram",
+                    modifier = Modifier.rotate(if (telegramState.isSyncingFiles) syncRotation else 0f),
+                    tint = if (telegramState.isSyncingFiles) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
