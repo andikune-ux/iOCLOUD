@@ -37,14 +37,14 @@ import dev.andikune.iocloud.data.storage.VirtualFolder
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun FilesScreen(developerModeEnabled: Boolean) {
+fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua") {
     var query by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedFileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
-    var selectedCategory by remember { mutableStateOf("Semua") }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var folderDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
