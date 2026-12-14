@@ -83,20 +83,17 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp))
     { 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("File saya", style = MaterialTheme.typography.headlineMedium)
-                Text("Penyimpanan channel iOCLOUD", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("File saya", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+                Text("Penyimpanan channel iOCLOUD", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (telegram.hasMoreHistory) {
-                    TextButton(
-                        onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
-                        enabled = telegram.channelConnected && !telegram.isSyncingFiles
-                    ) { Text("Lanjutkan riwayat") }
-                }
-                IconButton(onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false; selectionMode = false; selectedFileIds = emptySet() }) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Sampah", tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false; selectionMode = false; selectedFileIds = emptySet() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "Sampah", tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
                 IconButton(
                     onClick = {
@@ -107,40 +104,57 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                             selectedFileIds = visibleFiles.map { it.id }.toSet()
                         }
                     },
-                    enabled = !showTrash && visibleFiles.isNotEmpty()
+                    enabled = !showTrash && visibleFiles.isNotEmpty(),
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Outlined.SelectAll, contentDescription = if (selectionMode) "Pilih semua file" else "Pilih banyak file")
+                    Icon(Icons.Outlined.SelectAll, contentDescription = if (selectionMode) "Pilih semua file" else "Pilih banyak file", modifier = Modifier.size(20.dp))
                 }
                 if (selectionMode && selectedFileIds.isNotEmpty()) {
-                    IconButton(onClick = {
-                        val ids = selectedFileIds.toList()
-                        ids.forEach(TelegramEngine::moveFileToTrash)
-                        selectedFileIds = emptySet()
-                        selectionMode = false
-                    }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Pindahkan file terpilih ke sampah")
+                    IconButton(
+                        onClick = {
+                            val ids = selectedFileIds.toList()
+                            ids.forEach(TelegramEngine::moveFileToTrash)
+                            selectedFileIds = emptySet()
+                            selectionMode = false
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Pindahkan file terpilih ke sampah", modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = {
-                        val ids = selectedFileIds.toList()
-                        selectionMode = false
-                        selectedFileIds = emptySet()
-                        scope.launch {
-                            ids.forEach { id ->
-                                while (TelegramEngine.state.value.isDownloadingFile) delay(250)
-                                TelegramEngine.downloadFile(id)
-                                while (TelegramEngine.state.value.isDownloadingFile) delay(300)
+                    IconButton(
+                        onClick = {
+                            val ids = selectedFileIds.toList()
+                            selectionMode = false
+                            selectedFileIds = emptySet()
+                            scope.launch {
+                                ids.forEach { id ->
+                                    while (TelegramEngine.state.value.isDownloadingFile) delay(250)
+                                    TelegramEngine.downloadFile(id)
+                                    while (TelegramEngine.state.value.isDownloadingFile) delay(300)
+                                }
                             }
-                        }
-                    }, enabled = telegram.channelConnected && !telegram.isDownloadingFile) {
-                        Icon(Icons.Outlined.Download, contentDescription = "Unduh file terpilih")
+                        },
+                        enabled = telegram.channelConnected && !telegram.isDownloadingFile,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Outlined.Download, contentDescription = "Unduh file terpilih", modifier = Modifier.size(20.dp))
                     }
                 }
                 IconButton(
                     onClick = { TelegramEngine.refreshChannelFiles() },
-                    enabled = telegram.channelConnected && !telegram.isSyncingFiles
+                    enabled = telegram.channelConnected && !telegram.isSyncingFiles,
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan terbaru")
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan terbaru", modifier = Modifier.size(20.dp))
                 }
+            }
+        }
+        if (telegram.hasMoreHistory) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
+                    enabled = telegram.channelConnected && !telegram.isSyncingFiles
+                ) { Text("Lanjutkan riwayat") }
             }
         }
         if (!telegram.networkConnected && telegram.stage == TelegramEngine.AuthStage.READY) {
