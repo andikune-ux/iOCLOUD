@@ -101,6 +101,7 @@ object TelegramEngine {
     private val connectionRecoveryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val pendingProfilePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Triple<Long, Long, String>>()
     @Volatile private var channelCheckInProgress = false
+    @Volatile private var authorizationReadyGeneration = -1L
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingDownloadDestinations = java.util.concurrent.ConcurrentHashMap<Int, Uri>()
     private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
@@ -379,17 +380,23 @@ object TelegramEngine {
                     isBusy = false
                 )
             is TdApi.AuthorizationStateReady -> {
-                mutableState.value = mutableState.value.copy(
-                    stage = AuthStage.READY, message = "Telegram berhasil terhubung.",
-                    channelConnected = false, channelMessage = "Memeriksa channel iOCLOUD…",
-                    channelChatId = null, isBusy = true
-                )
-                client?.send(TdApi.GetMe()) { result ->
-                    if (result is TdApi.User) {
-                        currentUserId = result.id
-                        updateCurrentUser(result)
-                        findIocloudChannel()
-                    } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
+                // TDLib may emit READY more than once for the same client session.
+                // Do not clear a verified channel or restart discovery for duplicate READY updates.
+                if (authorizationReadyGeneration != generation) {
+                    authorizationReadyGeneration = generation
+                    mutableState.value = mutableState.value.copy(
+                        stage = AuthStage.READY, message = "Telegram berhasil terhubung.",
+                        channelConnected = false, channelMessage = "Memeriksa channel iOCLOUD…",
+                        channelChatId = null, isBusy = true
+                    )
+                    client?.send(TdApi.GetMe()) { result ->
+                        if (generation != clientGeneration) return@send
+                        if (result is TdApi.User) {
+                            currentUserId = result.id
+                            updateCurrentUser(result)
+                            findIocloudChannel()
+                        } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
+                    }
                 }
             }
             is TdApi.AuthorizationStateClosed -> {
