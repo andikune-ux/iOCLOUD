@@ -395,11 +395,21 @@ object TelegramEngine {
                     )
                     client?.send(TdApi.GetMe()) { result ->
                         if (generation != clientGeneration) return@send
-                        if (result is TdApi.User) {
-                            currentUserId = result.id
-                            updateCurrentUser(result)
-                            findIocloudChannel()
-                        } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
+                        // Any failure while reading the user/channel must degrade to an
+                        // unavailable channel, not kill the TDLib session. An exception
+                        // thrown here is routed to TDLib's default handler as NPE.
+                        runCatching {
+                            if (result is TdApi.User) {
+                                currentUserId = result.id
+                                updateCurrentUser(result)
+                                findIocloudChannel()
+                            } else setChannelUnavailable("Identitas akun Telegram tidak dapat dibaca.")
+                        }.onFailure { error ->
+                            Log.e("iOCLOUD-TDLib", "Gagal memproses identitas Telegram", error)
+                            setChannelUnavailable(
+                                "Identitas Telegram tidak dapat diproses (${error.javaClass.simpleName}). Data sesi tidak dihapus."
+                            )
+                        }
                     }
                 }
             }
@@ -466,8 +476,13 @@ object TelegramEngine {
     }
 
     private fun updateCurrentUser(user: TdApi.User) {
-        val name = listOf(user.firstName, user.lastName).filter { it.isNotBlank() }
-            .joinToString(" ").ifBlank { "Akun Telegram" }
+        // TDLib can omit firstName/lastName (Kotlin sees them as nullable platform
+        // types). Calling isNotBlank() on a null name threw NPE inside GetMe()
+        // result handler and took down the whole client session.
+        val name = listOfNotNull(
+            user.firstName?.takeIf { it.isNotBlank() },
+            user.lastName?.takeIf { it.isNotBlank() }
+        ).joinToString(" ").ifBlank { "Akun Telegram" }
         val profile = user.profilePhoto
         val photoId = profile?.id ?: 0L
         val photoFile = profile?.big ?: profile?.small
