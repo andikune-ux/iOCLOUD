@@ -1790,7 +1790,8 @@ object TelegramEngine {
                 transferredBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()),
                 speedBytesPerSecond = 0L, etaSeconds = 0L, cloudFileId = record.id,
                 fileName = record.fileName, message = "Upload berhasil: " + record.fileName)
-            refreshChannelFiles()
+            // The uploaded message is already indexed above. Do not start a full history
+            // refresh here; upload completion is its own flow and must not disturb refresh UI.
             }
         }.onFailure { error ->
             uploadFinalizationTokens.remove(file.id, finalizationToken)
