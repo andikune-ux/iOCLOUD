@@ -44,6 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import dev.andikune.iocloud.data.telegram.TelegramEngine
@@ -205,8 +210,32 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
+                        val linkedFile = item.cloudFileId?.let { id -> telegram.channelFiles.firstOrNull { it.id == id } }
+                        LaunchedEffect(linkedFile?.id, linkedFile?.thumbnailFileId) {
+                            linkedFile?.takeIf { it.thumbnailFileId != null }?.let { TelegramEngine.requestThumbnail(it.id) }
+                        }
+                        val historyThumbnailPath = linkedFile?.let { telegram.thumbnailPaths[it.id] }
+                        val historyThumbnail = remember(historyThumbnailPath) {
+                            historyThumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                        }
                         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (historyThumbnail != null) {
+                                    Image(bitmap = historyThumbnail, contentDescription = "Thumbnail " + item.fileName, modifier = Modifier.size(36.dp), contentScale = ContentScale.Crop)
+                                } else {
+                                    Surface(modifier = Modifier.size(36.dp), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                        Icon(
+                                            when {
+                                                item.fileName.endsWith(".apk", true) -> Icons.Outlined.Android
+                                                item.fileName.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif") -> Icons.Outlined.Image
+                                                item.fileName.substringAfterLast('.', "").lowercase() in listOf("mp4", "mkv", "webm", "mov") -> Icons.Outlined.VideoFile
+                                                item.fileName.substringAfterLast('.', "").lowercase() in listOf("mp3", "m4a", "ogg", "wav", "flac") -> Icons.Outlined.AudioFile
+                                                else -> Icons.Outlined.InsertDriveFile
+                                            },
+                                            contentDescription = null, modifier = Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 if (selectionMode) {
                                     IconButton(modifier = Modifier.size(32.dp), enabled = item.status != "RUNNING", onClick = {
                                         selectedHistoryIds = if (item.id in selectedHistoryIds) selectedHistoryIds - item.id else selectedHistoryIds + item.id
