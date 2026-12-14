@@ -7,7 +7,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -56,9 +57,9 @@ object CrashLogStore {
         }.getOrNull()
         val report = buildString {
             appendLine("iOCLOUD — LOG CRASH TERBARU")
-            appendLine("Waktu: ${Instant.now()}")
+            appendLine("Waktu: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
             appendLine("Aplikasi: ${context.packageName}")
-            appendLine("Versi: ${packageInfo?.versionName ?: "tidak diketahui"} (${packageInfo?.longVersionCode ?: packageInfo?.versionCode ?: 0})")
+            appendLine("Versi: ${packageInfo?.versionName ?: "tidak diketahui"} (${packageInfo?.versionCode ?: 0})")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("Perangkat: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("PID: ${Process.myPid()}")
