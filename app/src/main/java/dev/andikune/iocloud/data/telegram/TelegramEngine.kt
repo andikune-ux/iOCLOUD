@@ -766,6 +766,27 @@ object TelegramEngine {
         }
     }
 
+    private fun verifyUploadPublishPermission(chatId: Long, callback: (Boolean?, String?) -> Unit) {
+        val activeClient = client ?: return callback(null, "Client TDLib tidak tersedia. File sumber tetap disimpan.")
+        val userId = currentUserId ?: return callback(null, "Identitas akun Telegram belum tersedia. File sumber tetap disimpan.")
+        runCatching {
+            activeClient.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId))) { result ->
+                val member = result as? TdApi.ChatMember
+                if (member == null) {
+                    val error = result as? TdApi.Error
+                    callback(null, error?.let { "Telegram belum dapat memeriksa izin channel (" + it.code + "): " + it.message }
+                        ?: "Telegram belum mengembalikan status izin channel yang valid.")
+                    return@send
+                }
+                val status = member.status
+                callback(status is TdApi.ChatMemberStatusCreator ||
+                    (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canPostMessages == true, null)
+            }
+        }.onFailure { error ->
+            callback(null, "Pemeriksaan izin channel gagal (" + error.javaClass.simpleName + "): " +
+                (error.localizedMessage ?: "kesalahan TDLib"))
+        }
+    }
     private fun verifyPublishPermission(chatId: Long, callback: (Boolean) -> Unit) {
         val activeClient = client ?: return callback(false)
         val userId = currentUserId ?: return callback(false)
@@ -966,7 +987,6 @@ object TelegramEngine {
             snapshot.stage == AuthStage.READY &&
             authorizationReadyGeneration == clientGeneration &&
             !logoutInProgress &&
-            snapshot.networkConnected &&
             snapshot.channelConnected &&
             expectedChatId != null &&
             snapshot.channelChatId == expectedChatId
@@ -982,7 +1002,6 @@ object TelegramEngine {
             context == null -> "Penyimpanan aplikasi belum siap. Tutup lalu buka kembali iOCLOUD."
             activeClient == null -> "Client TDLib tidak tersedia. Hubungkan kembali akun Telegram."
             snapshot.stage != AuthStage.READY -> "Autentikasi Telegram belum berstatus READY. Tunggu sampai akun benar-benar siap."
-            !snapshot.networkConnected -> "Koneksi jaringan TDLib belum siap. Tunggu Telegram tersambung lalu coba lagi."
             !snapshot.channelConnected || chatId == null -> "Channel iOCLOUD belum terverifikasi. Periksa kembali koneksi channel."
             else -> null
         }
@@ -1101,8 +1120,15 @@ object TelegramEngine {
             finishUploadFailure("Channel iOCLOUD tidak valid. Upload dibatalkan.", historyId)
             return
         }
-        verifyPublishPermission(chatId) { allowed ->
-            handleUploadPermissionResult(activeClient, chatId, historyId, localFile, folderId, safeName, allowed)
+        verifyUploadPublishPermission(chatId) { allowed, errorMessage ->
+            if (allowed == null) {
+                pauseUploadPreparation(
+                    historyId,
+                    (errorMessage ?: "Izin channel belum dapat diverifikasi.") + " File sumber tetap disimpan; tekan Lanjutkan setelah koneksi pulih."
+                )
+            } else {
+                handleUploadPermissionResult(activeClient, chatId, historyId, localFile, folderId, safeName, allowed)
+            }
         }
     }
 
@@ -1794,9 +1820,11 @@ object TelegramEngine {
 
         // A resumed transfer must revalidate publishing rights just like a new upload.
         // Channel permissions may have changed while the transfer was paused.
-        verifyPublishPermission(verifiedChatId) { allowed ->
+        verifyUploadPublishPermission(verifiedChatId) { allowed, errorMessage ->
             if (!isUploadSessionReady(activeClient, verifiedChatId)) {
-                keepPaused("Sesi, jaringan, atau channel berubah saat memverifikasi izin. File sumber tetap tersimpan; tekan Lanjutkan.")
+                keepPaused("Sesi atau channel berubah saat memverifikasi izin. File sumber tetap disimpan; tekan Lanjutkan.")
+            } else if (allowed == null) {
+                keepPaused((errorMessage ?: "Izin channel belum dapat diverifikasi.") + " File sumber tetap disimpan; coba lagi setelah koneksi pulih.")
             } else if (!allowed) {
                 updateTransferHistory(
                     historyId,
