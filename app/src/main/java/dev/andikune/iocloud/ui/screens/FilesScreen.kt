@@ -538,7 +538,16 @@ private fun MediaPreviewDialog(
                         var ready by remember(videoFileId) { mutableStateOf(false) }
                         var playing by remember(videoFileId) { mutableStateOf(false) }
                         var playbackError by remember(videoFileId) { mutableStateOf(false) }
+                        var durationMs by remember(videoFileId) { mutableStateOf(0) }
+                        var positionMs by remember(videoFileId) { mutableStateOf(0) }
                         val player = remember(videoFileId) { MediaPlayer() }
+                        LaunchedEffect(ready, playing) {
+                            while (ready && playing) {
+                                positionMs = runCatching { player.currentPosition }.getOrDefault(positionMs)
+                                durationMs = runCatching { player.duration }.getOrDefault(durationMs)
+                                delay(500)
+                            }
+                        }
                         val source = remember(videoFileId) {
                             videoFileId?.let { TelegramEngine.createVideoMediaDataSource(it, videoSizeBytes) }
                         }
@@ -552,9 +561,11 @@ private fun MediaPreviewDialog(
                                                 player.setDisplay(holder)
                                                 player.setOnPreparedListener {
                                                     ready = true
+                                                    durationMs = it.duration.coerceAtLeast(0)
                                                     it.start()
                                                     playing = true
                                                 }
+                                                player.setOnCompletionListener { playing = false }
                                                 player.setOnErrorListener { _, _, _ ->
                                                     playbackError = true
                                                     ready = false
@@ -595,6 +606,22 @@ private fun MediaPreviewDialog(
                                 Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
                                 Text(if (playing) "Jeda" else "Putar")
                             }
+                        }
+                        if (ready && durationMs > 0) {
+                            Slider(
+                                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                                onValueChange = { positionMs = it.toInt() },
+                                onValueChangeFinished = {
+                                    runCatching { player.seekTo(positionMs) }
+                                },
+                                valueRange = 0f..durationMs.toFloat(),
+                                enabled = ready && !playbackError
+                            )
+                            Text(
+                                "${formatDuration(positionMs / 1000)} / ${formatDuration(durationMs / 1000)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         DisposableEffect(player, source) {
                             onDispose {
