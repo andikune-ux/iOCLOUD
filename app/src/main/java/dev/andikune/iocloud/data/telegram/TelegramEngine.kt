@@ -906,7 +906,7 @@ object TelegramEngine {
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
      */
-    fun refreshChannelFiles(limit: Int = Int.MAX_VALUE, continueHistory: Boolean = false) {
+    fun refreshChannelFiles(limit: Int = Int.MAX_VALUE, continueHistory: Boolean = false, reconciliationOnly: Boolean = false) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
@@ -916,7 +916,7 @@ object TelegramEngine {
             syncMessage = "Memeriksa channel iOCLOUD…"
         )
         activeClient.send(TdApi.GetChat(chatId)) { result ->
-            handleRefreshChannelChatResult(activeClient, chatId, result, limit, continueHistory)
+            handleRefreshChannelChatResult(activeClient, chatId, result, limit, continueHistory, reconciliationOnly)
         }
     }
 
@@ -925,7 +925,8 @@ object TelegramEngine {
         chatId: Long,
         result: TdApi.Object,
         limit: Int,
-        continueHistory: Boolean
+        continueHistory: Boolean,
+        reconciliationOnly: Boolean
     ) {
         val chat = result as? TdApi.Chat
         if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
@@ -966,7 +967,8 @@ object TelegramEngine {
             pageSize = 100,
             startsAtBeginning = startsAtBeginning,
             preservedCursor = previousCursor,
-            seenFileMessageIds = mutableSetOf()
+            seenFileMessageIds = mutableSetOf(),
+            reconciliationOnly = reconciliationOnly
         )
     }
 
@@ -997,7 +999,8 @@ object TelegramEngine {
         pageSize: Int,
         startsAtBeginning: Boolean,
         preservedCursor: Long,
-        seenFileMessageIds: MutableSet<Long>
+        seenFileMessageIds: MutableSet<Long>,
+        reconciliationOnly: Boolean
     ) {
         activeClient.send(
             TdApi.GetChatHistory(chatId, cursorMessageId, 0, pageSize, false)
@@ -1053,22 +1056,23 @@ object TelegramEngine {
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
                     nextProcessed, maxMessages, pageSize, startsAtBeginning, preservedCursor,
-                    seenFileMessageIds
+                    seenFileMessageIds,
+                    reconciliationOnly
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
                 // Never prune existing records from a history response: TDLib can return
                 // partial pages, and an incomplete scan must not erase valid local index data.
-                if (reachedLimit) {
+                if (!reconciliationOnly && reachedLimit) {
                     val cursorToSave = if (startsAtBeginning && preservedCursor > 0L) {
                         minOf(preservedCursor, nextCursor)
                     } else nextCursor
                     saveHistoryCursor(chatId, cursorToSave)
-                } else {
+                } else if (!reconciliationOnly) {
                     clearHistoryCursor(chatId)
                 }
-                mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
-                val note = when {
+                if (!reconciliationOnly) mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
+                val note = if (reconciliationOnly) "Pemeriksaan berkala channel selesai. " else when {
                     reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
                     startsAtBeginning -> "Seluruh riwayat channel yang tersedia telah diperiksa. "
                     else -> "Pemindaian riwayat lanjutan selesai. "
