@@ -1032,13 +1032,13 @@ object TelegramEngine {
 
             val nextProcessed = processedMessages + pageMessages.size
             val nextCursor = pageMessages.minOfOrNull { it.id } ?: 0L
-            // TDLib may return fewer than pageSize messages even when older history exists.
-            // Continue until the server returns an empty page or the cursor stops moving.
-            val cursorAdvanced = nextCursor > 0L &&
-                (cursorMessageId == 0L || nextCursor < cursorMessageId)
-            val canContinue = pageMessages.isNotEmpty() &&
-                cursorAdvanced &&
-                nextProcessed < maxMessages
+            val canContinue = HistorySyncPaging.shouldContinue(
+                returnedMessageCount = pageMessages.size,
+                currentCursor = cursorMessageId,
+                nextCursor = nextCursor,
+                processedMessages = nextProcessed,
+                maxMessages = maxMessages
+            )
 
             if (canContinue) {
                 mutableState.value = mutableState.value.copy(
