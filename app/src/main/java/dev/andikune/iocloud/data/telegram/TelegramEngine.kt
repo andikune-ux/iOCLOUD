@@ -956,7 +956,9 @@ object TelegramEngine {
         val previousCursor = loadHistoryCursor(chatId)
         val savedCursor = if (continueHistory) previousCursor else 0L
         val startsAtBeginning = !continueHistory
-        mutableState.value = mutableState.value.copy(hasMoreHistory = !startsAtBeginning)
+        if (!reconciliationOnly) {
+            mutableState.value = mutableState.value.copy(hasMoreHistory = !startsAtBeginning)
+        }
         loadChannelHistoryPage(
             activeClient = activeClient,
             chatId = chatId,
