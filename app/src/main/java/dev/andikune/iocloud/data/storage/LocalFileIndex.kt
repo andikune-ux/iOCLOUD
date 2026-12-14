@@ -295,6 +295,17 @@ class LocalFileIndex(context: Context) {
         }
     }
 
+    /** Removes one channel message from the local index without creating a permanent-delete tombstone. */
+    @Synchronized
+    fun removeMessageFromChannel(messageId: Long): Boolean {
+        require(messageId > 0L) { "ID pesan Telegram tidak valid." }
+        val records = readAll()
+        val retained = records.filterNot { it.telegramMessageId == messageId }
+        if (retained.size == records.size) return false
+        persist(retained)
+        return true
+    }
+
     @Synchronized
     fun removeMessagesMissingFromChannel(messageIds: Set<Long>): Int {
         val records = readAll()
