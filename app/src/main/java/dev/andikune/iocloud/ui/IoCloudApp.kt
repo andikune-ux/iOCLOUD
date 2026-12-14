@@ -33,6 +33,7 @@ import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
+import dev.andikune.iocloud.ui.screens.StartupSyncScreen
 import dev.andikune.iocloud.ui.screens.TransferScreen
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -79,8 +80,42 @@ fun IoCloudApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
+        telegramState.channelConnected && telegramState.initialFileSyncComplete &&
+        !telegramState.isSyncingFiles
+    var successDisplayFinished by remember { mutableStateOf(false) }
+    LaunchedEffect(allSyncComplete) {
+        if (allSyncComplete) {
+            delay(1400)
+            successDisplayFinished = true
+        } else {
+            successDisplayFinished = false
+        }
+    }
+    val shouldShowStartupSync = telegramState.startupResolved &&
+        telegramState.hasLoginHistory &&
+        telegramState.stage in setOf(
+            TelegramEngine.AuthStage.READY,
+            TelegramEngine.AuthStage.INITIALIZING,
+            TelegramEngine.AuthStage.ERROR
+        ) && (!allSyncComplete || !successDisplayFinished)
+
     Box(Modifier.fillMaxSize()) {
-        run {
+        when {
+            !telegramState.startupResolved -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            shouldShowStartupSync -> {
+                StartupSyncScreen(
+                    state = telegramState,
+                    onRetry = { TelegramEngine.connect(context) }
+                )
+            }
+            else -> {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
@@ -150,6 +185,7 @@ fun IoCloudApp() {
                     message = developerToastMessage,
                     onDismiss = { developerToastMessage = null }
                 )
+            }
         }
     }
 }
