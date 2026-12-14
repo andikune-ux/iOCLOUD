@@ -123,6 +123,9 @@ class TelegramCredentialsStore(context: Context) {
             return keyStore.getKey(KEY_ALIAS, null)
                 ?: throw IllegalStateException("Kunci Android Keystore ada tetapi tidak dapat dibaca. Kunci tidak akan diganti otomatis.")
         }
+        check(!preferences.contains(KEY_CREDENTIALS) && !preferences.contains(KEY_DATABASE_KEY)) {
+            "Kunci Android Keystore hilang sementara data terenkripsi masih ada. Kunci baru tidak dibuat agar data dan sesi lama tidak rusak."
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
         generator.init(
             KeyGenParameterSpec.Builder(
