@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
@@ -68,13 +69,22 @@ fun IoCloudApp() {
     val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
         telegramState.channelConnected && telegramState.initialFileSyncComplete &&
         !telegramState.isSyncingFiles
+    var successDisplayFinished by remember { mutableStateOf(false) }
+    LaunchedEffect(allSyncComplete) {
+        if (allSyncComplete) {
+            delay(1400)
+            successDisplayFinished = true
+        } else {
+            successDisplayFinished = false
+        }
+    }
     val shouldShowStartupSync = telegramState.startupResolved &&
         telegramState.hasLoginHistory &&
         telegramState.stage in setOf(
             TelegramEngine.AuthStage.READY,
             TelegramEngine.AuthStage.INITIALIZING,
             TelegramEngine.AuthStage.ERROR
-        ) && !allSyncComplete
+        ) && (!allSyncComplete || !successDisplayFinished)
 
     var developerModeEnabled by remember { mutableStateOf(DeveloperModePreferences.isEnabled(context)) }
     val navController = rememberNavController()
