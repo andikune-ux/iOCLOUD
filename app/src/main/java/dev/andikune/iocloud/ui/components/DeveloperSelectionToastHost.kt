@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 
 /**
@@ -34,10 +33,12 @@ fun DeveloperSelectionToastHost(
         onDismiss()
     }
 
-    Popup(
-        alignment = Alignment.BottomCenter,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = false)
+    // Keep the selectable message inside the app's existing Compose hierarchy.
+    // A separate Popup window can make SelectionContainer compare coordinates
+    // from unrelated layout roots when the user opens the text-selection toolbar.
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter
     ) {
         Box(
             modifier = Modifier
