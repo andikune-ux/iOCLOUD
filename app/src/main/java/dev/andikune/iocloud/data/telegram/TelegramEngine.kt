@@ -152,15 +152,31 @@ object TelegramEngine {
         val credentials = try {
             store.load()
         } catch (error: Exception) {
-            mutableState.value = State(AuthStage.ERROR, error.message ?: "Kredensial Telegram gagal dibuka.")
+            mutableState.value = mutableState.value.copy(
+                stage = AuthStage.ERROR,
+                message = error.message ?: "Kredensial Telegram gagal dibuka.",
+                isBusy = false,
+                channelConnected = false,
+                channelChatId = null
+            )
             return
         } ?: run {
-            mutableState.value = State(AuthStage.NOT_CONFIGURED, "Simpan API ID dan API Hash terlebih dahulu.")
+            mutableState.value = mutableState.value.copy(
+                stage = AuthStage.NOT_CONFIGURED,
+                message = "Simpan API ID dan API Hash terlebih dahulu.",
+                isBusy = false,
+                channelConnected = false,
+                channelChatId = null
+            )
             return
         }
 
         apiId = credentials.apiId.toIntOrNull() ?: run {
-            mutableState.value = State(AuthStage.ERROR, "API ID harus berupa angka yang valid.")
+            mutableState.value = mutableState.value.copy(
+                stage = AuthStage.ERROR,
+                message = "API ID harus berupa angka yang valid.",
+                isBusy = false
+            )
             return
         }
         apiHash = credentials.apiHash
@@ -172,7 +188,13 @@ object TelegramEngine {
             check(fileRoot.exists() || fileRoot.mkdirs()) { "Folder file Telegram gagal dibuat." }
             databaseKey = store.loadOrCreateDatabaseEncryptionKey(allowCreate = !hadDatabase)
         } catch (error: Exception) {
-            mutableState.value = State(AuthStage.ERROR, error.message ?: "Kunci database Telegram gagal disiapkan.")
+            mutableState.value = mutableState.value.copy(
+                stage = AuthStage.ERROR,
+                message = error.message ?: "Kunci database Telegram gagal disiapkan.",
+                isBusy = false,
+                channelConnected = false,
+                channelChatId = null
+            )
             return
         }
         databaseDirectory = databaseRoot.absolutePath
