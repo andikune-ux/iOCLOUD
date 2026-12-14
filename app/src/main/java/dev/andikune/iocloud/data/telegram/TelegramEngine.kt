@@ -2353,7 +2353,7 @@ object TelegramEngine {
         activeClient.send(function) { result ->
             if (generation != clientGeneration) return@send
             if (result is TdApi.Error) {
-                val message = "Telegram (\${result.code}): \${result.message}"
+                val message = "Telegram (${result.code}): ${result.message}"
                 if (function is TdApi.SetTdlibParameters) {
                     markClientFailed(generation, message)
                 } else {
