@@ -270,6 +270,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             }
         }
     }
+    }
     if (pendingDeleteIds.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { pendingDeleteIds = emptySet() },
@@ -295,7 +296,6 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             text = { Text(telegram.transferNoticeMessage) },
             confirmButton = { TextButton(onClick = { TelegramEngine.dismissTransferNotice() }) { Text("Mengerti") } }
         )
-    }
     }
 }
 
