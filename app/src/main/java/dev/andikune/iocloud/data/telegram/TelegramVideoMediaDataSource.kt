@@ -20,6 +20,7 @@ internal class TelegramVideoMediaDataSource(
     @Volatile private var latestFile: TdApi.File? = null
     @Volatile private var failure: String? = null
     @Volatile private var requestedOffset = -1L
+    @Volatile private var requestedLimit = 0L
     private val rangeSize = 1024L * 1024L
 
     fun update(file: TdApi.File) {
@@ -27,11 +28,19 @@ internal class TelegramVideoMediaDataSource(
         synchronized(lock) {
             latestFile = file
             val local = file.local
-            if (local?.isDownloadingActive != true) requestedOffset = -1L
             if (local != null && !local.canBeDownloaded && !local.isDownloadingActive &&
-                !local.isDownloadingCompleted
+                !local.isDownloadingCompleted && local.downloadedPrefixSize <= 0L
             ) {
-                failure = "Telegram tidak menyediakan bagian video yang diminta."
+                failure = "TDLib menolak akses ke bagian video (file tidak dapat diunduh)."
+            }
+            if (local != null && requestedOffset >= 0L) {
+                val rangeReady = local.isDownloadingCompleted ||
+                    (requestedOffset >= local.downloadOffset &&
+                     requestedOffset + requestedLimit <= local.downloadOffset + local.downloadedPrefixSize)
+                if (rangeReady || (!local.isDownloadingActive && local.downloadedPrefixSize > 0L)) {
+                    requestedOffset = -1L
+                    requestedLimit = 0L
+                }
             }
             lock.notifyAll()
         }
@@ -81,10 +90,21 @@ internal class TelegramVideoMediaDataSource(
                 }
             }
 
-            val active = local?.isDownloadingActive == true
-            if (!active || requestedOffset != position) {
-                requestedOffset = position
-                requestRange(position, minOf(rangeSize, fileSize - position).coerceAtLeast(1L))
+            val rangeEnd = requestedOffset + requestedLimit
+            val requestAlreadyCoversPosition = requestedOffset >= 0L &&
+                position >= requestedOffset && position < rangeEnd
+            if (!requestAlreadyCoversPosition && local?.isDownloadingActive != true) {
+                val alignedOffset = (position / rangeSize) * rangeSize
+                val limit = minOf(rangeSize, fileSize - alignedOffset).coerceAtLeast(1L)
+                requestedOffset = alignedOffset
+                requestedLimit = limit
+                requestRange(alignedOffset, limit)
+            } else if (!requestAlreadyCoversPosition && requestedOffset < 0L) {
+                val alignedOffset = (position / rangeSize) * rangeSize
+                val limit = minOf(rangeSize, fileSize - alignedOffset).coerceAtLeast(1L)
+                requestedOffset = alignedOffset
+                requestedLimit = limit
+                requestRange(alignedOffset, limit)
             }
             val remaining = deadline - System.currentTimeMillis()
             if (remaining <= 0L) throw java.io.IOException("Waktu tunggu streaming Telegram habis.")
