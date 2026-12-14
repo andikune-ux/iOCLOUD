@@ -94,6 +94,10 @@ object TelegramEngine {
     @Volatile private var databaseKey: ByteArray = byteArrayOf()
     @Volatile private var currentUserId: Long? = null
     @Volatile private var logoutInProgress = false
+    @Volatile private var reconnectAfterClose = false
+    @Volatile private var clientGeneration = 0L
+    @Volatile private var initializationTimeout: java.util.concurrent.ScheduledFuture<*>? = null
+    private val connectionRecoveryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val pendingProfilePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Triple<Long, Long, String>>()
     @Volatile private var channelCheckInProgress = false
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
@@ -131,11 +135,16 @@ object TelegramEngine {
         appContext = app
         // Reconcile stale RUNNING records only when initializing a fresh TDLib client.
         // connect() is also called from Settings; doing this before the guard paused live uploads.
-        if (client != null || mutableState.value.stage == AuthStage.READY ||
-            mutableState.value.stage == AuthStage.INITIALIZING ||
-            mutableState.value.stage == AuthStage.WAITING_PHONE ||
-            mutableState.value.stage == AuthStage.WAITING_CODE ||
-            mutableState.value.stage == AuthStage.WAITING_PASSWORD
+        val currentStage = mutableState.value.stage
+        if (currentStage == AuthStage.ERROR && client != null) {
+            restartFailedClient(app)
+            return
+        }
+        if (client != null || currentStage == AuthStage.READY ||
+            currentStage == AuthStage.INITIALIZING ||
+            currentStage == AuthStage.WAITING_PHONE ||
+            currentStage == AuthStage.WAITING_CODE ||
+            currentStage == AuthStage.WAITING_PASSWORD
         ) return
         refreshTransferHistory()
 
@@ -168,20 +177,102 @@ object TelegramEngine {
         }
         databaseDirectory = databaseRoot.absolutePath
         filesDirectory = fileRoot.absolutePath
-        mutableState.value = State(AuthStage.INITIALIZING, "Menginisialisasi TDLib…", isBusy = true)
+        mutableState.value = mutableState.value.copy(
+            stage = AuthStage.INITIALIZING,
+            message = "Menginisialisasi TDLib…",
+            isBusy = true,
+            channelConnected = false,
+            channelChatId = null,
+            networkConnected = false
+        )
         try {
+            val generation = ++clientGeneration
             client = Client.create(
-                { update -> handleUpdate(update) },
-                { error -> setError(error.message ?: "Kesalahan inisialisasi TDLib.") },
-                { error -> setError(error.message ?: "Kesalahan TDLib.") }
+                { update -> handleUpdate(update, generation) },
+                { error -> handleClientException(generation, "Kesalahan inisialisasi TDLib", error) },
+                { error -> handleClientException(generation, "Kesalahan TDLib", error) }
             )
+            initializationTimeout?.cancel(false)
+            initializationTimeout = connectionRecoveryExecutor.schedule({
+                if (generation == clientGeneration &&
+                    mutableState.value.stage == AuthStage.INITIALIZING
+                ) {
+                    markClientFailed(
+                        generation,
+                        "TDLib belum mengirim status autentikasi setelah 30 detik. Periksa jaringan, lalu tekan Hubungkan kembali."
+                    )
+                }
+            }, 30, java.util.concurrent.TimeUnit.SECONDS)
         } catch (error: Exception) {
             client = null
-            setError("TDLib gagal dimulai: ${error.localizedMessage ?: error.javaClass.simpleName}")
+            markClientFailed(
+                clientGeneration,
+                "TDLib gagal dimulai: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            )
         }
     }
 
-    private fun handleUpdate(update: TdApi.Object) {
+    private fun restartFailedClient(context: Context) {
+        val failedClient = client
+        if (failedClient == null) {
+            mutableState.value = mutableState.value.copy(
+                stage = AuthStage.ERROR,
+                isBusy = false,
+                message = "Sesi TDLib lama sudah tidak tersedia. Tekan Hubungkan kembali sekali lagi."
+            )
+            return
+        }
+        if (reconnectAfterClose) return
+        reconnectAfterClose = true
+        mutableState.value = mutableState.value.copy(
+            stage = AuthStage.INITIALIZING,
+            isBusy = true,
+            message = "Menutup sesi TDLib yang gagal dengan aman…",
+            channelConnected = false,
+            channelChatId = null,
+            networkConnected = false
+        )
+        failedClient.send(TdApi.Close()) { result ->
+            if (result is TdApi.Error) {
+                reconnectAfterClose = false
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.ERROR,
+                    isBusy = false,
+                    message = "Sesi TDLib gagal ditutup (${result.code}): ${result.message}. Data sesi tidak dihapus."
+                )
+            }
+        }
+    }
+
+    private fun handleClientException(generation: Long, label: String, error: Throwable) {
+        markClientFailed(
+            generation,
+            "$label: ${error.localizedMessage ?: error.javaClass.simpleName}. Data sesi tidak dihapus."
+        )
+    }
+
+    private fun markClientFailed(generation: Long, message: String) {
+        if (generation != clientGeneration) return
+        initializationTimeout?.cancel(false)
+        initializationTimeout = null
+        mutableState.value = mutableState.value.copy(
+            stage = AuthStage.ERROR,
+            message = message,
+            isBusy = false,
+            channelConnected = false,
+            channelChatId = null,
+            networkConnected = false,
+            isCreatingChannel = false,
+            isSyncingFiles = false
+        )
+    }
+
+    private fun handleUpdate(update: TdApi.Object, generation: Long) {
+        if (generation != clientGeneration) return
+        if (update is TdApi.UpdateAuthorizationState) {
+            initializationTimeout?.cancel(false)
+            initializationTimeout = null
+        }
         if (update is TdApi.UpdateConnectionState) {
             val connected = update.state is TdApi.ConnectionStateReady
             val wasConnected = mutableState.value.networkConnected
@@ -228,11 +319,23 @@ object TelegramEngine {
                 message = "Mengakhiri sesi Telegram…", isBusy = true
             )
             is TdApi.AuthorizationStateWaitPhoneNumber ->
-                mutableState.value = State(AuthStage.WAITING_PHONE, "Masukkan nomor telepon dengan kode negara, contoh +628123456789.")
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.WAITING_PHONE,
+                    message = "Masukkan nomor telepon dengan kode negara, contoh +628123456789.",
+                    isBusy = false
+                )
             is TdApi.AuthorizationStateWaitCode ->
-                mutableState.value = State(AuthStage.WAITING_CODE, "Masukkan kode verifikasi yang dikirim Telegram.")
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.WAITING_CODE,
+                    message = "Masukkan kode verifikasi yang dikirim Telegram.",
+                    isBusy = false
+                )
             is TdApi.AuthorizationStateWaitPassword ->
-                mutableState.value = State(AuthStage.WAITING_PASSWORD, "Masukkan kata sandi verifikasi dua langkah Telegram.")
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.WAITING_PASSWORD,
+                    message = "Masukkan kata sandi verifikasi dua langkah Telegram.",
+                    isBusy = false
+                )
             is TdApi.AuthorizationStateReady -> {
                 mutableState.value = mutableState.value.copy(
                     stage = AuthStage.READY, message = "Telegram berhasil terhubung.",
@@ -248,21 +351,53 @@ object TelegramEngine {
                 }
             }
             is TdApi.AuthorizationStateClosed -> {
+                initializationTimeout?.cancel(false)
+                initializationTimeout = null
                 client = null
+                clientGeneration++
                 currentUserId = null
                 pendingProfilePhotoFiles.clear()
                 val completedLogout = logoutInProgress
+                val shouldReconnect = reconnectAfterClose
                 logoutInProgress = false
+                reconnectAfterClose = false
                 if (completedLogout) {
                     appContext?.let { context ->
                         runCatching { TelegramCredentialsStore(context).clearIocloudChannelId() }
                     }
-                    mutableState.value = State(
-                        AuthStage.NOT_CONFIGURED,
-                        "Akun Telegram berhasil logout. Hubungkan kembali untuk masuk dengan akun lain."
+                    mutableState.value = mutableState.value.copy(
+                        stage = AuthStage.NOT_CONFIGURED,
+                        message = "Akun Telegram berhasil logout. Hubungkan kembali untuk masuk dengan akun lain.",
+                        accountName = "",
+                        profilePhotoPath = null,
+                        profilePhotoId = 0L,
+                        isBusy = false,
+                        channelConnected = false,
+                        channelChatId = null,
+                        networkConnected = false,
+                        channelMessage = "Channel iOCLOUD belum diperiksa."
                     )
+                } else if (shouldReconnect) {
+                    mutableState.value = mutableState.value.copy(
+                        stage = AuthStage.ERROR,
+                        message = "Sesi lama sudah ditutup. Menyiapkan koneksi baru…",
+                        isBusy = false,
+                        channelConnected = false,
+                        channelChatId = null,
+                        networkConnected = false
+                    )
+                    connectionRecoveryExecutor.execute {
+                        appContext?.let { connect(it) }
+                    }
                 } else {
-                    mutableState.value = State(AuthStage.ERROR, "Sesi TDLib tertutup. Hubungkan kembali untuk melanjutkan.")
+                    mutableState.value = mutableState.value.copy(
+                        stage = AuthStage.ERROR,
+                        message = "Sesi TDLib tertutup. Konfigurasi dan database tetap tersimpan. Tekan Hubungkan kembali.",
+                        isBusy = false,
+                        channelConnected = false,
+                        channelChatId = null,
+                        networkConnected = false
+                    )
                 }
             }
             else -> mutableState.value = mutableState.value.copy(
@@ -2215,7 +2350,9 @@ object TelegramEngine {
         }
     }
 
-    private fun setError(message: String) { mutableState.value = State(AuthStage.ERROR, message) }
+    private fun setError(message: String) {
+        markClientFailed(clientGeneration, message)
+    }
 
     private const val CHANNEL_TITLE = "iOCLOUD"
     private const val MAX_UPLOAD_BYTES = 2_000_000_000L
