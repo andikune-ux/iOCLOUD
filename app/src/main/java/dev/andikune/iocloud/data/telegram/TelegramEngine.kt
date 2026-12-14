@@ -97,6 +97,7 @@ object TelegramEngine {
     @Volatile private var reconnectAfterClose = false
     @Volatile private var clientGeneration = 0L
     @Volatile private var initializationTimeout: java.util.concurrent.ScheduledFuture<*>? = null
+    @Volatile private var closeTimeout: java.util.concurrent.ScheduledFuture<*>? = null
     private val connectionRecoveryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val pendingProfilePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Triple<Long, Long, String>>()
     @Volatile private var channelCheckInProgress = false
@@ -236,6 +237,17 @@ object TelegramEngine {
         }
         if (reconnectAfterClose) return
         reconnectAfterClose = true
+        closeTimeout?.cancel(false)
+        closeTimeout = connectionRecoveryExecutor.schedule({
+            if (reconnectAfterClose && client === failedClient) {
+                reconnectAfterClose = false
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.ERROR,
+                    isBusy = false,
+                    message = "TDLib belum mengonfirmasi penutupan sesi lama. Data sesi tetap aman; coba Hubungkan kembali lagi."
+                )
+            }
+        }, 15, java.util.concurrent.TimeUnit.SECONDS)
         mutableState.value = mutableState.value.copy(
             stage = AuthStage.INITIALIZING,
             isBusy = true,
@@ -246,6 +258,8 @@ object TelegramEngine {
         )
         failedClient.send(TdApi.Close()) { result ->
             if (result is TdApi.Error) {
+                closeTimeout?.cancel(false)
+                closeTimeout = null
                 reconnectAfterClose = false
                 mutableState.value = mutableState.value.copy(
                     stage = AuthStage.ERROR,
@@ -381,6 +395,8 @@ object TelegramEngine {
             is TdApi.AuthorizationStateClosed -> {
                 initializationTimeout?.cancel(false)
                 initializationTimeout = null
+                closeTimeout?.cancel(false)
+                closeTimeout = null
                 client = null
                 clientGeneration++
                 currentUserId = null
