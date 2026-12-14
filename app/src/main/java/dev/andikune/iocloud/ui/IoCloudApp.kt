@@ -15,6 +15,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +59,19 @@ private val destinations = listOf(
 fun IoCloudApp() {
     val context = LocalContext.current
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(context) {
+    val telegramState by TelegramEngine.state.collectAsState()
+    LaunchedEffect(context) {
         TelegramEngine.connect(context)
+    }
+    LaunchedEffect(telegramState.stage, telegramState.channelConnected, telegramState.initialFileSyncComplete) {
+        if (telegramState.stage == TelegramEngine.AuthStage.READY &&
+            telegramState.channelConnected && telegramState.initialFileSyncComplete
+        ) {
+            while (true) {
+                delay(60_000)
+                TelegramEngine.refreshChannelFiles(limit = 100, reconciliationOnly = true)
+            }
+        }
     }
 
     var developerModeEnabled by remember { mutableStateOf(DeveloperModePreferences.isEnabled(context)) }
