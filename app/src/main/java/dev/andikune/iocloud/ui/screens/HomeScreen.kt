@@ -259,13 +259,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Video") }
-                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Foto") }
-                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Dokumen") }
+                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Video") }
+                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Foto") }
+                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Dokumen") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Audio") }
-                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Lainnya") }
+                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Audio") }
+                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Lainnya") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
@@ -303,6 +303,7 @@ private fun CategoryCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     files: List<CloudFileRecord>,
     thumbnailPaths: Map<String, String>,
+    onRequestThumbnail: (String) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -315,6 +316,9 @@ private fun CategoryCard(
         }
     }
     val selectedFile = files.getOrNull(thumbnailIndex)
+    LaunchedEffect(selectedFile?.id, selectedFile?.thumbnailFileId) {
+        selectedFile?.takeIf { it.thumbnailFileId != null }?.let { onRequestThumbnail(it.id) }
+    }
     val thumbnailPath = selectedFile?.let { thumbnailPaths[it.id] }
     val bitmap = remember(thumbnailPath) {
         thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
