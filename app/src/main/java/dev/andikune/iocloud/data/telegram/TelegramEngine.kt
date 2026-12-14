@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Build
+import android.util.Log
 import dev.andikune.iocloud.data.security.TelegramCredentialsStore
 import dev.andikune.iocloud.data.storage.ChannelMetadataEvent
 import dev.andikune.iocloud.data.storage.CloudFileRecord
@@ -272,9 +273,11 @@ object TelegramEngine {
     }
 
     private fun handleClientException(generation: Long, label: String, error: Throwable) {
+        // Preserve the full stack in Logcat; the short UI message alone hides the TDLib call site.
+        Log.e("iOCLOUD-TDLib", "$label (generation=$generation)", error)
         markClientFailed(
             generation,
-            "$label: ${error.localizedMessage ?: error.javaClass.simpleName}. Data sesi tidak dihapus."
+            "$label: ${error.javaClass.simpleName}: ${error.localizedMessage ?: "penyebab tidak disediakan TDLib"}. Data sesi tidak dihapus."
         )
     }
 
@@ -946,15 +949,41 @@ object TelegramEngine {
         uris.distinct().forEach { uploadFile(it, folderId) }
     }
 
+    private fun isUploadSessionReady(activeClient: Client, expectedChatId: Long?): Boolean {
+        val snapshot = mutableState.value
+        return client === activeClient &&
+            snapshot.stage == AuthStage.READY &&
+            snapshot.networkConnected &&
+            snapshot.channelConnected &&
+            expectedChatId != null &&
+            snapshot.channelChatId == expectedChatId
+    }
+
     /** Uploads a user-selected document to the one verified iOCLOUD channel. */
     fun uploadFile(uri: Uri, folderId: String? = null) {
         val snapshot = mutableState.value
         val context = appContext
         val activeClient = client
         val chatId = snapshot.channelChatId
-        if (context == null || activeClient == null || chatId == null ||
-            !snapshot.channelConnected
-        ) return
+        val unavailableReason = when {
+            context == null -> "Penyimpanan aplikasi belum siap. Tutup lalu buka kembali iOCLOUD."
+            activeClient == null -> "Client TDLib tidak tersedia. Hubungkan kembali akun Telegram."
+            snapshot.stage != AuthStage.READY -> "Autentikasi Telegram belum berstatus READY. Tunggu sampai akun benar-benar siap."
+            !snapshot.networkConnected -> "Koneksi jaringan TDLib belum siap. Tunggu Telegram tersambung lalu coba lagi."
+            !snapshot.channelConnected || chatId == null -> "Channel iOCLOUD belum terverifikasi. Periksa kembali koneksi channel."
+            else -> null
+        }
+        if (unavailableReason != null) {
+            mutableState.value = snapshot.copy(
+                isUploadingFile = false,
+                uploadProgress = 0,
+                uploadMessage = unavailableReason,
+                channelConnected = if (activeClient == null || snapshot.stage != AuthStage.READY) false else snapshot.channelConnected
+            )
+            return
+        }
+        val verifiedClient = activeClient ?: return
+        val verifiedChatId = chatId ?: return
         if (folderId != null && !runCatching { localIndex().folders().any { it.id == folderId } }.getOrDefault(false)) {
             mutableState.value = snapshot.copy(uploadMessage = "Folder tujuan tidak ditemukan. Pilih folder kembali sebelum upload.")
             return
@@ -1014,8 +1043,12 @@ object TelegramEngine {
                     return@execute
                 }
                 val localFile = stagedFile!!
-                activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
-                    handleUploadChatResult(activeClient, chatId, historyId, localFile, folderId, safeName, chatResult)
+                if (!isUploadSessionReady(verifiedClient, verifiedChatId)) {
+                    updateTransferHistory(historyId, status = "PAUSED", message = "Koneksi Telegram berubah saat menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
+                    return@execute
+                }
+                verifiedClient.send(TdApi.GetChat(verifiedChatId)) { chatResult ->
+                    handleUploadChatResult(verifiedClient, verifiedChatId, historyId, localFile, folderId, safeName, chatResult)
                 }
             } catch (error: Exception) {
                 stagedFile?.delete()
@@ -1035,6 +1068,10 @@ object TelegramEngine {
         safeName: String,
         result: TdApi.Object
     ) {
+        if (!isUploadSessionReady(activeClient, chatId)) {
+            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi Telegram berubah sebelum upload dimulai. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
+            return
+        }
         val status = readTransferHistory().firstOrNull { it.id == historyId }?.status
         if (status != "RUNNING") {
             if (status == "CANCELLED") localFile.delete()
@@ -1073,6 +1110,10 @@ object TelegramEngine {
             finishUploadCancelled(historyId)
             return
         }
+        if (!isUploadSessionReady(activeClient, mutableState.value.channelChatId)) {
+            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi atau channel Telegram berubah sebelum pengiriman. File sumber tetap disimpan; tekan Lanjutkan.")
+            return
+        }
         if (!allowed) {
             finishUploadFailure("Izin admin untuk mengirim file tidak tersedia.", historyId)
             return
@@ -1093,6 +1134,10 @@ object TelegramEngine {
         safeName: String,
         result: TdApi.Object
     ) {
+        if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
+            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi Telegram berubah saat TDLib menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan.")
+            return
+        }
         val file = result as? TdApi.File
         if (file == null) {
             val error = result as? TdApi.Error
@@ -1503,6 +1548,12 @@ object TelegramEngine {
             uploadFinalizationTokens.remove(file.id, finalizationToken)
             finalizingUploadFileIds.remove(file.id)
             updateTransferHistory(historyId, status = "PAUSED", message = "Channel belum siap. Tekan Lanjutkan.")
+            return
+        }
+        if (!isUploadSessionReady(activeClient, chatId)) {
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
+            finalizingUploadFileIds.remove(file.id)
+            updateTransferHistory(historyId, status = "PAUSED", message = "Upload sementara selesai, tetapi sesi atau channel belum siap menyimpan pesan. File lokal dipertahankan; tekan Lanjutkan.")
             return
         }
         if (readTransferHistory().firstOrNull { it.id == historyId }?.status != "RUNNING" ||
