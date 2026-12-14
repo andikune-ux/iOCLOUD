@@ -4,7 +4,17 @@ import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,12 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import android.graphics.BitmapFactory
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
@@ -89,86 +103,43 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            TransferTypeCard(
-                title = "Upload",
-                status = if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                icon = Icons.Outlined.CloudUpload,
-                progress = telegram.uploadProgress,
-                active = uploading,
-                modifier = Modifier.weight(1f)
-            )
-            TransferTypeCard(
-                title = "Download",
-                status = if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                icon = Icons.Outlined.CloudDownload,
-                progress = telegram.downloadProgress,
-                active = downloading,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        val activeUploads = telegram.transferHistory.filter { it.direction == "UPLOAD" && it.status == "RUNNING" }
+        val activeUpload = activeUploads.firstOrNull()
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Icon(
-                            Icons.Outlined.SwapVert,
-                            contentDescription = null,
-                            modifier = Modifier.padding(12.dp).size(25.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.padding(9.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Aktivitas transfer", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (activeCount > 0) "$activeCount transfer sedang berjalan" else "Tidak ada transfer aktif",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(if (activeCount > 0) "$activeCount transfer sedang berjalan" else "Tidak ada transfer aktif",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f))
+                    TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
+                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFEAEA), Modifier.weight(1f))
+                }
                 if (uploading || hasUploadStatus) {
-                    TransferActivity(
-                        title = "Upload",
-                        message = telegram.uploadMessage.ifBlank { "Menyiapkan upload…" },
-                        progress = telegram.uploadProgress,
-                        active = uploading
-                    )
+                    TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
+                        Color(0xFF2878E8), activeUpload?.speedBytesPerSecond ?: 0L, activeUpload?.etaSeconds,
+                        activeUpload?.transferredBytes ?: 0L, activeUpload?.totalBytes ?: 0L, activeUploads.size)
                 }
                 if (downloading || hasDownloadStatus) {
-                    TransferActivity(
-                        title = telegram.downloadFileName.ifBlank { "Download" },
-                        message = telegram.downloadMessage.ifBlank { "Menyiapkan download…" },
-                        progress = telegram.downloadProgress,
-                        active = downloading,
-                        speed = telegram.downloadSpeedBytesPerSecond,
-                        etaSeconds = telegram.downloadEtaSeconds,
-                        downloadedBytes = telegram.downloadDownloadedBytes,
-                        totalBytes = telegram.downloadTotalBytes
-                    )
+                    TransferActivity(telegram.downloadFileName.ifBlank { "Download" }, telegram.downloadMessage.ifBlank { "Menyiapkan download…" },
+                        telegram.downloadProgress, downloading, Color(0xFFD94343), telegram.downloadSpeedBytesPerSecond,
+                        telegram.downloadEtaSeconds, telegram.downloadDownloadedBytes, telegram.downloadTotalBytes, if (downloading) 1 else 0)
                 }
-                if (!uploading && !downloading && !hasUploadStatus && !hasDownloadStatus) {
-                    Text(
-                        "Belum ada aktivitas. Pilih file di halaman File untuk memulai upload atau download.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (uploading) {
-                    TextButton(onClick = { TelegramEngine.cancelUpload() }) { Text("Batalkan upload") }
-                }
-                if (downloading) {
-                    TextButton(onClick = { TelegramEngine.cancelDownload() }) { Text("Batalkan download") }
-                }
+                if (uploading) TextButton(onClick = { TelegramEngine.cancelUpload() }) { Text("Batalkan upload") }
+                if (downloading) TextButton(onClick = { TelegramEngine.cancelDownload() }) { Text("Batalkan download") }
             }
         }
 
@@ -337,32 +308,33 @@ private fun TransferTypeCard(
     title: String,
     status: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    progress: Int,
     active: Boolean,
+    accent: Color,
+    backgroundColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val transition = rememberInfiniteTransition(label = "$title-border")
+    val rotation by transition.animateFloat(0f, 360f,
+        infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
+        label = "$title-border-rotation")
+    Card(modifier = modifier, shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = backgroundColor)) {
+        Box {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(icon, null, Modifier.size(19.dp), tint = accent)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = accent)
                 }
+                Text(status, style = MaterialTheme.typography.labelSmall, color = accent)
             }
-            if (active) {
-                LinearProgressIndicator(
-                    progress = (progress.coerceIn(0, 100) / 100f),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("$progress%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (active) Canvas(Modifier.matchParentSize()) {
+                rotate(rotation) {
+                    drawRoundRect(
+                        brush = Brush.sweepGradient(listOf(Color.Transparent, accent.copy(alpha = 0.15f), accent, Color.Transparent)),
+                        style = Stroke(width = 2.5.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(15.dp.toPx())
+                    )
+                }
             }
         }
     }
@@ -374,41 +346,28 @@ private fun TransferActivity(
     message: String,
     progress: Int,
     active: Boolean,
+    accent: Color,
     speed: Long = 0L,
     etaSeconds: Long? = null,
     downloadedBytes: Long = 0L,
-    totalBytes: Long = 0L
+    totalBytes: Long = 0L,
+    fileCount: Int = 0
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            if (!active && progress == 100) {
-                Icon(Icons.Outlined.CheckCircle, contentDescription = "Selesai", tint = MaterialTheme.colorScheme.primary)
-            } else {
-                Text(if (active) "$progress%" else "Status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$title · ${progress.coerceIn(0, 100)}%", style = MaterialTheme.typography.labelMedium)
+            if (fileCount > 0) Text("$fileCount file", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (active) {
-            LinearProgressIndicator(
-                progress = (progress.coerceIn(0, 100) / 100f),
-                modifier = Modifier.fillMaxWidth()
-            )
+        val sizeLine = if (totalBytes > 0L) "${formatTransferBytes(downloadedBytes)} / ${formatTransferBytes(totalBytes)}" else if (downloadedBytes > 0L) formatTransferBytes(downloadedBytes) else "Ukuran menunggu data"
+        val speedLine = if (speed > 0L) "${formatTransferBytes(speed)}/s" else "Menghitung kecepatan…"
+        val etaLine = etaSeconds?.let { " · ETA ${formatTransferEta(it)}" } ?: ""
+        Text("$sizeLine  ·  $speedLine$etaLine", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f).height(3.dp).background(accent, RoundedCornerShape(50)))
         }
-        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (active || progress == 100) {
-            val sizeLine = if (totalBytes > 0L) "${formatTransferBytes(downloadedBytes)} / ${formatTransferBytes(totalBytes)}" else ""
-            val speedLine = if (speed > 0L) "${formatTransferBytes(speed)}/s" else "Menghitung kecepatan…"
-            val etaLine = etaSeconds?.let { " · Sisa ${formatTransferEta(it)}" } ?: ""
-            Text(
-                listOf(sizeLine, speedLine + etaLine).filter { it.isNotBlank() }.joinToString("  •  "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        if (message.isNotBlank() && active) Text(message, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
