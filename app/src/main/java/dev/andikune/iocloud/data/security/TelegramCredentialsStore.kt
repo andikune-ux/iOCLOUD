@@ -117,7 +117,12 @@ class TelegramCredentialsStore(context: Context) {
             ?: throw IllegalStateException("Kunci Android Keystore tidak ditemukan.")
     }
 
-    private fun getOrCreateKey(): java.security.Key = runCatching { getExistingKey() }.getOrElse {
+    private fun getOrCreateKey(): java.security.Key {
+        val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            return keyStore.getKey(KEY_ALIAS, null)
+                ?: throw IllegalStateException("Kunci Android Keystore ada tetapi tidak dapat dibaca. Kunci tidak akan diganti otomatis.")
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -130,7 +135,7 @@ class TelegramCredentialsStore(context: Context) {
                 .setRandomizedEncryptionRequired(true)
                 .build()
         )
-        generator.generateKey()
+        return generator.generateKey()
     }
 
     private companion object {
