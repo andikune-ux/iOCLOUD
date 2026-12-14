@@ -1,6 +1,10 @@
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +25,8 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,12 +37,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.telegram.TelegramEngine
+import dev.andikune.iocloud.data.storage.CloudFileRecord
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
@@ -44,7 +57,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
     val isCloudConnected = telegramState.channelConnected
     val activeFiles = remember(telegramState.channelFiles) { telegramState.channelFiles.filter { it.deletedAt == null } }
-    fun categoryCount(category: String): Int = activeFiles.count { file ->
+    fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
         val mime = file.mimeType.lowercase()
         when (category) {
             "Foto" -> mime.startsWith("image/")
@@ -54,7 +67,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             "Lainnya" -> !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && !isHomeDocumentMime(mime)
             else -> true
         }
-    }
+    }.sortedByDescending { it.createdAt }
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier
@@ -244,13 +257,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Video", Icons.Outlined.Movie, categoryCount("Video"), Modifier.weight(1f)) { onOpenCategory("Video") }
-                CategoryCard("Foto", Icons.Outlined.Image, categoryCount("Foto"), Modifier.weight(1f)) { onOpenCategory("Foto") }
-                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryCount("Dokumen"), Modifier.weight(1f)) { onOpenCategory("Dokumen") }
+                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Video") }
+                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Foto") }
+                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Dokumen") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryCount("Audio"), Modifier.weight(1f)) { onOpenCategory("Audio") }
-                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryCount("Lainnya"), Modifier.weight(1f)) { onOpenCategory("Lainnya") }
+                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Audio") }
+                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, Modifier.weight(1f)) { onOpenCategory("Lainnya") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
@@ -286,10 +299,24 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
 private fun CategoryCard(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    count: Int,
+    files: List<CloudFileRecord>,
+    thumbnailPaths: Map<String, String>,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    var thumbnailIndex by remember(label) { mutableIntStateOf(0) }
+    LaunchedEffect(label, files.map { it.id }) {
+        thumbnailIndex = 0
+        while (files.isNotEmpty()) {
+            delay(10_000)
+            thumbnailIndex = (thumbnailIndex + 1) % files.size
+        }
+    }
+    val selectedFile = files.getOrNull(thumbnailIndex)
+    val thumbnailPath = selectedFile?.let { thumbnailPaths[it.id] }
+    val bitmap = remember(thumbnailPath) {
+        thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+    }
     Card(
         onClick = onClick,
         modifier = modifier,
@@ -297,12 +324,32 @@ private fun CategoryCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp),
+            modifier = Modifier.fillMaxWidth().padding(9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(count.toString(), style = MaterialTheme.typography.titleMedium)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = selectedFile?.fileName,
+                    modifier = Modifier.fillMaxWidth().size(68.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().size(68.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.padding(20.dp).size(26.dp).align(Alignment.Center),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Text(files.size.toString(), style = MaterialTheme.typography.titleMedium)
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
     }
