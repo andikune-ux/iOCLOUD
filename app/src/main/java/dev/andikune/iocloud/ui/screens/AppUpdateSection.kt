@@ -227,7 +227,6 @@ internal fun AppUpdateSection(){
         Card(shape=RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.SystemUpdate,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("Pembaruan Aplikasi",style=MaterialTheme.typography.titleMedium)}
-                Text("Periksa rilis iOCLOUD. APK dipilih berdasarkan ABI aplikasi yang benar-benar terpasang.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 val info=remember(context){@Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName,0)}
                 val version=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else {@Suppress("DEPRECATION") info.versionCode.toLong()}
                 Text("Versi ${info.versionName ?: "Tidak diketahui"} • Build $version",style=MaterialTheme.typography.bodySmall)
