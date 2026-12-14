@@ -389,41 +389,16 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             }
 
             Card(shape = RoundedCornerShape(20.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Mode Developer", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Izinkan teks pada layar iOCLOUD diseleksi dan disalin dengan menekan lalu menahan teks.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Switch(
+                        checked = developerModeEnabled,
+                        onCheckedChange = onDeveloperModeChanged
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Izinkan salin teks layar", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                if (developerModeEnabled) "Aktif • teks dapat diseleksi dan disalin"
-                                else "Nonaktif • seleksi teks tambahan dimatikan",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = developerModeEnabled,
-                            onCheckedChange = { enabled ->
-                                onDeveloperModeChanged(enabled)
-                                onShowToast(
-                                    if (enabled) "Mode Developer aktif. Teks layar dapat diseleksi dan disalin."
-                                    else "Mode Developer nonaktif."
-                                )
-                            }
-                        )
-                    }
                 }
             }
 
@@ -438,7 +413,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     Text("Keamanan akun", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "API ID, API Hash, dan kunci database TDLib dienkripsi dengan Android Keystore. Nomor telepon, kode OTP, dan password 2FA hanya digunakan saat login dan tidak disimpan.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 6.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
