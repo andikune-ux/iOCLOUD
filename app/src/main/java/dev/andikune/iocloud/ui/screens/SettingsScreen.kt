@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -153,33 +155,33 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Box(
-                                        modifier = Modifier.size(64.dp),
+                                        modifier = Modifier.size(48.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (profileBitmap != null) {
                                             Image(
                                                 bitmap = profileBitmap,
                                                 contentDescription = "Foto profil akun Telegram",
-                                                modifier = Modifier.size(64.dp).clip(CircleShape)
+                                                modifier = Modifier.size(48.dp).clip(CircleShape)
                                             )
                                         } else {
                                             Icon(
                                                 Icons.Outlined.AccountCircle,
                                                 contentDescription = "Foto profil belum tersedia",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(64.dp)
+                                                modifier = Modifier.size(48.dp)
                                             )
                                         }
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
                                                 .offset(x = (-1).dp, y = (-1).dp)
-                                                .size(15.dp)
+                                                .size(13.dp)
                                                 .background(profileStatusColor, CircleShape)
                                                 .border(2.dp, MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                                         )
@@ -190,11 +192,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     ) {
                                         Text(
                                             telegramState.accountName.ifBlank { "Akun Telegram" },
-                                            style = MaterialTheme.typography.bodyLarge
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             telegramState.channelMessage,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
