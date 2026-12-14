@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
+import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -320,7 +321,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
     if (folderDialog) {
         AlertDialog(
             onDismissRequest = { folderDialog = false },
-            title = { DeveloperSelectionContainer(developerModeEnabled) { Text(if (editingFolder == null) "Buat folder" else "Ubah nama folder") } },
+            title = { DeveloperSelectableText(text = if (editingFolder == null) "Buat folder" else "Ubah nama folder", enabled = developerModeEnabled, style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true, label = { Text("Nama folder") }) },
             confirmButton = {
                 TextButton(onClick = {
@@ -328,20 +329,20 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                     if (current == null) TelegramEngine.createVirtualFolder(folderName)
                     else TelegramEngine.renameVirtualFolder(current.id, folderName)
                     folderDialog = false
-                }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Simpan") } }
+                }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { folderDialog = false }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
+            dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Batal") } }
         )
     }
     pendingDelete?.let { file ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { DeveloperSelectionContainer(developerModeEnabled) { Text("Hapus permanen?") } },
-            text = { DeveloperSelectionContainer(developerModeEnabled) { Text(file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.") } },
+            title = { DeveloperSelectableText(text = "Hapus permanen?", enabled = developerModeEnabled, style = MaterialTheme.typography.titleLarge) },
+            text = { DeveloperSelectableText(text = file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.", enabled = developerModeEnabled, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Hapus permanen") } }
+                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
         )
     }
 }
@@ -466,12 +467,16 @@ private fun MediaPreviewDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(20.dp)) {
-            DeveloperSelectionContainer(enabled = developerModeEnabled) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(fileName, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                DeveloperSelectableText(
+                    text = fileName,
+                    enabled = developerModeEnabled,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2
+                )
                 when {
                     mimeType.startsWith("image/") -> {
                         val bitmap = remember(path) { decodePreviewBitmap(path)?.asImageBitmap() }
@@ -543,7 +548,6 @@ private fun MediaPreviewDialog(
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
                     Text("Tutup")
                 }
-            }
             }
         }
     }
