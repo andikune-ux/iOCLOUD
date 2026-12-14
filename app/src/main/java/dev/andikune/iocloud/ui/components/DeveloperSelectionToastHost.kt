@@ -15,10 +15,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-/**
- * App-owned toast popup with an isolated, bounded text-selection region.
- * Prefer this host over platform Toast when a developer-selectable message is needed.
- */
+/** App-owned selectable toast, rendered inside the activity's Compose hierarchy. */
 @Composable
 fun DeveloperSelectionToastHost(
     enabled: Boolean,
@@ -32,9 +29,6 @@ fun DeveloperSelectionToastHost(
         onDismiss()
     }
 
-    // Keep the selectable message inside the app's existing Compose hierarchy.
-    // A separate Popup window can make SelectionContainer compare coordinates
-    // from unrelated layout roots when the user opens the text-selection toolbar.
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter
@@ -45,25 +39,20 @@ fun DeveloperSelectionToastHost(
                 .widthIn(max = 360.dp)
                 .clipToBounds()
         ) {
-            DeveloperSelectableText(
-                text = message,
-                enabled = enabled,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            /*
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    shadowElevation = 6.dp
-                ) {
-                    Text(
-                        text = message,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 6.dp
+            ) {
+                DeveloperSelectableText(
+                    text = message,
+                    enabled = enabled,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.inverseOnSurface
                     )
-                }
+                )
             }
         }
     }
