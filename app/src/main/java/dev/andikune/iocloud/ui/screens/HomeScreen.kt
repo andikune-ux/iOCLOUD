@@ -97,7 +97,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             ) {
                 while (true) {
                     delay(60_000)
-                    TelegramEngine.refreshChannelFiles(limit = 100)
+                    TelegramEngine.refreshChannelFiles(limit = 100, reconciliationOnly = true)
                 }
             }
         }
