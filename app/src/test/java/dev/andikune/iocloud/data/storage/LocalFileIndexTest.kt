@@ -481,4 +481,32 @@ class LocalFileIndexTest {
         assertEquals(0, removed)
         assertEquals(2, index.all(includeTrash = true).size)
     }
+
+    @Test
+    fun trashCountdownStartsOnFirstMoveAndExpiresAtThirtyDays() {
+        val index = newIndex()
+        index.upsert(record())
+
+        index.moveToTrash("telegram:1:10", deletedAt = 1_000L)
+        index.moveToTrash("telegram:1:10", deletedAt = 2_000L)
+
+        assertEquals(1_000L, index.trash().single().deletedAt)
+        assertTrue(index.expiredTrashFiles(1_000L + LocalFileIndex.TRASH_RETENTION_MILLIS - 1L).isEmpty())
+        assertEquals(
+            "telegram:1:10",
+            index.expiredTrashFiles(1_000L + LocalFileIndex.TRASH_RETENTION_MILLIS).single().id
+        )
+    }
+
+    @Test
+    fun restoringFileRemovesItsTrashExpirationTimestamp() {
+        val index = newIndex()
+        index.upsert(record())
+        index.moveToTrash("telegram:1:10", deletedAt = 1_000L)
+
+        index.restore("telegram:1:10")
+
+        assertNull(index.all(includeTrash = true).single().deletedAt)
+        assertTrue(index.expiredTrashFiles(Long.MAX_VALUE).isEmpty())
+    }
 }
