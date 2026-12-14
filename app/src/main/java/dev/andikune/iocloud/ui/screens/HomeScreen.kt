@@ -84,7 +84,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         { 
         var showTelegramLoginDialog by remember { mutableStateOf(false) }
         LaunchedEffect(telegramState.stage) {
-            if (telegramState.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) showTelegramLoginDialog = true
+            if (telegramState.startupResolved && telegramState.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) showTelegramLoginDialog = true
         }
         if (showTelegramLoginDialog) {
             androidx.compose.material3.AlertDialog(
