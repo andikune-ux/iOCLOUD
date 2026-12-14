@@ -2608,6 +2608,15 @@ object TelegramEngine {
         }.onFailure { mutableState.value = mutableState.value.copy(syncMessage = it.message ?: "File gagal dipindahkan.") }
     }
 
+    fun expiredTrashFileIds(nowEpochMillis: Long = System.currentTimeMillis()): List<String> =
+        runCatching { localIndex().expiredTrashFiles(nowEpochMillis).map { it.id } }.getOrDefault(emptyList())
+
+    fun processExpiredTrash() {
+        val expiredIds = expiredTrashFileIds()
+        if (expiredIds.isEmpty()) return
+        expiredIds.forEach(::permanentlyDeleteFile)
+    }
+
     fun restoreFile(fileId: String) {
         runCatching {
             val index = localIndex()
