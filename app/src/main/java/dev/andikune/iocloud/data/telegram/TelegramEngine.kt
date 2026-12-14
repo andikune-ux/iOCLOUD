@@ -137,7 +137,7 @@ object TelegramEngine {
         // connect() is also called from Settings; doing this before the guard paused live uploads.
         val currentStage = mutableState.value.stage
         if (currentStage == AuthStage.ERROR && client != null) {
-            restartFailedClient(app)
+            restartFailedClient()
             return
         }
         if (client != null || currentStage == AuthStage.READY ||
@@ -192,17 +192,7 @@ object TelegramEngine {
                 { error -> handleClientException(generation, "Kesalahan inisialisasi TDLib", error) },
                 { error -> handleClientException(generation, "Kesalahan TDLib", error) }
             )
-            initializationTimeout?.cancel(false)
-            initializationTimeout = connectionRecoveryExecutor.schedule({
-                if (generation == clientGeneration &&
-                    mutableState.value.stage == AuthStage.INITIALIZING
-                ) {
-                    markClientFailed(
-                        generation,
-                        "TDLib belum mengirim status autentikasi setelah 30 detik. Periksa jaringan, lalu tekan Hubungkan kembali."
-                    )
-                }
-            }, 30, java.util.concurrent.TimeUnit.SECONDS)
+            armInitializationTimeout(generation)
         } catch (error: Exception) {
             client = null
             markClientFailed(
@@ -212,7 +202,7 @@ object TelegramEngine {
         }
     }
 
-    private fun restartFailedClient(context: Context) {
+    private fun restartFailedClient() {
         val failedClient = client
         if (failedClient == null) {
             mutableState.value = mutableState.value.copy(
@@ -251,10 +241,26 @@ object TelegramEngine {
         )
     }
 
+    private fun armInitializationTimeout(generation: Long) {
+        initializationTimeout?.cancel(false)
+        initializationTimeout = connectionRecoveryExecutor.schedule({
+            if (generation == clientGeneration &&
+                mutableState.value.stage == AuthStage.INITIALIZING
+            ) {
+                markClientFailed(
+                    generation,
+                    "TDLib tidak merespons selama 30 detik. Periksa jaringan, lalu tekan Hubungkan kembali."
+                )
+            }
+        }, 30, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     private fun markClientFailed(generation: Long, message: String) {
         if (generation != clientGeneration) return
         initializationTimeout?.cancel(false)
         initializationTimeout = null
+        channelCheckInProgress = false
+        metadataSendInFlight = false
         mutableState.value = mutableState.value.copy(
             stage = AuthStage.ERROR,
             message = message,
@@ -400,9 +406,12 @@ object TelegramEngine {
                     )
                 }
             }
-            else -> mutableState.value = mutableState.value.copy(
-                stage = AuthStage.INITIALIZING, message = auth.javaClass.simpleName, isBusy = true
-            )
+            else -> {
+                mutableState.value = mutableState.value.copy(
+                    stage = AuthStage.INITIALIZING, message = auth.javaClass.simpleName, isBusy = true
+                )
+                armInitializationTimeout(generation)
+            }
         }
     }
 
@@ -2339,14 +2348,30 @@ object TelegramEngine {
             setError("Koneksi Telegram belum diinisialisasi.")
             return
         }
+        val generation = clientGeneration
         mutableState.value = mutableState.value.copy(isBusy = true, message = "Mengirim permintaan ke Telegram…")
         activeClient.send(function) { result ->
+            if (generation != clientGeneration) return@send
             if (result is TdApi.Error) {
-                mutableState.value = mutableState.value.copy(
-                    stage = if (function is TdApi.SetTdlibParameters) AuthStage.ERROR else mutableState.value.stage,
-                    message = "Telegram (${result.code}): ${result.message}", isBusy = false
-                )
-            } else if (result is TdApi.Ok) mutableState.value = mutableState.value.copy(isBusy = false)
+                val message = "Telegram (\${result.code}): \${result.message}"
+                if (function is TdApi.SetTdlibParameters) {
+                    markClientFailed(generation, message)
+                } else {
+                    mutableState.value = mutableState.value.copy(message = message, isBusy = false)
+                }
+            } else if (result is TdApi.Ok) {
+                if (function is TdApi.SetTdlibParameters &&
+                    mutableState.value.stage == AuthStage.INITIALIZING
+                ) {
+                    mutableState.value = mutableState.value.copy(
+                        message = "Parameter tersimpan. Menunggu status autentikasi Telegram…",
+                        isBusy = true
+                    )
+                    armInitializationTimeout(generation)
+                } else {
+                    mutableState.value = mutableState.value.copy(isBusy = false)
+                }
+            }
         }
     }
 
