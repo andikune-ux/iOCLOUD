@@ -112,12 +112,14 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             )
         }
 
+        val isSyncing = telegramState.stage == TelegramEngine.AuthStage.READY &&
+            telegramState.channelConnected &&
+            (telegramState.isSyncingFiles || !telegramState.initialFileSyncComplete)
         val syncStatus = when {
             telegramState.stage != TelegramEngine.AuthStage.READY -> "Terputus"
             !telegramState.networkConnected -> "Menghubungkan ulang…"
             !telegramState.channelConnected -> "Terputus"
-            telegramState.isSyncingFiles -> "Sinkronisasi…"
-            !telegramState.initialFileSyncComplete -> "Sinkronisasi…"
+            isSyncing -> "Sinkronisasi…"
             else -> "Terhubung"
         }
         val syncStatusColor = when {
@@ -202,8 +204,8 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 Icon(
                     Icons.Outlined.Sync,
                     contentDescription = "Sinkronisasi Telegram",
-                    modifier = Modifier.rotate(if (telegramState.isSyncingFiles) syncRotation else 0f),
-                    tint = if (telegramState.isSyncingFiles) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f),
+                    tint = if (isSyncing) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
