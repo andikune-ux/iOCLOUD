@@ -37,6 +37,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     var query by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("Semua") }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var folderDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
@@ -50,11 +51,20 @@ fun FilesScreen(developerModeEnabled: Boolean) {
         if (uris.isNotEmpty()) TelegramEngine.uploadFiles(uris, pendingUploadFolderId)
         pendingUploadFolderId = null
     }
-    val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId) {
+    val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId, selectedCategory) {
         telegram.channelFiles.filter { file ->
             val correctArea = if (showTrash) file.deletedAt != null else file.deletedAt == null
             val correctFolder = showTrash || selectedFolderId == null || file.folderId == selectedFolderId
-            correctArea && correctFolder && file.fileName.contains(query, ignoreCase = true)
+            val mime = file.mimeType.lowercase()
+            val correctCategory = when (selectedCategory) {
+                "Foto" -> mime.startsWith("image/")
+                "Video" -> mime.startsWith("video/")
+                "Audio" -> mime.startsWith("audio/")
+                "Dokumen" -> isDocumentMime(mime)
+                "Lainnya" -> !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && !isDocumentMime(mime)
+                else -> true
+            }
+            correctArea && correctFolder && correctCategory && file.fileName.contains(query, ignoreCase = true)
         }
     }
 
@@ -92,22 +102,33 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             Text("Masih ada riwayat lama yang belum diperiksa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!showTrash) {
-            FilterChip(selected = true, onClick = { selectedFolderId = null }, label = { Text("Semua file") })
-        }
-        if (!showTrash) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(selected = selectedFolderId == null, onClick = { selectedFolderId = null }, label = { Text("Semua") })
-                telegram.folders.forEach { folder ->
-                    FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
-                    IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
-                    }
-                    IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
+                listOf("Semua", "Foto", "Video", "Audio", "Dokumen", "Lainnya").forEach { category ->
+                    FilterChip(
+                        selected = selectedCategory == category,
+                        onClick = { selectedCategory = category },
+                        label = { Text(category) }
+                    )
+                }
+            }
+            if (telegram.folders.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    telegram.folders.forEach { folder ->
+                        FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
+                        IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
+                        }
+                        IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
+                        }
                     }
                 }
             }
@@ -306,23 +327,24 @@ private fun FileRow(
         file.mimeType.startsWith("audio/") -> Icons.Outlined.MusicNote
         else -> Icons.Outlined.Description
     }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    var showMoveMenu by remember(file.id) { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     if (thumbnailBitmap != null) {
                         Image(
                             bitmap = thumbnailBitmap,
                             contentDescription = "Thumbnail " + file.fileName,
-                            modifier = Modifier.size(52.dp),
+                            modifier = Modifier.size(44.dp),
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        Icon(icon, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     val mediaDetails = buildList {
                         add(formatBytes(file.sizeBytes))
                         if (file.durationSeconds != null) add(formatDuration(file.durationSeconds))
@@ -331,17 +353,53 @@ private fun FileRow(
                     Text(mediaDetails, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (inTrash) {
-                    OutlinedButton(onClick = onRestore) { Text("Pulihkan") }
-                    TextButton(onClick = onDelete) { Text("Hapus permanen") }
+                    IconButton(onClick = onRestore, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.Restore, contentDescription = "Pulihkan")
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.DeleteForever, contentDescription = "Hapus permanen")
+                    }
                 } else {
-                    if (file.mimeType.startsWith("image/") || file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/")) TextButton(onClick = onPreview) { Text("Putar / Pratinjau") }
-                    TextButton(onClick = onDownload) { Text("Unduh") }
-                    TextButton(onClick = onRename) { Text("Ubah nama") }
-                    TextButton(onClick = onTrash) { Text("Ke sampah") }
-                    folders.forEach { folder -> TextButton(onClick = { onMove(folder.id) }) { Text("→ " + folder.name) } }
-                    if (file.folderId != null) TextButton(onClick = { onMove(null) }) { Text("Keluarkan") }
+                    if (file.mimeType.startsWith("image/") || file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/")) {
+                        IconButton(onClick = onPreview, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Outlined.PlayCircleOutline, contentDescription = "Putar / Pratinjau")
+                        }
+                    }
+                    IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.Download, contentDescription = "Unduh")
+                    }
+                    IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "Ubah nama")
+                    }
+                    IconButton(onClick = onTrash, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Ke sampah")
+                    }
+                    Box {
+                        IconButton(onClick = { showMoveMenu = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = "Pindahkan ke folder")
+                        }
+                        DropdownMenu(expanded = showMoveMenu, onDismissRequest = { showMoveMenu = false }) {
+                            folders.forEach { folder ->
+                                DropdownMenuItem(
+                                    text = { Text(folder.name) },
+                                    onClick = { showMoveMenu = false; onMove(folder.id) },
+                                    leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) }
+                                )
+                            }
+                            if (file.folderId != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Keluarkan dari folder") },
+                                    onClick = { showMoveMenu = false; onMove(null) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -439,6 +497,19 @@ private fun MediaPreviewDialog(
             }
         }
     }
+}
+
+private fun isDocumentMime(mime: String): Boolean {
+    return mime == "application/pdf" ||
+        mime.startsWith("text/") ||
+        mime.contains("msword") ||
+        mime.contains("wordprocessingml") ||
+        mime.contains("spreadsheet") ||
+        mime.contains("excel") ||
+        mime.contains("presentation") ||
+        mime.contains("powerpoint") ||
+        mime.contains("rtf") ||
+        mime.contains("opendocument")
 }
 
 private fun decodePreviewBitmap(path: String): android.graphics.Bitmap? {
