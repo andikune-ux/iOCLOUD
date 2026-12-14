@@ -506,7 +506,7 @@ object TelegramEngine {
             }
         val target = Triple(user.id, photoId, cachedPhoto.absolutePath)
         pendingProfilePhotoFiles[photoFile.id] = target
-        if (photoFile.local.isDownloadingCompleted) {
+        if (photoFile.local?.isDownloadingCompleted == true) {
             cacheProfilePhoto(photoFile, target)
         } else {
             activeClient.send(TdApi.DownloadFile(photoFile.id, 32, 0, 0, false)) { result ->
@@ -520,16 +520,17 @@ object TelegramEngine {
 
     private fun handleProfilePhotoFile(file: TdApi.File) {
         val target = pendingProfilePhotoFiles[file.id] ?: return
-        if (file.local.isDownloadingCompleted) {
+        val local = file.local ?: return
+        if (local.isDownloadingCompleted) {
             pendingProfilePhotoFiles.remove(file.id, target)
             cacheProfilePhoto(file, target)
-        } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+        } else if (!local.canBeDownloaded && !local.isDownloadingActive) {
             pendingProfilePhotoFiles.remove(file.id, target)
         }
     }
 
     private fun cacheProfilePhoto(file: TdApi.File, target: Triple<Long, Long, String>) {
-        val source = File(file.local.path)
+        val source = File(file.local?.path.orEmpty())
         val destination = File(target.third)
         Thread {
             runCatching {
@@ -1208,7 +1209,8 @@ object TelegramEngine {
         pendingUploadFolderIds[file.id] = folderId
         pendingUploadNames[file.id] = safeName
         uploadPreparationIds.remove(historyId)
-        uploadSampleBytes[file.id] = file.remote.uploadedSize
+        val remote = file.remote
+        uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
         uploadSampleAt[file.id] = System.currentTimeMillis()
         updateTransferHistory(
             historyId,
@@ -1216,7 +1218,7 @@ object TelegramEngine {
             totalBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()).coerceAtLeast(localFile.length()),
             message = "Mengunggah " + safeName + " ke iOCLOUD…"
         )
-        if (file.remote.isUploadingCompleted) completeUploadFile(file)
+        if (remote?.isUploadingCompleted == true) completeUploadFile(file)
         else handleUploadFileUpdate(file)
     }
 
@@ -1245,8 +1247,8 @@ object TelegramEngine {
                     pendingThumbnailFiles.remove(thumbnailId)
                     target.delete()
                 }
-                file.local.isDownloadingCompleted -> completeThumbnail(file)
-                !file.local.canBeDownloaded && !file.local.isDownloadingActive -> {
+                file.local?.isDownloadingCompleted == true -> completeThumbnail(file)
+                file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive } == true -> {
                     pendingThumbnailFiles.remove(thumbnailId)
                     target.delete()
                 }
@@ -1273,7 +1275,7 @@ object TelegramEngine {
         val (recordId, target) = pending
         Thread {
             runCatching {
-                val source = File(file.local.path)
+                val source = File(file.local?.path.orEmpty())
                 check(source.isFile && source.length() > 0L) { "Thumbnail Telegram tidak ditemukan." }
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                 target.setLastModified(System.currentTimeMillis())
@@ -1321,9 +1323,9 @@ object TelegramEngine {
                     pendingPreviewMetadata.remove(record.telegramFileId)
                     pendingPreviewTokens.remove(record.telegramFileId)
                     finishDownloadFailure((result as? TdApi.Error)?.message ?: "Gagal mengambil gambar.")
-                } else if (file.local.isDownloadingCompleted) {
+                } else if (file.local?.isDownloadingCompleted == true) {
                     completePreview(file)
-                } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                } else if (file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive } == true) {
                     pendingPreviewFiles.remove(record.telegramFileId)
                     pendingPreviewMetadata.remove(record.telegramFileId)
                     finishDownloadFailure("Gambar tidak tersedia untuk diunduh dari Telegram.")
@@ -1341,7 +1343,7 @@ object TelegramEngine {
         val requestToken = pendingPreviewTokens.remove(file.id) ?: previewGeneration
         Thread {
             try {
-                val source = File(file.local.path)
+                val source = File(file.local?.path.orEmpty())
                 check(source.isFile && source.length() > 0L) { "File media hasil unduhan tidak ditemukan." }
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                 val metadata = pendingPreviewMetadata.remove(file.id)
@@ -1426,9 +1428,9 @@ object TelegramEngine {
                     val message = error?.message?.let { "Telegram gagal mengunduh: " + it } ?: "Telegram tidak mengembalikan file download."
                     pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = mutableState.value.downloadProgress, message = message, clearDestinationUri = true) }
                     finishDownloadFailure(message)
-                } else if (file.local.isDownloadingCompleted) {
+                } else if (file.local?.isDownloadingCompleted == true) {
                     completeDownload(file)
-                } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                } else if (file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive } == true) {
                     pendingDownloadDestinations.remove(record.telegramFileId)?.let { DownloadLocationManager.discard(context, it) }
                     val message = "Telegram tidak menyediakan salinan file yang dapat diunduh. Sinkronkan ulang channel lalu coba lagi."
                     pendingDownloadHistoryIds.remove(record.telegramFileId)?.let { updateTransferHistory(it, status = "FAILED", progress = 0, message = message, clearDestinationUri = true) }
@@ -1448,28 +1450,29 @@ object TelegramEngine {
             handleProfilePhotoFile(file)
             return
         }
+        val local = file.local ?: return
         if (pendingThumbnailFiles.containsKey(file.id)) {
-            if (file.local.isDownloadingCompleted) completeThumbnail(file)
-            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) pendingThumbnailFiles.remove(file.id)
+            if (local.isDownloadingCompleted) completeThumbnail(file)
+            else if (!local.canBeDownloaded && !local.isDownloadingActive) pendingThumbnailFiles.remove(file.id)
             return
         }
         if (pendingPreviewFiles.containsKey(file.id)) {
-            if (file.local.isDownloadingCompleted) completePreview(file)
-            else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+            if (local.isDownloadingCompleted) completePreview(file)
+            else if (!local.canBeDownloaded && !local.isDownloadingActive) {
                 pendingPreviewFiles.remove(file.id)
                 pendingPreviewMetadata.remove(file.id)
                 pendingPreviewTokens.remove(file.id)
                 finishDownloadFailure("Preview media gagal karena file tidak tersedia.")
             } else {
                 val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
-                val progress = ((file.local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
+                val progress = ((local.downloadedSize * 100L) / total).toInt().coerceIn(0, 100)
                 mutableState.value = mutableState.value.copy(downloadProgress = progress)
             }
             return
         }
         if (!pendingDownloadDestinations.containsKey(file.id)) return
         val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
-        val downloaded = file.local.downloadedSize.coerceAtLeast(0L)
+        val downloaded = local.downloadedSize.coerceAtLeast(0L)
         val progress = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
         val now = System.currentTimeMillis()
         val elapsed = (now - lastDownloadSampleAt).coerceAtLeast(1L)
@@ -1483,9 +1486,9 @@ object TelegramEngine {
         val eta = if (speed > 0L && remaining > 0L) remaining / speed else null
         val name = currentDownloadName.ifBlank { mutableState.value.downloadFileName.ifBlank { "File iOCLOUD" } }
         runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, name, progress, speed, eta) } }
-        if (file.local.isDownloadingCompleted) {
+        if (local.isDownloadingCompleted) {
             completeDownload(file)
-        } else if (!file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+        } else if (!local.canBeDownloaded && !local.isDownloadingActive) {
             pendingDownloadDestinations.remove(file.id)?.let { destination ->
                 appContext?.let { DownloadLocationManager.discard(it, destination) }
             }
@@ -1520,7 +1523,7 @@ object TelegramEngine {
         }
         Thread {
             try {
-                val source = File(file.local.path)
+                val source = File(file.local?.path.orEmpty())
                 check(source.isFile && source.length() > 0L) { "File hasil download Telegram tidak ditemukan." }
                 val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Lokasi tujuan tidak dapat dibuka.")
                 source.inputStream().use { input -> output.use { target -> input.copyTo(target) } }
@@ -1689,11 +1692,12 @@ object TelegramEngine {
         pendingUploadHistoryIds[file.id] = historyId
         pendingUploadFolderIds[file.id] = item.folderId
         pendingUploadNames[file.id] = item.fileName
-        uploadSampleBytes[file.id] = file.remote.uploadedSize
+        val remote = file.remote
+        uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
         uploadSampleAt[file.id] = System.currentTimeMillis()
         updateTransferHistory(historyId, telegramFileId = file.id,
             totalBytes = file.size.toLong().coerceAtLeast(file.expectedSize.toLong()).coerceAtLeast(localFile.length()))
-        if (file.remote.isUploadingCompleted) completeUploadFile(file) else handleUploadFileUpdate(file)
+        if (remote?.isUploadingCompleted == true) completeUploadFile(file) else handleUploadFileUpdate(file)
     }
 
     fun pauseUpload(historyId: String) {
@@ -1802,7 +1806,7 @@ object TelegramEngine {
                         return@fileLookupCallback
                     }
                     val savedFile = lookup as? TdApi.File
-                    if (savedFile != null && savedFile.remote.isUploadingCompleted) {
+                    if (savedFile != null && savedFile.remote?.isUploadingCompleted == true) {
                         registerUploadFile(historyId, item, file, savedFile)
                     } else {
                         // Do not resume a stale InputFileId after CancelPreliminaryUploadFile.
@@ -1842,30 +1846,38 @@ object TelegramEngine {
         if (!pendingUploadPaths.containsKey(file.id)) return
         val historyId = pendingUploadHistoryIds[file.id] ?: return
         if (readTransferHistory().firstOrNull { it.id == historyId }?.status == "PAUSED") return
-        val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
-        val progress = ((file.remote.uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
-        if (file.remote.isUploadingCompleted || (file.remote.uploadedSize >= total && !file.remote.isUploadingActive)) {
-            updateTransferHistory(historyId, progress = 100, transferredBytes = total, totalBytes = total,
-                message = "Upload 100%. Menyimpan file ke channel…")
-            completeUploadFile(file)
-        } else {
-            pendingUploadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunggah file ke iOCLOUD… $progress%") }
-            val now = System.currentTimeMillis()
-            val previousAt = uploadSampleAt[file.id] ?: now
-            val elapsed = (now - previousAt).coerceAtLeast(1L)
-            val previousBytes = uploadSampleBytes[file.id] ?: file.remote.uploadedSize
-            val delta = (file.remote.uploadedSize - previousBytes).coerceAtLeast(0L)
-            val speed = if (elapsed >= 700L) delta * 1000L / elapsed else 0L
-            if (elapsed >= 700L) { uploadSampleAt[file.id] = now; uploadSampleBytes[file.id] = file.remote.uploadedSize }
-            val eta = if (speed > 0L && total > file.remote.uploadedSize) (total - file.remote.uploadedSize) / speed else null
-            runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
-            updateTransferHistory(historyId, progress = progress,
-                transferredBytes = file.remote.uploadedSize, totalBytes = total,
-                speedBytesPerSecond = speed, etaSeconds = eta)
-            mutableState.value = mutableState.value.copy(
-                isUploadingFile = true, uploadProgress = progress,
-                uploadMessage = "Mengunggah " + (pendingUploadPaths[file.id]?.name ?: "file") + "… " + progress + "%"
-            )
+        runCatching {
+            val remote = file.remote ?: return
+            val total = file.size.coerceAtLeast(file.expectedSize).coerceAtLeast(1L)
+            val uploadedSize = remote.uploadedSize.coerceAtLeast(0L)
+            val progress = ((uploadedSize * 100L) / total).toInt().coerceIn(0, 100)
+            if (remote.isUploadingCompleted || (uploadedSize >= total && !remote.isUploadingActive)) {
+                updateTransferHistory(historyId, progress = 100, transferredBytes = total, totalBytes = total,
+                    message = "Upload 100%. Menyimpan file ke channel…")
+                completeUploadFile(file)
+            } else {
+                pendingUploadHistoryIds[file.id]?.let { updateTransferHistory(it, progress = progress, message = "Mengunggah file ke iOCLOUD… $progress%") }
+                val now = System.currentTimeMillis()
+                val previousAt = uploadSampleAt[file.id] ?: now
+                val elapsed = (now - previousAt).coerceAtLeast(1L)
+                val previousBytes = uploadSampleBytes[file.id] ?: uploadedSize
+                val delta = (uploadedSize - previousBytes).coerceAtLeast(0L)
+                val speed = if (elapsed >= 700L) delta * 1000L / elapsed else 0L
+                if (elapsed >= 700L) { uploadSampleAt[file.id] = now; uploadSampleBytes[file.id] = uploadedSize }
+                val eta = if (speed > 0L && total > uploadedSize) (total - uploadedSize) / speed else null
+                runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
+                updateTransferHistory(historyId, progress = progress,
+                    transferredBytes = uploadedSize, totalBytes = total,
+                    speedBytesPerSecond = speed, etaSeconds = eta)
+                mutableState.value = mutableState.value.copy(
+                    isUploadingFile = true, uploadProgress = progress,
+                    uploadMessage = "Mengunggah " + (pendingUploadPaths[file.id]?.name ?: "file") + "… " + progress + "%"
+                )
+            }
+        }.onFailure { error ->
+            Log.e("iOCLOUD-TDLib", "Upload progress handler gagal (fileId=${file.id})", error)
+            updateTransferHistory(historyId, status = "PAUSED",
+                message = "Upload terhenti karena data progres tidak valid (${error.javaClass.simpleName}). File sumber tetap disimpan; tekan Lanjutkan.")
         }
     }
 
@@ -2498,15 +2510,53 @@ object TelegramEngine {
     }
 
     private fun toCloudFileRecord(message: TdApi.Message): CloudFileRecord? {
-        val (media, thumbnailId) = when (val content = message.content) {
-            is TdApi.MessageDocument -> Triple(content.document.document, content.document.fileName.ifBlank { "file_" + message.id }, content.document.mimeType.ifBlank { "application/octet-stream" }) to content.document.thumbnail?.file?.id
-            is TdApi.MessageVideo -> Triple(content.video.video, content.video.fileName.ifBlank { "video_" + message.id + ".mp4" }, content.video.mimeType.ifBlank { "video/mp4" }) to content.video.thumbnail?.file?.id
-            is TdApi.MessageAudio -> Triple(content.audio.audio, content.audio.fileName.ifBlank { listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "audio_" + message.id } }, content.audio.mimeType.ifBlank { "audio/mpeg" }) to content.audio.albumCoverThumbnail?.file?.id
-            is TdApi.MessageAnimation -> Triple(content.animation.animation, content.animation.fileName.ifBlank { "animation_" + message.id + ".mp4" }, content.animation.mimeType.ifBlank { "video/mp4" }) to content.animation.thumbnail?.file?.id
-            is TdApi.MessageVoiceNote -> Triple(content.voiceNote.voice, "voice_" + message.id + ".ogg", content.voiceNote.mimeType.ifBlank { "audio/ogg" }) to null
-            is TdApi.MessageVideoNote -> Triple(content.videoNote.video, "video_note_" + message.id + ".mp4", "video/mp4") to content.videoNote.thumbnail?.file?.id
+        val content = message.content ?: return null
+        val (file, name, mimeType, thumbnailId) = when (content) {
+            is TdApi.MessageDocument -> {
+                val doc = content.document ?: return null
+                val file = doc.document ?: return null
+                Quadruple(file, doc.fileName?.takeIf { it.isNotBlank() } ?: ("file_" + message.id),
+                    doc.mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream",
+                    doc.thumbnail?.file?.id)
+            }
+            is TdApi.MessageVideo -> {
+                val video = content.video ?: return null
+                val file = video.video ?: return null
+                Quadruple(file, video.fileName?.takeIf { it.isNotBlank() } ?: ("video_" + message.id + ".mp4"),
+                    video.mimeType?.takeIf { it.isNotBlank() } ?: "video/mp4",
+                    video.thumbnail?.file?.id)
+            }
+            is TdApi.MessageAudio -> {
+                val audio = content.audio ?: return null
+                val file = audio.audio ?: return null
+                val title = listOf(audio.performer, audio.title)
+                    .mapNotNull { it?.takeIf(String::isNotBlank) }
+                    .joinToString(" - ")
+                Quadruple(file, audio.fileName?.takeIf { it.isNotBlank() } ?: title.ifBlank { "audio_" + message.id },
+                    audio.mimeType?.takeIf { it.isNotBlank() } ?: "audio/mpeg",
+                    audio.albumCoverThumbnail?.file?.id)
+            }
+            is TdApi.MessageAnimation -> {
+                val animation = content.animation ?: return null
+                val file = animation.animation ?: return null
+                Quadruple(file, animation.fileName?.takeIf { it.isNotBlank() } ?: ("animation_" + message.id + ".mp4"),
+                    animation.mimeType?.takeIf { it.isNotBlank() } ?: "video/mp4",
+                    animation.thumbnail?.file?.id)
+            }
+            is TdApi.MessageVoiceNote -> {
+                val voice = content.voiceNote ?: return null
+                val file = voice.voice ?: return null
+                Quadruple(file, "voice_" + message.id + ".ogg",
+                    voice.mimeType?.takeIf { it.isNotBlank() } ?: "audio/ogg", null)
+            }
+            is TdApi.MessageVideoNote -> {
+                val note = content.videoNote ?: return null
+                val file = note.video ?: return null
+                Quadruple(file, "video_note_" + message.id + ".mp4", "video/mp4", note.thumbnail?.file?.id)
+            }
             is TdApi.MessageSticker -> {
-                val sticker = content.sticker
+                val sticker = content.sticker ?: return null
+                val file = sticker.sticker ?: return null
                 val extension = when (sticker.format) {
                     is TdApi.StickerFormatWebp -> ".webp"
                     is TdApi.StickerFormatTgs -> ".tgs"
@@ -2519,37 +2569,40 @@ object TelegramEngine {
                     is TdApi.StickerFormatWebm -> "video/webm"
                     else -> "application/octet-stream"
                 }
-                Triple(sticker.sticker, "sticker_" + message.id + extension, mime) to sticker.thumbnail?.file?.id
+                Quadruple(file, "sticker_" + message.id + extension, mime, sticker.thumbnail?.file?.id)
             }
             is TdApi.MessagePhoto -> {
-                val sizes = content.photo.sizes
+                val photo = content.photo ?: return null
+                val sizes = photo.sizes?.filterNotNull().orEmpty()
                 val photoFile = sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo ?: return null
-                val thumb = sizes.filter { it.photo.id != photoFile.id }.minByOrNull { it.width.toLong() * it.height.toLong() }?.photo?.id
-                Triple(photoFile, "photo_" + message.id + ".jpg", "image/jpeg") to thumb
+                val thumb = sizes.filter { it.photo?.id != photoFile.id }
+                    .minByOrNull { it.width.toLong() * it.height.toLong() }?.photo?.id
+                Quadruple(photoFile, "photo_" + message.id + ".jpg", "image/jpeg", thumb)
             }
             else -> return null
         }
-        val file = media.first
         if (file.id <= 0) return null
         return CloudFileRecord(
             id = "telegram:" + message.chatId + ":" + message.id,
             telegramMessageId = message.id,
-            fileName = media.second,
-            mimeType = media.third,
+            fileName = name,
+            mimeType = mimeType,
             sizeBytes = file.size.coerceAtLeast(0L),
             telegramFileId = file.id,
             thumbnailFileId = thumbnailId?.takeIf { it > 0 && it != file.id },
-            durationSeconds = when (val content = message.content) {
-                is TdApi.MessageVideo -> content.video.duration.takeIf { it > 0 }
-                is TdApi.MessageAudio -> content.audio.duration.takeIf { it > 0 }
-                is TdApi.MessageAnimation -> content.animation.duration.takeIf { it > 0 }
-                is TdApi.MessageVoiceNote -> content.voiceNote.duration.takeIf { it > 0 }
-                is TdApi.MessageVideoNote -> content.videoNote.duration.takeIf { it > 0 }
+            durationSeconds = when (content) {
+                is TdApi.MessageVideo -> content.video?.duration?.takeIf { it > 0 }
+                is TdApi.MessageAudio -> content.audio?.duration?.takeIf { it > 0 }
+                is TdApi.MessageAnimation -> content.animation?.duration?.takeIf { it > 0 }
+                is TdApi.MessageVoiceNote -> content.voiceNote?.duration?.takeIf { it > 0 }
+                is TdApi.MessageVideoNote -> content.videoNote?.duration?.takeIf { it > 0 }
                 else -> null
             },
             createdAt = message.date.toLong()
         )
     }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private fun saveConnectedChannel(chatId: Long) {
         val context = appContext
