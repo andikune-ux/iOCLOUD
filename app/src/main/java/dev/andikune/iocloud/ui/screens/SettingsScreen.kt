@@ -146,8 +146,9 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     when (telegramState.stage) {
                         TelegramEngine.AuthStage.READY -> {
                             val profileStatusColor = when {
-                                !telegramState.networkConnected || !telegramState.channelConnected ->
-                                    MaterialTheme.colorScheme.tertiary
+                                !telegramState.networkConnected -> Color(0xFFE04444)
+                                !telegramState.channelConnected || telegramState.isSyncingFiles ||
+                                    !telegramState.initialFileSyncComplete -> Color(0xFFE0A32E)
                                 else -> Color(0xFF2EAD65)
                             }
                             Surface(
