@@ -2,7 +2,7 @@ import java.util.Properties
 
 // Force Robolectric SDK artifacts to resolve from Maven Central in CI.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2/")
 }
 
 plugins {
