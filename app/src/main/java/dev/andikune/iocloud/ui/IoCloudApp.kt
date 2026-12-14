@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
+import dev.andikune.iocloud.data.storage.TrashCleanupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
@@ -61,6 +62,7 @@ fun IoCloudApp() {
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
     val telegramState by TelegramEngine.state.collectAsState()
     LaunchedEffect(context) {
+        TrashCleanupScheduler.ensureScheduled(context)
         TelegramEngine.connect(context)
     }
     LaunchedEffect(telegramState.stage, telegramState.channelConnected, telegramState.initialFileSyncComplete) {
