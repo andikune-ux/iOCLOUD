@@ -35,7 +35,6 @@ import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
 import dev.andikune.iocloud.ui.screens.StartupSyncScreen
 import dev.andikune.iocloud.ui.screens.TransferScreen
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -129,14 +128,20 @@ fun IoCloudApp() {
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
-                                        navController.navigate(destination.route) {
-                                            // Menu utama adalah tujuan tingkat atas, bukan riwayat halaman.
-                                            // Kembali ke Beranda terlebih dahulu agar perpindahan tab
-                                            // selalu deterministik dari Beranda, File, Transfer, dan Pengaturan.
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                inclusive = false
+                                        if (destination.route == "home") {
+                                            // Ikon Beranda selalu kembali ke instance Beranda yang sudah ada.
+                                            navController.popBackStack("home", inclusive = false)
+                                        } else {
+                                            // Bersihkan halaman/menu sebelumnya dari atas Beranda,
+                                            // lalu buka tujuan utama yang dipilih tanpa memulihkan stack lama.
+                                            navController.navigate(destination.route) {
+                                                popUpTo("home") {
+                                                    inclusive = false
+                                                    saveState = false
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = false
                                             }
-                                            launchSingleTop = true
                                         }
                                     },
                                     icon = { Icon(destination.icon, contentDescription = destination.label) },
