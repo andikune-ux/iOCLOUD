@@ -1970,6 +1970,20 @@ object TelegramEngine {
         syncTransferForegroundNotification()
     }
 
+    /**
+     * Removes history records only. Staged upload sources, download destinations,
+     * and Telegram messages/files are intentionally left untouched.
+     * Active transfers remain protected until they stop.
+     */
+    @Synchronized
+    fun removeTransferHistory(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val context = appContext ?: return
+        val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
+        val retained = readTransferHistory().filterNot { it.id in ids && it.status != "RUNNING" }
+        persistTransferHistory(prefs, retained)
+    }
+
     private fun readTransferHistory(): List<TransferHistoryItem> {
         val context = appContext ?: return emptyList()
         val prefs = context.getSharedPreferences("iocloud_transfer_history_v1", Context.MODE_PRIVATE)
