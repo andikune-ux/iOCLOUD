@@ -1350,7 +1350,7 @@ object TelegramEngine {
         val snapshot = mutableState.value
         val record = snapshot.channelFiles.firstOrNull { it.id == fileId } ?: return
         val thumbnailId = record.thumbnailFileId ?: return
-        if (!snapshot.channelConnected || pendingThumbnailFiles.containsKey(thumbnailId)) return
+        if (!snapshot.channelConnected) return
         val context = appContext ?: return
         val directory = File(context.cacheDir, "iocloud/thumbnails")
         if (!directory.exists() && !directory.mkdirs()) return
