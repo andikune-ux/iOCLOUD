@@ -109,7 +109,8 @@ object TelegramEngine {
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, File>>()
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
-    private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String?>()
+    // ConcurrentHashMap rejects null values. Never store a null folder id here.
+    private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val uploadFinalizationTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -1221,7 +1222,8 @@ object TelegramEngine {
         }
         pendingUploadPaths[file.id] = localFile
         pendingUploadHistoryIds[file.id] = historyId
-        pendingUploadFolderIds[file.id] = folderId
+        if (folderId != null) pendingUploadFolderIds[file.id] = folderId
+        else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = safeName
         uploadPreparationIds.remove(historyId)
         val remote = file.remote
@@ -1705,7 +1707,8 @@ object TelegramEngine {
     private fun registerUploadFile(historyId: String, item: TransferHistoryItem, localFile: File, file: TdApi.File) {
         pendingUploadPaths[file.id] = localFile
         pendingUploadHistoryIds[file.id] = historyId
-        pendingUploadFolderIds[file.id] = item.folderId
+        if (item.folderId != null) pendingUploadFolderIds[file.id] = item.folderId
+        else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = item.fileName
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
