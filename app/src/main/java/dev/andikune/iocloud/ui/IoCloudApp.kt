@@ -29,6 +29,8 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.andikune.iocloud.ui.screens.FilesScreen
@@ -71,7 +73,7 @@ fun IoCloudApp() {
                 tonalElevation = 2.dp
             ) {
                 destinations.forEach { destination ->
-                    val selected = currentRoute == destination.route
+                    val selected = currentRoute == destination.route || (destination.route == "files" && currentRoute?.startsWith("files/") == true)
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -100,8 +102,11 @@ fun IoCloudApp() {
             startDestination = "home",
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("home") { HomeScreen(developerModeEnabled = developerModeEnabled, onOpenFiles = { navController.navigate("files") }, onOpenSettings = { navController.navigate("settings") }) }
+            composable("home") { HomeScreen(developerModeEnabled = developerModeEnabled, onOpenFiles = { navController.navigate("files") }, onOpenCategory = { category -> navController.navigate("files/$category") }, onOpenSettings = { navController.navigate("settings") }) }
             composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
+            composable("files/{category}", arguments = listOf(navArgument("category") { type = NavType.StringType })) { entry ->
+                FilesScreen(developerModeEnabled = developerModeEnabled, initialCategory = entry.arguments?.getString("category") ?: "Semua")
+            }
             composable("transfer") { TransferScreen(developerModeEnabled = developerModeEnabled) }
             composable("settings") { SettingsScreen(developerModeEnabled = developerModeEnabled, onDeveloperModeChanged = { enabled ->
                 DeveloperModePreferences.setEnabled(context, enabled)
