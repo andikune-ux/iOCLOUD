@@ -180,14 +180,17 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                     text = { Text("Folder baru") }
                 )
                 ExtendedFloatingActionButton(
-                    onClick = {
-                        showFileActions = false
-                        pendingUploadFolderId = selectedFolderId
-                        uploadPicker.launch(arrayOf("*/*"))
-                    },
-                    icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
                     text = { Text("Upload file") },
-                    enabled = telegram.channelConnected
+                    icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
+                    onClick = {
+                        if (telegram.channelConnected) {
+                            showFileActions = false
+                            pendingUploadFolderId = selectedFolderId
+                            uploadPicker.launch(arrayOf("*/*"))
+                        }
+                    },
+                    containerColor = if (telegram.channelConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (telegram.channelConnected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
