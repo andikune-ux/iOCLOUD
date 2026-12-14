@@ -35,7 +35,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -200,7 +200,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 enabled = !telegramState.isSyncingFiles
             ) {
                 Icon(
-                    Icons.Outlined.Refresh,
+                    Icons.Outlined.Sync,
                     contentDescription = "Sinkronisasi Telegram",
                     modifier = Modifier.rotate(if (telegramState.isSyncingFiles) syncRotation else 0f),
                     tint = if (telegramState.isSyncingFiles) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
