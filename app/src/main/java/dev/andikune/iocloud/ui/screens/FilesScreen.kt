@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 fun FilesScreen(developerModeEnabled: Boolean) {
     var query by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
+    var showFileActions by remember { mutableStateOf(false) }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var folderDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<VirtualFolder?>(null) }
@@ -57,6 +59,7 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     }
 
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp))
     { 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -70,6 +73,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                         onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
                         enabled = telegram.channelConnected && !telegram.isSyncingFiles
                     ) { Text("Lanjutkan riwayat") }
+                }
+                IconButton(onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "Sampah", tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(
                     onClick = { TelegramEngine.refreshChannelFiles() },
@@ -85,17 +91,10 @@ fun FilesScreen(developerModeEnabled: Boolean) {
         if (telegram.hasMoreHistory) {
             Text("Masih ada riwayat lama yang belum diperiksa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !showTrash, onClick = { showTrash = false; selectedFolderId = null }, label = { Text("Semua file") })
-            FilterChip(selected = showTrash, onClick = { showTrash = true; selectedFolderId = null }, label = { Text("Sampah (" + telegram.channelFiles.count { it.deletedAt != null } + ")") })
+        if (!showTrash) {
+            FilterChip(selected = true, onClick = { selectedFolderId = null }, label = { Text("Semua file") })
         }
         if (!showTrash) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { editingFolder = null; folderName = ""; folderDialog = true }) {
-                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
-                    Text(" Folder baru")
-                }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -113,20 +112,8 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = {
-                    pendingUploadFolderId = if (showTrash) null else selectedFolderId
-                    uploadPicker.launch(arrayOf("*/*"))
-                },
-                enabled = telegram.channelConnected && !showTrash
-            ) {
-                Icon(Icons.Outlined.CloudUpload, contentDescription = null)
-                Text(" Upload file")
-            }
-            if (telegram.isUploadingFile) {
-                Text(telegram.uploadProgress.toString() + "%", style = MaterialTheme.typography.labelMedium)
-            }
+        if (telegram.isUploadingFile) {
+            Text(telegram.uploadProgress.toString() + "%", style = MaterialTheme.typography.labelMedium)
         }
         if (telegram.downloadMessage.isNotBlank()) {
             Text(telegram.downloadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -152,7 +139,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             Text(if (showTrash) "Sampah" else "Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
             Text(visibleFiles.size.toString() + " file", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (telegram.isSyncingFiles || (telegram.channelConnected && telegram.syncMessage.isNotBlank())) {
+        if ((telegram.isSyncingFiles || (telegram.channelConnected && telegram.syncMessage.isNotBlank())) &&
+            !telegram.syncMessage.startsWith("Pemindaian awal selesai.", ignoreCase = true)
+        ) {
             Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!telegram.channelConnected) {
@@ -177,6 +166,39 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                 }
             }
         }
+    }
+    Column(
+        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (showFileActions) {
+            if (!showTrash) {
+                ExtendedFloatingActionButton(
+                    onClick = { showFileActions = false; editingFolder = null; folderName = ""; folderDialog = true },
+                    icon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                    text = { Text("Folder baru") }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        showFileActions = false
+                        pendingUploadFolderId = selectedFolderId
+                        uploadPicker.launch(arrayOf("*/*"))
+                    },
+                    icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
+                    text = { Text("Upload file") },
+                    enabled = telegram.channelConnected
+                )
+            }
+        }
+        FloatingActionButton(
+            onClick = { showFileActions = !showFileActions },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Icon(if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder")
+        }
+    }
     }
 
     telegram.previewImagePath?.let { previewPath ->
