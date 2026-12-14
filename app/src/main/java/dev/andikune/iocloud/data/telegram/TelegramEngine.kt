@@ -949,6 +949,15 @@ object TelegramEngine {
         uris.distinct().forEach { uploadFile(it, folderId) }
     }
 
+    private fun pauseUploadPreparation(historyId: String, message: String) {
+        uploadPreparationIds.remove(historyId)
+        updateTransferHistory(historyId, status = "PAUSED", message = message)
+        mutableState.value = mutableState.value.copy(
+            isUploadingFile = pendingUploadPaths.isNotEmpty() || uploadPreparationIds.isNotEmpty(),
+            uploadMessage = message
+        )
+    }
+
     private fun isUploadSessionReady(activeClient: Client, expectedChatId: Long?): Boolean {
         val snapshot = mutableState.value
         return client === activeClient &&
@@ -1044,7 +1053,7 @@ object TelegramEngine {
                 }
                 val localFile = stagedFile!!
                 if (!isUploadSessionReady(verifiedClient, verifiedChatId)) {
-                    updateTransferHistory(historyId, status = "PAUSED", message = "Koneksi Telegram berubah saat menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
+                    pauseUploadPreparation(historyId, "Koneksi Telegram berubah saat menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
                     return@execute
                 }
                 verifiedClient.send(TdApi.GetChat(verifiedChatId)) { chatResult ->
@@ -1069,7 +1078,7 @@ object TelegramEngine {
         result: TdApi.Object
     ) {
         if (!isUploadSessionReady(activeClient, chatId)) {
-            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi Telegram berubah sebelum upload dimulai. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
+            pauseUploadPreparation(historyId, "Sesi Telegram berubah sebelum upload dimulai. File sumber tetap disimpan; tekan Lanjutkan setelah terhubung.")
             return
         }
         val status = readTransferHistory().firstOrNull { it.id == historyId }?.status
@@ -1088,12 +1097,13 @@ object TelegramEngine {
             return
         }
         verifyPublishPermission(chatId) { allowed ->
-            handleUploadPermissionResult(activeClient, historyId, localFile, folderId, safeName, allowed)
+            handleUploadPermissionResult(activeClient, chatId, historyId, localFile, folderId, safeName, allowed)
         }
     }
 
     private fun handleUploadPermissionResult(
         activeClient: Client,
+        chatId: Long,
         historyId: String,
         localFile: File,
         folderId: String?,
@@ -1110,8 +1120,8 @@ object TelegramEngine {
             finishUploadCancelled(historyId)
             return
         }
-        if (!isUploadSessionReady(activeClient, mutableState.value.channelChatId)) {
-            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi atau channel Telegram berubah sebelum pengiriman. File sumber tetap disimpan; tekan Lanjutkan.")
+        if (!isUploadSessionReady(activeClient, chatId)) {
+            pauseUploadPreparation(historyId, "Sesi atau channel Telegram berubah sebelum pengiriman. File sumber tetap disimpan; tekan Lanjutkan.")
             return
         }
         if (!allowed) {
@@ -1135,7 +1145,7 @@ object TelegramEngine {
         result: TdApi.Object
     ) {
         if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
-            updateTransferHistory(historyId, status = "PAUSED", message = "Sesi Telegram berubah saat TDLib menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan.")
+            pauseUploadPreparation(historyId, "Sesi Telegram berubah saat TDLib menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan.")
             return
         }
         val file = result as? TdApi.File
