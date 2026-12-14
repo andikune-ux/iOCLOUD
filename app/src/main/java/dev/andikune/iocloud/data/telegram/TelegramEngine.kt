@@ -357,7 +357,7 @@ object TelegramEngine {
             if (update.chatId == mutableState.value.channelChatId) {
                 runCatching {
                     val index = localIndex()
-                    update.messageIds.forEach(index::removeMessageFromChannel)
+                    update.messageIds.forEach { messageId -> index.removeMessageFromChannel(messageId) }
                     publishLocalIndex(index, "Indeks diperbarui mengikuti penghapusan pesan di channel.")
                 }.onFailure { error ->
                     mutableState.value = mutableState.value.copy(
@@ -883,8 +883,14 @@ object TelegramEngine {
             val message = result as? TdApi.Message ?: return@send
             runCatching {
                 val index = localIndex()
+                val text = (message.content as? TdApi.MessageText)?.text?.text
+                val metadata = text?.let(ChannelMetadataEvent::parse)
                 val record = toCloudFileRecord(message)
-                if (record != null) index.upsert(record) else index.removeMessageFromChannel(messageId)
+                when {
+                    metadata != null -> index.applyRemoteEvent(metadata)
+                    record != null -> index.upsert(record)
+                    else -> index.removeMessageFromChannel(messageId)
+                }
                 publishLocalIndex(index, "Perubahan media channel berhasil disinkronkan.")
             }.onFailure { error ->
                 Log.e("iOCLOUD-Sync", "Gagal memperbarui pesan channel " + messageId, error)
