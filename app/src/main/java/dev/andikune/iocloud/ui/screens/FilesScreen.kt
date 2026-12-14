@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
@@ -24,6 +25,9 @@ import androidx.compose.material3.*
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
+import androidx.compose.ui.clickable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,6 +41,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     var query by remember { mutableStateOf("") }
     var showTrash by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedFileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val scope = rememberCoroutineScope()
     var selectedCategory by remember { mutableStateOf("Semua") }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var folderDialog by remember { mutableStateOf(false) }
@@ -50,6 +57,10 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) TelegramEngine.uploadFiles(uris, pendingUploadFolderId)
         pendingUploadFolderId = null
+    }
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedFileIds = emptySet()
     }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId, selectedCategory) {
         telegram.channelFiles.filter { file ->
@@ -84,8 +95,45 @@ fun FilesScreen(developerModeEnabled: Boolean) {
                         enabled = telegram.channelConnected && !telegram.isSyncingFiles
                     ) { Text("Lanjutkan riwayat") }
                 }
-                IconButton(onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false }) {
+                IconButton(onClick = { showTrash = !showTrash; selectedFolderId = null; showFileActions = false; selectionMode = false; selectedFileIds = emptySet() }) {
                     Icon(Icons.Outlined.Delete, contentDescription = "Sampah", tint = if (showTrash) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(
+                    onClick = {
+                        if (!selectionMode) {
+                            selectionMode = true
+                            selectedFileIds = emptySet()
+                        } else {
+                            selectedFileIds = visibleFiles.map { it.id }.toSet()
+                        }
+                    },
+                    enabled = !showTrash && visibleFiles.isNotEmpty()
+                ) {
+                    Icon(Icons.Outlined.SelectAll, contentDescription = if (selectionMode) "Pilih semua file" else "Pilih banyak file")
+                }
+                if (selectionMode && selectedFileIds.isNotEmpty()) {
+                    IconButton(onClick = {
+                        val ids = selectedFileIds.toList()
+                        ids.forEach(TelegramEngine::moveFileToTrash)
+                        selectedFileIds = emptySet()
+                        selectionMode = false
+                    }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Pindahkan file terpilih ke sampah")
+                    }
+                    IconButton(onClick = {
+                        val ids = selectedFileIds.toList()
+                        selectionMode = false
+                        selectedFileIds = emptySet()
+                        scope.launch {
+                            ids.forEach { id ->
+                                while (TelegramEngine.state.value.isDownloadingFile) delay(250)
+                                TelegramEngine.downloadFile(id)
+                                while (TelegramEngine.state.value.isDownloadingFile) delay(300)
+                            }
+                        }
+                    }, enabled = telegram.channelConnected && !telegram.isDownloadingFile) {
+                        Icon(Icons.Outlined.Download, contentDescription = "Unduh file terpilih")
+                    }
                 }
                 IconButton(
                     onClick = { TelegramEngine.refreshChannelFiles() },
@@ -175,6 +223,9 @@ fun FilesScreen(developerModeEnabled: Boolean) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visibleFiles, key = { it.id }) { file ->
                     FileRow(file, showTrash,
+                        selectionMode = selectionMode,
+                        selected = file.id in selectedFileIds,
+                        onSelect = { selected -> selectedFileIds = if (selected) selectedFileIds + file.id else selectedFileIds - file.id },
                         onTrash = { TelegramEngine.moveFileToTrash(file.id) },
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
@@ -298,6 +349,9 @@ private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
 private fun FileRow(
     file: CloudFileRecord,
     inTrash: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onSelect: (Boolean) -> Unit,
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
@@ -319,9 +373,16 @@ private fun FileRow(
         file.mimeType.startsWith("audio/") -> Icons.Outlined.MusicNote
         else -> Icons.Outlined.Description
     }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(
+        Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (selectionMode && !inTrash) {
+                    Checkbox(checked = selected, onCheckedChange = onSelect)
+                }
                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     if (thumbnailBitmap != null) {
                         Image(
@@ -349,7 +410,9 @@ private fun FileRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (inTrash) {
+                if (selectionMode && !inTrash) {
+                    Text(if (selected) "Dipilih" else "Ketuk untuk memilih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (inTrash) {
                     IconButton(onClick = onRestore, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Outlined.Restore, contentDescription = "Pulihkan")
                     }
