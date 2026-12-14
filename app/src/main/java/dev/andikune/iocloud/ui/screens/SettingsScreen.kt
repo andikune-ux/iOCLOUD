@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
+import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import androidx.compose.material3.Switch
 
 import androidx.compose.foundation.Image
@@ -93,8 +94,10 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             onDismissRequest = { showLogoutConfirmation = false },
             title = { Text("Logout akun Telegram?") },
             text = {
-                Text(
-                    "Sesi akun ini akan benar-benar diakhiri dari iOCLOUD. File yang sudah tersimpan di channel Telegram tetap berada di akun Telegram. Untuk memakai akun lain, hubungkan kembali setelah logout selesai."
+                DeveloperSelectableText(
+                    text = "Sesi akun ini akan benar-benar diakhiri dari iOCLOUD. File yang sudah tersimpan di channel Telegram tetap berada di akun Telegram. Untuk memakai akun lain, hubungkan kembali setelah logout selesai.",
+                    enabled = developerModeEnabled,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
