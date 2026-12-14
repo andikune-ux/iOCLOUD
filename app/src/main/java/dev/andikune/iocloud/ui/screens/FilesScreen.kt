@@ -283,6 +283,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         }
     }
     }
+    }
 
     telegram.previewImagePath?.let { previewPath ->
         MediaPreviewDialog(
@@ -342,7 +343,6 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { DeveloperSelectionContainer(developerModeEnabled) { Text("Batal") } } }
         )
-    }
     }
 }
 
