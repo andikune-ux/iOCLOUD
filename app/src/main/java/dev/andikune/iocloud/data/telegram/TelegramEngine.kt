@@ -212,6 +212,7 @@ object TelegramEngine {
         )
         try {
             val generation = ++clientGeneration
+            authorizationReadyGeneration = -1L
             client = Client.create(
                 { update -> handleUpdate(update, generation) },
                 { error -> handleClientException(generation, "Kesalahan inisialisasi TDLib", error) },
@@ -409,6 +410,7 @@ object TelegramEngine {
                 closeTimeout = null
                 client = null
                 clientGeneration++
+                authorizationReadyGeneration = -1L
                 currentUserId = null
                 pendingProfilePhotoFiles.clear()
                 val completedLogout = logoutInProgress
@@ -962,6 +964,8 @@ object TelegramEngine {
         val snapshot = mutableState.value
         return client === activeClient &&
             snapshot.stage == AuthStage.READY &&
+            authorizationReadyGeneration == clientGeneration &&
+            !logoutInProgress &&
             snapshot.networkConnected &&
             snapshot.channelConnected &&
             expectedChatId != null &&
@@ -1130,23 +1134,31 @@ object TelegramEngine {
             return
         }
         mutableState.value = mutableState.value.copy(uploadMessage = "Mengirim " + safeName + " ke iOCLOUD…")
-        activeClient.send(TdApi.PreliminaryUploadFile(
-            TdApi.InputFileLocal(localFile.absolutePath), TdApi.FileTypeDocument(), 32
-        )) { result ->
-            handleUploadStartResult(activeClient, historyId, localFile, folderId, safeName, result)
+        runCatching {
+            activeClient.send(TdApi.PreliminaryUploadFile(
+                TdApi.InputFileLocal(localFile.absolutePath), TdApi.FileTypeDocument(), 32
+            )) { result ->
+                handleUploadStartResult(activeClient, chatId, historyId, localFile, folderId, safeName, result)
+            }
+        }.onFailure { error ->
+            pauseUploadPreparation(
+                historyId,
+                "TDLib menolak memulai upload (${error.javaClass.simpleName}): ${error.localizedMessage ?: "kesalahan internal"}. File sumber tetap disimpan; tekan Lanjutkan."
+            )
         }
     }
 
     private fun handleUploadStartResult(
         activeClient: Client,
+        chatId: Long,
         historyId: String,
         localFile: File,
         folderId: String?,
         safeName: String,
         result: TdApi.Object
     ) {
-        if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
-            pauseUploadPreparation(historyId, "Sesi Telegram berubah saat TDLib menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan.")
+        if (!isUploadSessionReady(activeClient, chatId)) {
+            pauseUploadPreparation(historyId, "Sesi Telegram atau channel berubah saat TDLib menyiapkan file. File sumber tetap disimpan; tekan Lanjutkan.")
             return
         }
         val file = result as? TdApi.File
@@ -1575,7 +1587,8 @@ object TelegramEngine {
             return
         }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
-        activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
+        runCatching {
+            activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
             val message = result as? TdApi.Message
             if (uploadFinalizationTokens[file.id] != finalizationToken) {
                 // A pause/cancel/resume invalidated this callback. Never let an old send
@@ -1633,6 +1646,15 @@ object TelegramEngine {
                 speedBytesPerSecond = 0L, etaSeconds = 0L, cloudFileId = record.id,
                 fileName = record.fileName, message = "Upload berhasil: " + record.fileName)
             refreshChannelFiles()
+            }
+        }.onFailure { error ->
+            uploadFinalizationTokens.remove(file.id, finalizationToken)
+            finalizingUploadFileIds.remove(file.id)
+            updateTransferHistory(
+                historyId,
+                status = "PAUSED",
+                message = "File sudah diunggah sementara, tetapi TDLib gagal menyimpan pesan ke channel (${error.javaClass.simpleName}). File lokal dipertahankan; tekan Lanjutkan."
+            )
         }
     }
 
