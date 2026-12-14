@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -46,7 +45,13 @@ fun DeveloperSelectionToastHost(
                 .widthIn(max = 360.dp)
                 .clipToBounds()
         ) {
-            DeveloperSelectionContainer(enabled = enabled) {
+            DeveloperSelectableText(
+                text = message,
+                enabled = enabled,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            /*
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.inverseSurface,
