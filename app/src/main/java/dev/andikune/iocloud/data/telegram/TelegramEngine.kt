@@ -991,6 +991,7 @@ object TelegramEngine {
             )
             return
         }
+        val uploadContext = context ?: return
         val verifiedClient = activeClient ?: return
         val verifiedChatId = chatId ?: return
         if (folderId != null && !runCatching { localIndex().folders().any { it.id == folderId } }.getOrDefault(false)) {
@@ -1006,7 +1007,7 @@ object TelegramEngine {
         uploadPreparationExecutor.execute {
             var stagedFile: File? = null
             try {
-                val resolver = context.contentResolver
+                val resolver = uploadContext.contentResolver
                 var displayName = "file_" + System.currentTimeMillis()
                 var declaredSize = -1L
                 resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -1020,7 +1021,7 @@ object TelegramEngine {
                 val safeName = displayName.substringAfterLast('/').take(180).ifBlank { "file_" + System.currentTimeMillis() }
                 updateTransferHistory(historyId, fileName = safeName, message = "Menyiapkan $safeName…", totalBytes = declaredSize)
                 require(declaredSize < 0L || declaredSize <= MAX_UPLOAD_BYTES) { "File melebihi batas unggah 2 GB." }
-                val staging = File(context.filesDir, "iocloud/uploads")
+                val staging = File(uploadContext.filesDir, "iocloud/uploads")
                 check(staging.exists() || staging.mkdirs()) { "Folder sementara upload gagal dibuat." }
                 stagedFile = File(staging, UUID.randomUUID().toString() + "_" + safeName)
                 val input = resolver.openInputStream(uri) ?: error("File tidak dapat dibaca dari perangkat.")
