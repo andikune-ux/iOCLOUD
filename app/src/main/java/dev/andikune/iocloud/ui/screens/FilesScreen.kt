@@ -8,7 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.widget.MediaController
-import android.widget.VideoView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
@@ -303,9 +304,11 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
     }
     }
 
-    telegram.previewImagePath?.let { previewPath ->
+    if (telegram.previewImagePath != null || telegram.previewVideoFileId != null) {
         MediaPreviewDialog(
-            path = previewPath,
+            path = telegram.previewImagePath.orEmpty(),
+            videoFileId = telegram.previewVideoFileId,
+            videoSizeBytes = telegram.previewVideoSizeBytes,
             mimeType = telegram.previewMimeType,
             fileName = telegram.previewFileName,
             onDismiss = { TelegramEngine.dismissImagePreview() },
@@ -500,6 +503,8 @@ private fun FileRow(
 @Composable
 private fun MediaPreviewDialog(
     path: String,
+    videoFileId: Int?,
+    videoSizeBytes: Long,
     mimeType: String,
     fileName: String,
     onDismiss: () -> Unit,
@@ -530,20 +535,73 @@ private fun MediaPreviewDialog(
                         } else Text("Gambar tidak dapat ditampilkan.")
                     }
                     mimeType.startsWith("video/") -> {
-                        var videoView by remember(path) { mutableStateOf<VideoView?>(null) }
+                        var ready by remember(videoFileId) { mutableStateOf(false) }
+                        var playing by remember(videoFileId) { mutableStateOf(false) }
+                        var playbackError by remember(videoFileId) { mutableStateOf(false) }
+                        val player = remember(videoFileId) { MediaPlayer() }
+                        val source = remember(videoFileId) {
+                            videoFileId?.let { TelegramEngine.createVideoMediaDataSource(it, videoSizeBytes) }
+                        }
                         AndroidView(
                             factory = { viewContext ->
-                                VideoView(viewContext).apply {
-                                    videoView = this
-                                    setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                                    setVideoPath(path)
-                                    setOnPreparedListener { it.isLooping = false; start() }
+                                SurfaceView(viewContext).apply {
+                                    holder.addCallback(object : SurfaceHolder.Callback {
+                                        override fun surfaceCreated(holder: SurfaceHolder) {
+                                            runCatching {
+                                                player.setDataSource(source ?: error("Sumber streaming tidak tersedia."))
+                                                player.setDisplay(holder)
+                                                player.setOnPreparedListener {
+                                                    ready = true
+                                                    it.start()
+                                                    playing = true
+                                                }
+                                                player.setOnErrorListener { _, _, _ ->
+                                                    playbackError = true
+                                                    ready = false
+                                                    playing = false
+                                                    true
+                                                }
+                                                player.prepareAsync()
+                                            }.onFailure { playbackError = true }
+                                        }
+                                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                            runCatching { player.setDisplay(null) }
+                                        }
+                                    })
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)
                         )
-                        DisposableEffect(path) {
-                            onDispose { runCatching { videoView?.stopPlayback() } }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                when {
+                                    playbackError -> "Streaming gagal. Periksa koneksi Telegram atau format video."
+                                    ready -> "Streaming aktif • ${formatBytes(videoSizeBytes)}"
+                                    else -> "Mengambil bagian awal video dari Telegram…"
+                                },
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Button(
+                                onClick = {
+                                    runCatching {
+                                        if (playing) player.pause() else player.start()
+                                        playing = !playing
+                                    }
+                                },
+                                enabled = ready && !playbackError
+                            ) {
+                                Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
+                                Text(if (playing) "Jeda" else "Putar")
+                            }
+                        }
+                        DisposableEffect(player, source) {
+                            onDispose {
+                                runCatching { player.stop() }
+                                runCatching { player.release() }
+                                runCatching { source?.close() }
+                            }
                         }
                     }
                     mimeType.startsWith("audio/") -> {
