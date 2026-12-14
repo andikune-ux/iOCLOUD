@@ -345,6 +345,28 @@ object TelegramEngine {
             }
             return
         }
+        if (update is TdApi.UpdateNewMessage) {
+            handleNewChannelMessage(update.message)
+            return
+        }
+        if (update is TdApi.UpdateMessageContent) {
+            refreshIndexedChannelMessage(update.chatId, update.messageId)
+            return
+        }
+        if (update is TdApi.UpdateDeleteMessages) {
+            if (update.chatId == mutableState.value.channelChatId) {
+                runCatching {
+                    val index = localIndex()
+                    update.messageIds.forEach(index::removeMessageFromChannel)
+                    publishLocalIndex(index, "Indeks diperbarui mengikuti penghapusan pesan di channel.")
+                }.onFailure { error ->
+                    mutableState.value = mutableState.value.copy(
+                        syncMessage = error.message ?: "Indeks penghapusan pesan gagal diperbarui."
+                    )
+                }
+            }
+            return
+        }
         if (update is TdApi.UpdateFile) {
             handleUploadFileUpdate(update.file)
             handleDownloadFileUpdate(update.file)
@@ -830,6 +852,50 @@ object TelegramEngine {
         }
     }
 
+    /** Indexes newly received channel messages without waiting for a manual refresh. */
+    private fun handleNewChannelMessage(message: TdApi.Message?) {
+        val chatId = mutableState.value.channelChatId ?: return
+        if (!mutableState.value.channelConnected || message == null || message.chatId != chatId) return
+        runCatching {
+            val index = localIndex()
+            val text = (message.content as? TdApi.MessageText)?.text?.text
+            val metadata = text?.let(ChannelMetadataEvent::parse)
+            if (metadata != null) {
+                index.applyRemoteEvent(metadata)
+            } else {
+                toCloudFileRecord(message)?.let(index::upsert)
+            }
+            publishLocalIndex(index, "Sinkronisasi real-time channel diperbarui.")
+        }.onFailure { error ->
+            Log.e("iOCLOUD-Sync", "Gagal mengindeks pesan channel " + message.id, error)
+            mutableState.value = mutableState.value.copy(
+                syncMessage = "Pesan baru diterima, tetapi indeks gagal diperbarui: " +
+                    (error.localizedMessage ?: error.javaClass.simpleName)
+            )
+        }
+    }
+
+    /** Re-reads a message when Telegram changes its media/content. */
+    private fun refreshIndexedChannelMessage(chatId: Long, messageId: Long) {
+        if (chatId != mutableState.value.channelChatId || !mutableState.value.channelConnected) return
+        val activeClient = client ?: return
+        activeClient.send(TdApi.GetMessage(chatId, messageId)) { result ->
+            val message = result as? TdApi.Message ?: return@send
+            runCatching {
+                val index = localIndex()
+                val record = toCloudFileRecord(message)
+                if (record != null) index.upsert(record) else index.removeMessageFromChannel(messageId)
+                publishLocalIndex(index, "Perubahan media channel berhasil disinkronkan.")
+            }.onFailure { error ->
+                Log.e("iOCLOUD-Sync", "Gagal memperbarui pesan channel " + messageId, error)
+                mutableState.value = mutableState.value.copy(
+                    syncMessage = "Perubahan pesan belum masuk ke indeks: " +
+                        (error.localizedMessage ?: error.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
     /**
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
@@ -941,9 +1007,15 @@ object TelegramEngine {
                 return@send
             }
 
-            val pageMessages = page.messages.orEmpty()
-                .filter { it.chatId == chatId }
-                .filter { cursorMessageId == 0L || it.id < cursorMessageId }
+            val responseMessages = page.messages.orEmpty().filter { it.chatId == chatId }
+            val pageMessages = responseMessages.filter { cursorMessageId == 0L || it.id < cursorMessageId }
+            if (responseMessages.isNotEmpty() && pageMessages.isEmpty()) {
+                finishChannelSync(
+                    fileIndex,
+                    "Sinkronisasi belum tuntas: cursor riwayat tidak bergerak. Data lama tetap dipertahankan."
+                )
+                return@send
+            }
             runCatching {
                 pageMessages.mapNotNull(::toCloudFileRecord).forEach { record ->
                     seenFileMessageIds.add(record.telegramMessageId)
@@ -960,10 +1032,12 @@ object TelegramEngine {
 
             val nextProcessed = processedMessages + pageMessages.size
             val nextCursor = pageMessages.minOfOrNull { it.id } ?: 0L
-            val canContinue = page.messages.size >= pageSize &&
-                nextCursor > 0L &&
-                nextCursor != cursorMessageId &&
-                pageMessages.isNotEmpty() &&
+            // TDLib may return fewer than pageSize messages even when older history exists.
+            // Continue until the server returns an empty page or the cursor stops moving.
+            val cursorAdvanced = nextCursor > 0L &&
+                (cursorMessageId == 0L || nextCursor < cursorMessageId)
+            val canContinue = pageMessages.isNotEmpty() &&
+                cursorAdvanced &&
                 nextProcessed < maxMessages
 
             if (canContinue) {
@@ -977,9 +1051,8 @@ object TelegramEngine {
                 )
             } else {
                 val reachedLimit = nextProcessed >= maxMessages && nextCursor > 0L
-                if (startsAtBeginning && !reachedLimit) {
-                    fileIndex.removeMessagesMissingFromChannel(seenFileMessageIds)
-                }
+                // Never prune existing records from a history response: TDLib can return
+                // partial pages, and an incomplete scan must not erase valid local index data.
                 if (reachedLimit) {
                     val cursorToSave = if (startsAtBeginning && preservedCursor > 0L) {
                         minOf(preservedCursor, nextCursor)
@@ -991,8 +1064,8 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
                 val note = when {
                     reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
-                    startsAtBeginning -> "Pemindaian awal selesai. Data indeks lokal yang tidak muncul dalam respons riwayat dipertahankan agar sinkronisasi yang tidak lengkap tidak menghilangkan file lama. "
-                    else -> "Pemindaian lanjutan selesai. Sinkronkan lagi untuk pemeriksaan penuh."
+                    startsAtBeginning -> "Seluruh riwayat channel yang tersedia telah diperiksa. "
+                    else -> "Pemindaian riwayat lanjutan selesai. "
                 }
                 val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
                 finishChannelSync(
