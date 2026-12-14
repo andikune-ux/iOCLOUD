@@ -1634,10 +1634,10 @@ object TelegramEngine {
                     TdApi.PreliminaryUploadFile(
                         TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32
                     )
-                ) { result ->
+                 ) localUploadCallback@{ result ->
                     if (client !== activeClient) {
                         keepPaused("Sesi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
-                        return@send
+                        return@localUploadCallback
                     }
                     val tdFile = result as? TdApi.File
                     if (tdFile == null) {
@@ -1662,15 +1662,15 @@ object TelegramEngine {
         // A completed Telegram upload must go straight to channel finalization.
         // Re-submitting a completed file to PreliminaryUploadFile can trigger TDLib errors.
         runCatching {
-            activeClient.send(TdApi.GetFile(savedFileId)) { lookup ->
+            activeClient.send(TdApi.GetFile(savedFileId)) fileLookupCallback@{ lookup ->
                 if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
                     keepPaused("Koneksi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
-                    return@send
+                    return@fileLookupCallback
                 }
                 val savedFile = lookup as? TdApi.File
                 if (savedFile != null && savedFile.remote.isUploadingCompleted) {
                     registerUploadFile(historyId, item, file, savedFile)
-                    return@send
+                    return@fileLookupCallback
                 }
 
                 runCatching {
@@ -1678,10 +1678,10 @@ object TelegramEngine {
                         TdApi.PreliminaryUploadFile(
                             TdApi.InputFileId(savedFileId), TdApi.FileTypeDocument(), 32
                         )
-                    ) { result ->
+                     ) resumeUploadCallback@{ result ->
                         if (client !== activeClient) {
                             keepPaused("Sesi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
-                            return@send
+                            return@resumeUploadCallback
                         }
                         val tdFile = result as? TdApi.File
                         if (tdFile != null) {
