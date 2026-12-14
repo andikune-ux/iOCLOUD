@@ -57,6 +57,8 @@ object TelegramEngine {
         val downloadDownloadedBytes: Long = 0L,
         val downloadTotalBytes: Long = 0L,
         val previewImagePath: String? = null,
+        val previewVideoFileId: Int? = null,
+        val previewVideoSizeBytes: Long = 0L,
         val previewMimeType: String = "",
         val previewFileName: String = "",
         val thumbnailPaths: Map<String, String> = emptyMap(),
@@ -134,6 +136,7 @@ object TelegramEngine {
     private val metadataRetryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val transferNoticeQueue = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    @Volatile private var activeVideoSource: TelegramVideoMediaDataSource? = null
 
 
     @Synchronized
@@ -368,6 +371,7 @@ object TelegramEngine {
             return
         }
         if (update is TdApi.UpdateFile) {
+            activeVideoSource?.update(update.file)
             handleUploadFileUpdate(update.file)
             handleDownloadFileUpdate(update.file)
             handleProfilePhotoFile(update.file)
@@ -1456,6 +1460,25 @@ object TelegramEngine {
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || !(record.mimeType.startsWith("image/") || record.mimeType.startsWith("video/") || record.mimeType.startsWith("audio/"))) return
         if (current.isDownloadingFile) return
+        if (record.mimeType.startsWith("video/")) {
+            val requestToken = ++previewGeneration
+            activeVideoSource?.close()
+            activeVideoSource = null
+            activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
+                val chat = chatResult as? TdApi.Chat
+                if (requestToken != previewGeneration) return@send
+                if (chat == null || chat.id != chatId || !isExactChannel(chat)) {
+                    mutableState.value = mutableState.value.copy(previewMessage = "Channel iOCLOUD tidak valid. Streaming dibatalkan.")
+                    return@send
+                }
+                mutableState.value = mutableState.value.copy(
+                    previewImagePath = null, previewVideoFileId = record.telegramFileId,
+                    previewVideoSizeBytes = record.sizeBytes, previewMimeType = record.mimeType,
+                    previewFileName = record.fileName, previewMessage = ""
+                )
+            }
+            return
+        }
         val context = appContext ?: return
         val requestToken = ++previewGeneration
         val cacheDir = File(context.cacheDir, "iocloud/previews")
@@ -1499,6 +1522,26 @@ object TelegramEngine {
                 }
             }
         }
+    }
+
+    fun createVideoMediaDataSource(fileId: Int, sizeBytes: Long): android.media.MediaDataSource {
+        activeVideoSource?.close()
+        val activeClient = client ?: throw IllegalStateException("Telegram belum tersambung.")
+        lateinit var source: TelegramVideoMediaDataSource
+        source = TelegramVideoMediaDataSource(
+            fileId = fileId,
+            fileSize = sizeBytes.coerceAtLeast(1L),
+            requestRange = { offset, limit ->
+                activeClient.send(TdApi.DownloadFile(fileId, 16, offset, limit, false)) { result ->
+                    val file = result as? TdApi.File
+                    if (file != null) source.update(file)
+                    else source.fail((result as? TdApi.Error)?.message ?: "Telegram gagal menyediakan bagian video.")
+                }
+            },
+            cancelRange = { activeClient.send(TdApi.CancelDownloadFile(fileId, false)) { } }
+        )
+        activeVideoSource = source
+        return source
     }
 
     private fun completePreview(file: TdApi.File) {
@@ -1729,8 +1772,11 @@ object TelegramEngine {
         }
         val path = mutableState.value.previewImagePath
         if (!path.isNullOrBlank()) runCatching { File(path).delete() }
+        activeVideoSource?.close()
+        activeVideoSource = null
         mutableState.value = mutableState.value.copy(
-            previewImagePath = null, previewMimeType = "", previewFileName = "", previewMessage = "",
+            previewImagePath = null, previewVideoFileId = null, previewVideoSizeBytes = 0L,
+            previewMimeType = "", previewFileName = "", previewMessage = "",
             isDownloadingFile = if (currentDownloadFileId == null) false else mutableState.value.isDownloadingFile,
             downloadProgress = if (currentDownloadFileId == null) 0 else mutableState.value.downloadProgress,
             downloadMessage = if (currentDownloadFileId == null) "" else mutableState.value.downloadMessage
