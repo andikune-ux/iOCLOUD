@@ -56,7 +56,6 @@ private val destinations = listOf(
 @Composable
 fun IoCloudApp() {
     val context = LocalContext.current
-    val telegramState by TelegramEngine.state.collectAsState()
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(context) {
         TelegramEngine.connect(context)
