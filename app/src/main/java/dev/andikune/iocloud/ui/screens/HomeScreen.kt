@@ -61,8 +61,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
-    val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
-    val isCloudConnected = telegramState.channelConnected
     val activeFiles = remember(telegramState.channelFiles) { telegramState.channelFiles.filter { it.deletedAt == null } }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
         val mime = file.mimeType.lowercase()
@@ -84,23 +82,10 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         verticalArrangement = Arrangement.spacedBy(22.dp)
     )
         { 
-        LaunchedEffect(
-            telegramState.stage,
-            telegramState.channelConnected,
-            telegramState.initialFileSyncComplete
-        ) {
-            if (telegramState.stage == TelegramEngine.AuthStage.READY &&
-                telegramState.channelConnected &&
-                telegramState.initialFileSyncComplete
-            ) {
-                while (true) {
-                    delay(60_000)
-                    TelegramEngine.refreshChannelFiles(limit = 100, reconciliationOnly = true)
-                }
-            }
-        }
-
         var showTelegramLoginDialog by remember { mutableStateOf(false) }
+        LaunchedEffect(telegramState.stage) {
+            if (telegramState.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) showTelegramLoginDialog = true
+        }
         if (showTelegramLoginDialog) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showTelegramLoginDialog = false },
