@@ -1352,15 +1352,21 @@ object TelegramEngine {
             .digest(fileId.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) } + ".jpg"
         val target = File(directory, cacheName)
+        val legacyTarget = File(directory, fileId.hashCode().toString() + ".jpg")
         val statePath = snapshot.thumbnailPaths[fileId]
         if (statePath != null && File(statePath).isFile && File(statePath).length() > 0L) {
             File(statePath).setLastModified(System.currentTimeMillis())
             return
         }
-        if (target.isFile && target.length() > 0L) {
-            target.setLastModified(System.currentTimeMillis())
+        val cachedTarget = when {
+            target.isFile && target.length() > 0L -> target
+            legacyTarget.isFile && legacyTarget.length() > 0L -> legacyTarget
+            else -> null
+        }
+        if (cachedTarget != null) {
+            cachedTarget.setLastModified(System.currentTimeMillis())
             mutableState.value = mutableState.value.copy(
-                thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to target.absolutePath)
+                thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to cachedTarget.absolutePath)
             )
             return
         }
