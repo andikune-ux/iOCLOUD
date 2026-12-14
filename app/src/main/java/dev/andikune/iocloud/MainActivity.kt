@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.CrashLogStore
 import androidx.activity.enableEdgeToEdge
+import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import dev.andikune.iocloud.ui.IoCloudApp
 import dev.andikune.iocloud.ui.theme.IoCloudTheme
 
@@ -62,9 +63,12 @@ class MainActivity : ComponentActivity() {
                                     .verticalScroll(rememberScrollState())
                             ) {
                                 Text("Log crash terakhir tersimpan. Salin sebelum menghapus jika masih diperlukan.")
-                                SelectionContainer {
-                                    Text(crashLog, fontFamily = FontFamily.Monospace)
-                                }
+                                DeveloperSelectableText(
+                                    text = crashLog,
+                                    enabled = true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                                    style = TextStyle(fontFamily = FontFamily.Monospace)
+                                )
                             }
                         },
                         confirmButton = {
