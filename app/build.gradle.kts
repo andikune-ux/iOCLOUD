@@ -1,8 +1,12 @@
 import java.util.Properties
 
-// Force Robolectric SDK artifacts to resolve from Maven Central in CI.
+// Use the Google-hosted Maven Central mirror for Robolectric SDK artifacts.
+// This avoids Maven Central HTTP 429 rate limits in parallel GitHub Actions jobs.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2/")
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2/"
+    )
 }
 
 plugins {
