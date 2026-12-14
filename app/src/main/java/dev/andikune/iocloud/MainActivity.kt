@@ -1,6 +1,9 @@
 package dev.andikune.iocloud
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -8,6 +11,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import dev.andikune.iocloud.data.CrashLogStore
 import androidx.activity.enableEdgeToEdge
 import dev.andikune.iocloud.ui.IoCloudApp
 import dev.andikune.iocloud.ui.theme.IoCloudTheme
@@ -17,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLogStore.install(applicationContext)
+        var pendingCrashLog by mutableStateOf(CrashLogStore.read(applicationContext))
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             val permissions = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -27,6 +49,40 @@ class MainActivity : ComponentActivity() {
         setContent {
             IoCloudTheme {
                 IoCloudApp()
+                pendingCrashLog?.let { crashLog ->
+                    val context = LocalContext.current
+                    AlertDialog(
+                        onDismissRequest = { /* Keep the saved log when dialog is dismissed. */ },
+                        title = { Text("iOCLOUD mengalami crash") },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 420.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Text("Log crash terakhir tersimpan. Salin sebelum menghapus jika masih diperlukan.")
+                                SelectionContainer {
+                                    Text(crashLog, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("iOCLOUD crash log", crashLog))
+                            }) { Text("Salin cepat") }
+                        },
+                        dismissButton = {
+                            Column {
+                                TextButton(onClick = {
+                                    if (CrashLogStore.delete(context)) pendingCrashLog = null
+                                }) { Text("Hapus") }
+                                TextButton(onClick = { pendingCrashLog = null }) { Text("Kembali") }
+                            }
+                        }
+                    )
+                }
             }
         }
     }
