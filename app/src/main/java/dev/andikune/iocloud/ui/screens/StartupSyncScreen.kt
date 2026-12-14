@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -158,7 +159,7 @@ private fun SyncStage(
         horizontalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.offset(x = if (complete) (-5).dp else 0.dp)) { icon() }
+            Box(Modifier.offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f)) { icon() }
             if (active && !complete) {
                 CircularProgressIndicator(
                     progress = 0.78f,
