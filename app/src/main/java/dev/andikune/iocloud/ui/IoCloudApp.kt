@@ -8,7 +8,6 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -16,7 +15,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
@@ -34,7 +31,6 @@ import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
-import dev.andikune.iocloud.ui.screens.StartupSyncScreen
 import dev.andikune.iocloud.ui.screens.TransferScreen
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -62,29 +58,9 @@ fun IoCloudApp() {
     val context = LocalContext.current
     val telegramState by TelegramEngine.state.collectAsState()
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(context) {
+    androidx.compose.runtime.LaunchedEffect(context) {
         TelegramEngine.connect(context)
     }
-
-    val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
-        telegramState.channelConnected && telegramState.initialFileSyncComplete &&
-        !telegramState.isSyncingFiles
-    var successDisplayFinished by remember { mutableStateOf(false) }
-    LaunchedEffect(allSyncComplete) {
-        if (allSyncComplete) {
-            delay(1400)
-            successDisplayFinished = true
-        } else {
-            successDisplayFinished = false
-        }
-    }
-    val shouldShowStartupSync = telegramState.startupResolved &&
-        telegramState.hasLoginHistory &&
-        telegramState.stage in setOf(
-            TelegramEngine.AuthStage.READY,
-            TelegramEngine.AuthStage.INITIALIZING,
-            TelegramEngine.AuthStage.ERROR
-        ) && (!allSyncComplete || !successDisplayFinished)
 
     var developerModeEnabled by remember { mutableStateOf(DeveloperModePreferences.isEnabled(context)) }
     val navController = rememberNavController()
@@ -92,19 +68,7 @@ fun IoCloudApp() {
     val currentRoute = backStackEntry?.destination?.route
 
     Box(Modifier.fillMaxSize()) {
-        when {
-            !telegramState.startupResolved -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            shouldShowStartupSync -> {
-                StartupSyncScreen(
-                    state = telegramState,
-                    onRetry = { TelegramEngine.connect(context) }
-                )
-            }
-            else -> {
+        run {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
@@ -174,7 +138,6 @@ fun IoCloudApp() {
                     message = developerToastMessage,
                     onDismiss = { developerToastMessage = null }
                 )
-            }
         }
     }
 }
