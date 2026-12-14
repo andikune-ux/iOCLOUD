@@ -381,7 +381,9 @@ private fun FileRow(
     val thumbnailBitmap = remember(thumbnailPath) {
         thumbnailPath?.let { decodePreviewBitmap(it)?.asImageBitmap() }
     }
+    val extension = file.fileName.substringAfterLast('.', "").lowercase()
     val icon = when {
+        extension == "apk" -> Icons.Outlined.Android
         file.mimeType.startsWith("image/") -> Icons.Outlined.Image
         file.mimeType.startsWith("video/") -> Icons.Outlined.VideoFile
         file.mimeType.startsWith("audio/") -> Icons.Outlined.MusicNote
