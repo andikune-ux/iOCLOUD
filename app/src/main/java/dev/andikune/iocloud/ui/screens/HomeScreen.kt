@@ -2,6 +2,7 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,10 +39,22 @@ import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 
 @Composable
-fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
     val isTelegramAuthenticated = telegramState.stage == TelegramEngine.AuthStage.READY
     val isCloudConnected = telegramState.channelConnected
+    val activeFiles = remember(telegramState.channelFiles) { telegramState.channelFiles.filter { it.deletedAt == null } }
+    fun categoryCount(category: String): Int = activeFiles.count { file ->
+        val mime = file.mimeType.lowercase()
+        when (category) {
+            "Foto" -> mime.startsWith("image/")
+            "Video" -> mime.startsWith("video/")
+            "Audio" -> mime.startsWith("audio/")
+            "Dokumen" -> isHomeDocumentMime(mime)
+            "Lainnya" -> !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && !isHomeDocumentMime(mime)
+            else -> true
+        }
+    }
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier
@@ -231,9 +244,14 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenSet
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Foto", Icons.Outlined.Image, Modifier.weight(1f))
-                CategoryCard("Video", Icons.Outlined.Movie, Modifier.weight(1f))
-                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, Modifier.weight(1f))
+                CategoryCard("Video", Icons.Outlined.Movie, categoryCount("Video"), Modifier.weight(1f)) { onOpenCategory("Video") }
+                CategoryCard("Foto", Icons.Outlined.Image, categoryCount("Foto"), Modifier.weight(1f)) { onOpenCategory("Foto") }
+                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryCount("Dokumen"), Modifier.weight(1f)) { onOpenCategory("Dokumen") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryCount("Audio"), Modifier.weight(1f)) { onOpenCategory("Audio") }
+                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryCount("Lainnya"), Modifier.weight(1f)) { onOpenCategory("Lainnya") }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
 
@@ -268,9 +286,12 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenSet
 private fun CategoryCard(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier
+    count: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
     Card(
+        onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -281,7 +302,15 @@ private fun CategoryCard(
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(count.toString(), style = MaterialTheme.typography.titleMedium)
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
+
+private fun isHomeDocumentMime(mime: String): Boolean =
+    mime == "application/pdf" || mime.startsWith("text/") ||
+        mime.contains("msword") || mime.contains("wordprocessingml") ||
+        mime.contains("spreadsheet") || mime.contains("excel") ||
+        mime.contains("presentation") || mime.contains("powerpoint") ||
+        mime.contains("rtf") || mime.contains("opendocument")
