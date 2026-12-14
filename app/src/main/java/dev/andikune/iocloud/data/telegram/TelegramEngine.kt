@@ -1344,17 +1344,27 @@ object TelegramEngine {
         val snapshot = mutableState.value
         val record = snapshot.channelFiles.firstOrNull { it.id == fileId } ?: return
         val thumbnailId = record.thumbnailFileId ?: return
-        if (!snapshot.channelConnected || snapshot.thumbnailPaths.containsKey(fileId) || pendingThumbnailFiles.containsKey(thumbnailId)) return
-        val activeClient = client ?: return
+        if (!snapshot.channelConnected || pendingThumbnailFiles.containsKey(thumbnailId)) return
         val context = appContext ?: return
         val directory = File(context.cacheDir, "iocloud/thumbnails")
         if (!directory.exists() && !directory.mkdirs()) return
-        val target = File(directory, fileId.hashCode().toString() + ".jpg")
-        if (target.isFile && target.length() > 0L) {
-            target.setLastModified(System.currentTimeMillis())
-            mutableState.value = mutableState.value.copy(thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to target.absolutePath))
+        val cacheName = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(fileId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) } + ".jpg"
+        val target = File(directory, cacheName)
+        val statePath = snapshot.thumbnailPaths[fileId]
+        if (statePath != null && File(statePath).isFile && File(statePath).length() > 0L) {
+            File(statePath).setLastModified(System.currentTimeMillis())
             return
         }
+        if (target.isFile && target.length() > 0L) {
+            target.setLastModified(System.currentTimeMillis())
+            mutableState.value = mutableState.value.copy(
+                thumbnailPaths = mutableState.value.thumbnailPaths + (fileId to target.absolutePath)
+            )
+            return
+        }
+        val activeClient = client ?: return
         pendingThumbnailFiles[thumbnailId] = fileId to target
         activeClient.send(TdApi.DownloadFile(thumbnailId, 1, 0L, 0L, false)) { result ->
             val file = result as? TdApi.File
