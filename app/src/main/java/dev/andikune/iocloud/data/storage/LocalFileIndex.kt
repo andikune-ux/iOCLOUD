@@ -388,7 +388,7 @@ class LocalFileIndex(context: Context) {
         throw IllegalStateException("Indeks file iOCLOUD rusak; data lama tidak dihapus otomatis.", it)
     }
 
-    private companion object {
+    companion object {
         const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
         const val KEY_RECORDS = "cloud_file_records"
         const val KEY_FOLDERS = "virtual_folders"
