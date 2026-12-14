@@ -174,12 +174,11 @@ fun FilesScreen(developerModeEnabled: Boolean) {
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visibleFiles, key = { it.id }) { file ->
-                    FileRow(file, telegram.folders, showTrash,
+                    FileRow(file, showTrash,
                         onTrash = { TelegramEngine.moveFileToTrash(file.id) },
                         onRestore = { TelegramEngine.restoreFile(file.id) },
                         onDelete = { pendingDelete = file },
                         onRename = { pendingRename = file; renameFileName = file.fileName },
-                        onMove = { TelegramEngine.moveFileToFolder(file.id, it) },
                         onDownload = { TelegramEngine.downloadFile(file.id) },
                         onPreview = { TelegramEngine.previewMedia(file.id) },
                         thumbnailPath = telegram.thumbnailPaths[file.id],
@@ -195,11 +194,6 @@ fun FilesScreen(developerModeEnabled: Boolean) {
     ) {
         if (showFileActions) {
             if (!showTrash) {
-                ExtendedFloatingActionButton(
-                    onClick = { showFileActions = false; editingFolder = null; folderName = ""; folderDialog = true },
-                    icon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
-                    text = { Text("Folder baru") }
-                )
                 ExtendedFloatingActionButton(
                     text = { Text("Upload file") },
                     icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
@@ -303,13 +297,11 @@ private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
 @Composable
 private fun FileRow(
     file: CloudFileRecord,
-    folders: List<VirtualFolder>,
     inTrash: Boolean,
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit,
-    onMove: (String?) -> Unit,
     onDownload: () -> Unit,
     onPreview: () -> Unit,
     thumbnailPath: String?,
@@ -327,7 +319,6 @@ private fun FileRow(
         file.mimeType.startsWith("audio/") -> Icons.Outlined.MusicNote
         else -> Icons.Outlined.Description
     }
-    var showMoveMenu by remember(file.id) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -379,26 +370,6 @@ private fun FileRow(
                     }
                     IconButton(onClick = onTrash, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Ke sampah")
-                    }
-                    Box {
-                        IconButton(onClick = { showMoveMenu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = "Pindahkan ke folder")
-                        }
-                        DropdownMenu(expanded = showMoveMenu, onDismissRequest = { showMoveMenu = false }) {
-                            folders.forEach { folder ->
-                                DropdownMenuItem(
-                                    text = { Text(folder.name) },
-                                    onClick = { showMoveMenu = false; onMove(folder.id) },
-                                    leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) }
-                                )
-                            }
-                            if (file.folderId != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Keluarkan dari folder") },
-                                    onClick = { showMoveMenu = false; onMove(null) }
-                                )
-                            }
-                        }
                     }
                 }
             }
