@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -16,27 +17,31 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.NavType
-import androidx.navigation.navArgument
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
+import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
+import dev.andikune.iocloud.ui.screens.StartupSyncScreen
 import dev.andikune.iocloud.ui.screens.TransferScreen
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 
 private data class Destination(
     val route: String,
@@ -54,70 +59,112 @@ private val destinations = listOf(
 @Composable
 fun IoCloudApp() {
     val context = LocalContext.current
+    val telegramState by TelegramEngine.state.collectAsState()
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(context) {
-        // Restore the encrypted Telegram session at app startup, not only when Settings opens.
         TelegramEngine.connect(context)
     }
+
+    val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
+        telegramState.channelConnected && telegramState.initialFileSyncComplete &&
+        !telegramState.isSyncingFiles
+    val shouldShowStartupSync = telegramState.startupResolved &&
+        telegramState.hasLoginHistory &&
+        telegramState.stage in setOf(
+            TelegramEngine.AuthStage.READY,
+            TelegramEngine.AuthStage.INITIALIZING,
+            TelegramEngine.AuthStage.ERROR
+        ) && !allSyncComplete
+
     var developerModeEnabled by remember { mutableStateOf(DeveloperModePreferences.isEnabled(context)) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
-            ) {
-                destinations.forEach { destination ->
-                    val selected = currentRoute == destination.route || (destination.route == "files" && currentRoute?.startsWith("files/") == true)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
-                        label = { Text(destination.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                            selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                            indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
+        when {
+            !telegramState.startupResolved -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = "home",
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable("home") { HomeScreen(developerModeEnabled = developerModeEnabled, onOpenFiles = { navController.navigate("files") }, onOpenCategory = { category -> navController.navigate("files/$category") }, onOpenSettings = { navController.navigate("settings") }) }
-            composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
-            composable("files/{category}", arguments = listOf(navArgument("category") { type = NavType.StringType })) { entry ->
-                FilesScreen(developerModeEnabled = developerModeEnabled, initialCategory = entry.arguments?.getString("category") ?: "Semua")
+            shouldShowStartupSync -> {
+                StartupSyncScreen(
+                    state = telegramState,
+                    onRetry = { TelegramEngine.connect(context) }
+                )
             }
-            composable("transfer") { TransferScreen(developerModeEnabled = developerModeEnabled) }
-            composable("settings") { SettingsScreen(developerModeEnabled = developerModeEnabled, onDeveloperModeChanged = { enabled ->
-                DeveloperModePreferences.setEnabled(context, enabled)
-                developerModeEnabled = enabled
-            }, onShowToast = { message -> developerToastMessage = message }) }
+            else -> {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp
+                        ) {
+                            destinations.forEach { destination ->
+                                val selected = currentRoute == destination.route ||
+                                    (destination.route == "files" && currentRoute?.startsWith("files/") == true)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        navController.navigate(destination.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = { Icon(destination.icon, contentDescription = destination.label) },
+                                    label = { androidx.compose.material3.Text(destination.label) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                )
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = "home",
+                        modifier = Modifier.padding(innerPadding)
+                    ) {
+                        composable("home") {
+                            HomeScreen(
+                                developerModeEnabled = developerModeEnabled,
+                                onOpenFiles = { navController.navigate("files") },
+                                onOpenCategory = { category -> navController.navigate("files/$category") },
+                                onOpenSettings = { navController.navigate("settings") }
+                            )
+                        }
+                        composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
+                        composable("files/{category}", arguments = listOf(navArgument("category") { type = NavType.StringType })) { entry ->
+                            FilesScreen(
+                                developerModeEnabled = developerModeEnabled,
+                                initialCategory = entry.arguments?.getString("category") ?: "Semua"
+                            )
+                        }
+                        composable("transfer") { TransferScreen(developerModeEnabled = developerModeEnabled) }
+                        composable("settings") {
+                            SettingsScreen(
+                                developerModeEnabled = developerModeEnabled,
+                                onDeveloperModeChanged = { enabled ->
+                                    DeveloperModePreferences.setEnabled(context, enabled)
+                                    developerModeEnabled = enabled
+                                },
+                                onShowToast = { message -> developerToastMessage = message }
+                            )
+                        }
+                    }
+                }
+                DeveloperSelectionToastHost(
+                    enabled = developerModeEnabled,
+                    message = developerToastMessage,
+                    onDismiss = { developerToastMessage = null }
+                )
+            }
         }
-    }
-    DeveloperSelectionToastHost(
-        enabled = developerModeEnabled,
-        message = developerToastMessage,
-        onDismiss = { developerToastMessage = null }
-    )
     }
 }
