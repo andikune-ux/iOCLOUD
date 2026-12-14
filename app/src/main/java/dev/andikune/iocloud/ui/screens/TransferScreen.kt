@@ -51,7 +51,8 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     val hasDownloadStatus = telegram.downloadMessage.isNotBlank()
     val activeCount = (if (uploading) 1 else 0) + (if (downloading) 1 else 0)
 
-    DeveloperSelectionContainer(enabled = developerModeEnabled) {
+    // Disable page-wide text selection here; long-pressing history messages crashes on the affected Android 12 device.
+    DeveloperSelectionContainer(enabled = false) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
