@@ -1602,35 +1602,98 @@ object TelegramEngine {
         val item = readTransferHistory().firstOrNull { it.id == historyId } ?: return false
         if (item.direction != "UPLOAD" || item.status !in setOf("FAILED", "PAUSED", "CANCELLED")) return false
         val file = item.localPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L } ?: return false
-        if (mutableState.value.channelChatId == null) return false
-        val activeClient = client ?: return false
-        updateTransferHistory(historyId, status = "RUNNING", message = "Melanjutkan upload dari bagian tersimpan…")
-        val input: TdApi.InputFile = item.telegramFileId?.let { TdApi.InputFileId(it) } ?: TdApi.InputFileLocal(file.absolutePath)
-        activeClient.send(TdApi.PreliminaryUploadFile(input, TdApi.FileTypeDocument(), 32)) resultCallback@{ result ->
-            val tdFile = result as? TdApi.File
-            if (tdFile == null) {
-                val error = result as? TdApi.Error
-                if (item.telegramFileId != null) {
-                    activeClient.send(TdApi.PreliminaryUploadFile(TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32)) { fallback ->
-                        val retryFile = fallback as? TdApi.File
-                        if (retryFile == null) {
-                            val retryError = fallback as? TdApi.Error
-                            updateTransferHistory(historyId, status = "FAILED", message = "Upload gagal dilanjutkan: " + (retryError?.message ?: error?.message ?: "file tidak dikenali"))
-                        } else registerUploadFile(historyId, item, file, retryFile)
-                    }
-                } else updateTransferHistory(historyId, status = "FAILED", message = "Upload tidak dapat dilanjutkan: " + (error?.message ?: "file tidak dikenali"))
-                return@resultCallback
-            }
-            pendingUploadPaths[tdFile.id] = file
-            pendingUploadHistoryIds[tdFile.id] = historyId
-            pendingUploadFolderIds[tdFile.id] = item.folderId
-            pendingUploadNames[tdFile.id] = item.fileName
-            uploadSampleBytes[tdFile.id] = tdFile.remote.uploadedSize
-            uploadSampleAt[tdFile.id] = System.currentTimeMillis()
-            updateTransferHistory(historyId, telegramFileId = tdFile.id,
-                totalBytes = tdFile.size.toLong().coerceAtLeast(tdFile.expectedSize.toLong()).coerceAtLeast(file.length()))
-            if (tdFile.remote.isUploadingCompleted) completeUploadFile(tdFile) else handleUploadFileUpdate(tdFile)
+        val snapshot = mutableState.value
+        val activeClient = client
+        val chatId = snapshot.channelChatId
+        if (activeClient == null || snapshot.stage != AuthStage.READY ||
+            !snapshot.networkConnected || !snapshot.channelConnected || chatId == null
+        ) {
+            updateTransferHistory(
+                historyId,
+                status = "PAUSED",
+                message = "Menunggu koneksi Telegram dan verifikasi channel iOCLOUD. Tekan Lanjutkan setelah status terhubung."
+            )
+            return true
         }
+
+        updateTransferHistory(historyId, status = "RUNNING", message = "Memeriksa bagian upload yang tersimpan…")
+
+        fun keepPaused(message: String) {
+            updateTransferHistory(historyId, status = "PAUSED", message = message)
+        }
+
+        fun startFromLocal() {
+            if (client !== activeClient || mutableState.value.stage != AuthStage.READY ||
+                !mutableState.value.channelConnected || mutableState.value.channelChatId != chatId
+            ) {
+                keepPaused("Koneksi berubah sebelum upload dilanjutkan. File sementara tetap disimpan; tekan Lanjutkan setelah channel siap.")
+                return
+            }
+            runCatching {
+                activeClient.send(
+                    TdApi.PreliminaryUploadFile(
+                        TdApi.InputFileLocal(file.absolutePath), TdApi.FileTypeDocument(), 32
+                    )
+                ) { result ->
+                    if (client !== activeClient) {
+                        keepPaused("Sesi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
+                        return@send
+                    }
+                    val tdFile = result as? TdApi.File
+                    if (tdFile == null) {
+                        val error = result as? TdApi.Error
+                        updateTransferHistory(
+                            historyId, status = "FAILED",
+                            message = "Upload tidak dapat dilanjutkan: " + (error?.message ?: "respons file tidak valid")
+                        )
+                    } else registerUploadFile(historyId, item, file, tdFile)
+                }
+            }.onFailure { error ->
+                keepPaused("TDLib belum dapat melanjutkan upload: ${error.message ?: error.javaClass.simpleName}. File sementara tetap disimpan.")
+            }
+        }
+
+        val savedFileId = item.telegramFileId
+        if (savedFileId == null) {
+            startFromLocal()
+            return true
+        }
+
+        // A completed Telegram upload must go straight to channel finalization.
+        // Re-submitting a completed file to PreliminaryUploadFile can trigger TDLib errors.
+        runCatching {
+            activeClient.send(TdApi.GetFile(savedFileId)) { lookup ->
+                if (client !== activeClient || mutableState.value.stage != AuthStage.READY) {
+                    keepPaused("Koneksi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
+                    return@send
+                }
+                val savedFile = lookup as? TdApi.File
+                if (savedFile != null && savedFile.remote.isUploadingCompleted) {
+                    registerUploadFile(historyId, item, file, savedFile)
+                    return@send
+                }
+
+                runCatching {
+                    activeClient.send(
+                        TdApi.PreliminaryUploadFile(
+                            TdApi.InputFileId(savedFileId), TdApi.FileTypeDocument(), 32
+                        )
+                    ) { result ->
+                        if (client !== activeClient) {
+                            keepPaused("Sesi Telegram berubah. File sementara tetap disimpan; tekan Lanjutkan setelah terhubung.")
+                            return@send
+                        }
+                        val tdFile = result as? TdApi.File
+                        if (tdFile != null) {
+                            registerUploadFile(historyId, item, file, tdFile)
+                        } else {
+                            // Recover using the retained local staging file, never deleting it on a TDLib error.
+                            startFromLocal()
+                        }
+                    }
+                }.onFailure { startFromLocal() }
+            }
+        }.onFailure { startFromLocal() }
         return true
     }
 
