@@ -130,9 +130,13 @@ fun IoCloudApp() {
                                     selected = selected,
                                     onClick = {
                                         navController.navigate(destination.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            // Menu utama adalah tujuan tingkat atas, bukan riwayat halaman.
+                                            // Kembali ke Beranda terlebih dahulu agar perpindahan tab
+                                            // selalu deterministik dari Beranda, File, Transfer, dan Pengaturan.
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                inclusive = false
+                                            }
                                             launchSingleTop = true
-                                            restoreState = true
                                         }
                                     },
                                     icon = { Icon(destination.icon, contentDescription = destination.label) },
