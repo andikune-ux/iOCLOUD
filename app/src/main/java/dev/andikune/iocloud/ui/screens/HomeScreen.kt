@@ -188,7 +188,10 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 onClick = {
                     if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
                     else if (telegramState.channelConnected && !telegramState.isSyncingFiles) {
-                        TelegramEngine.refreshChannelFiles(limit = if (telegramState.initialFileSyncComplete) 100 else Int.MAX_VALUE)
+                        TelegramEngine.refreshChannelFiles(
+                            limit = if (telegramState.initialFileSyncComplete) 100 else Int.MAX_VALUE,
+                            reconciliationOnly = telegramState.initialFileSyncComplete
+                        )
                     }
                 },
                 enabled = !telegramState.isSyncingFiles
