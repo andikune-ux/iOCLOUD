@@ -276,7 +276,14 @@ class LocalFileIndex(context: Context) {
 
     @Synchronized
     fun moveToTrash(fileId: String, deletedAt: Long = System.currentTimeMillis()) {
-        update(fileId) { it.copy(deletedAt = deletedAt) }
+        // Keep the first trash timestamp; repeated actions must not extend the 30-day retention.
+        update(fileId) { current -> current.copy(deletedAt = current.deletedAt ?: deletedAt) }
+    }
+
+    @Synchronized
+    fun expiredTrashFiles(nowEpochMillis: Long = System.currentTimeMillis()): List<CloudFileRecord> {
+        val deadline = nowEpochMillis - TRASH_RETENTION_MILLIS
+        return readAll().filter { it.deletedAt != null && it.deletedAt <= deadline }
     }
 
     @Synchronized
@@ -382,6 +389,7 @@ class LocalFileIndex(context: Context) {
     }
 
     private companion object {
+        const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
         const val KEY_RECORDS = "cloud_file_records"
         const val KEY_FOLDERS = "virtual_folders"
         const val KEY_SQLITE_MIGRATED = "sqlite_migration_v1_done"
