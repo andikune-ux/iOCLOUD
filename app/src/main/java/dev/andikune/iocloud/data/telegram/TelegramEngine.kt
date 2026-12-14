@@ -26,6 +26,9 @@ object TelegramEngine {
 
     data class State(
         val stage: AuthStage = AuthStage.NOT_CONFIGURED,
+        val startupResolved: Boolean = false,
+        val hasLoginHistory: Boolean = false,
+        val initialFileSyncComplete: Boolean = false,
         val message: String = "Telegram belum dihubungkan.",
         val accountName: String = "",
         val profilePhotoPath: String? = null,
@@ -166,6 +169,8 @@ object TelegramEngine {
             return
         } ?: run {
             mutableState.value = mutableState.value.copy(
+                startupResolved = true,
+                hasLoginHistory = false,
                 stage = AuthStage.NOT_CONFIGURED,
                 message = "Simpan API ID dan API Hash terlebih dahulu.",
                 isBusy = false,
@@ -175,6 +180,10 @@ object TelegramEngine {
             return
         }
 
+        mutableState.value = mutableState.value.copy(
+            startupResolved = true,
+            hasLoginHistory = runCatching { store.hasLoginHistory() }.getOrDefault(false)
+        )
         apiId = credentials.apiId.toIntOrNull() ?: run {
             mutableState.value = mutableState.value.copy(
                 stage = AuthStage.ERROR,
@@ -389,7 +398,9 @@ object TelegramEngine {
                 // Do not clear a verified channel or restart discovery for duplicate READY updates.
                 if (authorizationReadyGeneration != generation) {
                     authorizationReadyGeneration = generation
+                    runCatching { appContext?.let { TelegramCredentialsStore(it).markLoginHistory() } }
                     mutableState.value = mutableState.value.copy(
+                        hasLoginHistory = true,
                         stage = AuthStage.READY, message = "Telegram berhasil terhubung.",
                         channelConnected = false, channelMessage = "Memeriksa channel iOCLOUD…",
                         channelChatId = null, isBusy = true
@@ -430,7 +441,10 @@ object TelegramEngine {
                 reconnectAfterClose = false
                 if (completedLogout) {
                     appContext?.let { context ->
-                        runCatching { TelegramCredentialsStore(context).clearIocloudChannelId() }
+                        runCatching {
+                        TelegramCredentialsStore(context).clearIocloudChannelId()
+                        TelegramCredentialsStore(context).clearLoginHistory()
+                    }
                     }
                     mutableState.value = mutableState.value.copy(
                         stage = AuthStage.NOT_CONFIGURED,
@@ -825,6 +839,7 @@ object TelegramEngine {
         flushMetadataOutbox()
         mutableState.value = mutableState.value.copy(
             isSyncingFiles = true,
+            initialFileSyncComplete = false,
             syncMessage = "Memeriksa channel iOCLOUD…"
         )
         activeClient.send(TdApi.GetChat(chatId)) { result ->
@@ -979,7 +994,11 @@ object TelegramEngine {
                     else -> "Pemindaian lanjutan selesai. Sinkronkan lagi untuk pemeriksaan penuh."
                 }
                 val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
-                finishChannelSync(fileIndex, "$completion ${fileIndex.all(includeTrash = true).size} file terindeks.")
+                finishChannelSync(
+                    fileIndex,
+                    "$completion ${fileIndex.all(includeTrash = true).size} file terindeks.",
+                    completed = !reachedLimit
+                )
             }
         }
     }
@@ -2516,13 +2535,14 @@ object TelegramEngine {
         }
     }
 
-    private fun finishChannelSync(fileIndex: LocalFileIndex, message: String) {
+    private fun finishChannelSync(fileIndex: LocalFileIndex, message: String, completed: Boolean = false) {
         val records = runCatching { fileIndex.all(includeTrash = true) }.getOrElse { emptyList() }
         val folders = runCatching { fileIndex.folders() }.getOrElse { emptyList() }
         mutableState.value = mutableState.value.copy(
             channelFiles = records,
             folders = folders,
             isSyncingFiles = false,
+            initialFileSyncComplete = completed,
             syncMessage = message
         )
     }
