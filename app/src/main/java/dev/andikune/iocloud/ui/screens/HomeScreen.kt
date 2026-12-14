@@ -8,6 +8,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -332,21 +334,23 @@ private fun CategoryCard(
                 Image(
                     bitmap = bitmap,
                     contentDescription = selectedFile?.fileName,
-                    modifier = Modifier.fillMaxWidth().size(68.dp),
+                    modifier = Modifier.fillMaxWidth().height(68.dp),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().size(68.dp),
+                    modifier = Modifier.fillMaxWidth().height(68.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        modifier = Modifier.padding(20.dp).size(26.dp).align(Alignment.Center),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
             Text(files.size.toString(), style = MaterialTheme.typography.titleMedium)
