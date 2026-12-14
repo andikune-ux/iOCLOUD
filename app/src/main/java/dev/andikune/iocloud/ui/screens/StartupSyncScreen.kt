@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -161,7 +162,7 @@ private fun SyncStage(
             Box(Modifier.offset(x = if (complete) (-5).dp else 0.dp)) { icon() }
             if (active && !complete) {
                 CircularProgressIndicator(
-                    progress = { 0.78f },
+                    progress = 0.78f,
                     modifier = Modifier.size(72.dp).rotate(rotation),
                     strokeWidth = 3.dp,
                     color = MaterialTheme.colorScheme.primary
