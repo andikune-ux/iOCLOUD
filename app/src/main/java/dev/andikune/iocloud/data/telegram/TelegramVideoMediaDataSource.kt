@@ -26,7 +26,13 @@ internal class TelegramVideoMediaDataSource(
         if (file.id != fileId) return
         synchronized(lock) {
             latestFile = file
-            if (file.local?.isDownloadingActive != true) requestedOffset = -1L
+            val local = file.local
+            if (local?.isDownloadingActive != true) requestedOffset = -1L
+            if (local != null && !local.canBeDownloaded && !local.isDownloadingActive &&
+                !local.isDownloadingCompleted
+            ) {
+                failure = "Telegram tidak menyediakan bagian video yang diminta."
+            }
             lock.notifyAll()
         }
     }
