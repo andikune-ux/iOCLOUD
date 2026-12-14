@@ -1,11 +1,9 @@
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.AccountCircle
+package dev.andikune.iocloud.ui.screens
 import androidx.compose.material3.IconButton
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
-package dev.andikune.iocloud.ui.screens
+import androidx.compose.animation.core.animateFloat
 
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import android.graphics.BitmapFactory
@@ -175,7 +173,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         )
                     } else {
                         Icon(
-                            androidx.compose.material.icons.outlined.AccountCircle,
+                            Icons.Outlined.AccountCircle,
                             contentDescription = "Akun Telegram",
                             modifier = Modifier.padding(7.dp).size(28.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -211,7 +209,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 enabled = !telegramState.isSyncingFiles
             ) {
                 Icon(
-                    androidx.compose.material.icons.Icons.Outlined.Refresh,
+                    Icons.Outlined.Refresh,
                     contentDescription = "Sinkronisasi Telegram",
                     modifier = Modifier.rotate(if (telegramState.isSyncingFiles) syncRotation else 0f),
                     tint = if (telegramState.isSyncingFiles) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
