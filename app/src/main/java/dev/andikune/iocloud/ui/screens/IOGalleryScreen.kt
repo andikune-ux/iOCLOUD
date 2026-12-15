@@ -1,0 +1,443 @@
+package dev.andikune.iocloud.ui.screens
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class LocalMediaItem(
+    val uri: Uri,
+    val name: String,
+    val mimeType: String,
+    val dateAdded: Long,
+    val folderKey: String,
+    val folderName: String,
+    val isVideo: Boolean
+)
+
+private data class LocalMediaFolder(
+    val key: String,
+    val name: String,
+    val count: Int,
+    val thumbnailUri: Uri
+)
+
+private fun galleryPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO
+    )
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasGalleryAccess(context: android.content.Context): Boolean {
+    fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    return when {
+        Build.VERSION.SDK_INT >= 34 ->
+            granted(Manifest.permission.READ_MEDIA_IMAGES) ||
+                granted(Manifest.permission.READ_MEDIA_VIDEO) ||
+                granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 ->
+            granted(Manifest.permission.READ_MEDIA_IMAGES) || granted(Manifest.permission.READ_MEDIA_VIDEO)
+        else -> granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+}
+
+private fun queryLocalMedia(context: android.content.Context): List<LocalMediaItem> {
+    val resolver = context.contentResolver
+    val result = mutableListOf<LocalMediaItem>()
+
+    fun readCollection(collection: Uri, isVideo: Boolean) {
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Images.Media.BUCKET_ID
+        ) + if (Build.VERSION.SDK_INT >= 29) arrayOf(MediaStore.MediaColumns.RELATIVE_PATH) else emptyArray()
+
+        resolver.query(
+            collection,
+            projection,
+            null,
+            null,
+            "${MediaStore.MediaColumns.DATE_ADDED} ASC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+            val mimeColumn = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+            val dateColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+            val bucketNameColumn = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            val bucketIdColumn = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID)
+            val relativePathColumn = if (Build.VERSION.SDK_INT >= 29) {
+                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+            } else -1
+
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                val bucketName = bucketNameColumn.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                    ?.takeIf { it.isNotBlank() } ?: "Tanpa folder"
+                val relativePath = relativePathColumn.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                    ?.takeIf { it.isNotBlank() }
+                val bucketId = bucketIdColumn.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                val folderKey = relativePath ?: bucketId ?: bucketName
+                result += LocalMediaItem(
+                    uri = ContentUris.withAppendedId(collection, id),
+                    name = nameColumn.takeIf { it >= 0 }?.let { cursor.getString(it) } ?: "",
+                    mimeType = mimeColumn.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                        ?: if (isVideo) "video/*" else "image/*",
+                    dateAdded = dateColumn.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
+                    folderKey = folderKey,
+                    folderName = bucketName,
+                    isVideo = isVideo
+                )
+            }
+        }
+    }
+
+    readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false)
+    readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
+    return result.sortedBy { it.dateAdded }
+}
+
+@Composable
+fun IOGalleryScreen(developerModeEnabled: Boolean) {
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedFolderKey by remember { mutableStateOf<String?>(null) }
+    var refreshToken by remember { mutableIntStateOf(0) }
+    var hasAccess by remember { mutableStateOf(hasGalleryAccess(context)) }
+    var isLoading by remember { mutableStateOf(false) }
+    var media by remember { mutableStateOf<List<LocalMediaItem>>(emptyList()) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasAccess = hasGalleryAccess(context)
+        refreshToken++
+    }
+
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                refreshToken++
+            }
+        }
+        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        context.contentResolver.registerContentObserver(images, true, observer)
+        context.contentResolver.registerContentObserver(videos, true, observer)
+        onDispose {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+
+    LaunchedEffect(refreshToken, hasAccess) {
+        hasAccess = hasGalleryAccess(context)
+        if (hasAccess) {
+            isLoading = true
+            media = withContext(Dispatchers.IO) { runCatching { queryLocalMedia(context) }.getOrDefault(emptyList()) }
+            isLoading = false
+        } else {
+            media = emptyList()
+        }
+    }
+
+    val folders = remember(media) {
+        media.groupBy { it.folderKey }.mapNotNull { (key, items) ->
+            val newest = items.lastOrNull() ?: return@mapNotNull null
+            LocalMediaFolder(key, newest.folderName, items.size, newest.uri)
+        }.sortedBy { it.name.lowercase() }
+    }
+    val visibleMedia = remember(media, selectedFolderKey) {
+        if (selectedFolderKey == null) media else media.filter { it.folderKey == selectedFolderKey }
+    }
+    val gridState = rememberLazyGridState()
+
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedTab) {
+            listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = {
+                        selectedTab = index
+                        selectedFolderKey = null
+                    },
+                    text = { Text(label) }
+                )
+            }
+        }
+
+        when (selectedTab) {
+            0 -> {
+                when {
+                    !hasAccess -> PermissionPrompt {
+                        permissionLauncher.launch(galleryPermissions())
+                    }
+                    isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    visibleMedia.isEmpty() -> EmptyGallery(onRefresh = { refreshToken++ })
+                    else -> {
+                        LaunchedEffect(visibleMedia.size) {
+                            if (visibleMedia.isNotEmpty()) gridState.scrollToItem(visibleMedia.lastIndex)
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(visibleMedia, key = { it.uri.toString() }) { item ->
+                                MediaGridThumbnail(item) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, item.mimeType)
+                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            1 -> {
+                if (!hasAccess) {
+                    PermissionPrompt { permissionLauncher.launch(galleryPermissions()) }
+                } else if (selectedFolderKey != null) {
+                    val folderMedia = visibleMedia
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selectedFolderKey = null }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                folders.firstOrNull { it.key == selectedFolderKey }?.name ?: "Folder",
+                                modifier = Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        if (folderMedia.isEmpty()) {
+                            EmptyGallery(onRefresh = { refreshToken++ })
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(3),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(folderMedia, key = { it.uri.toString() }) { item ->
+                                    MediaGridThumbnail(item) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, item.mimeType)
+                                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (isLoading) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (folders.isEmpty()) {
+                    EmptyGallery(onRefresh = { refreshToken++ })
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(folders, key = { it.key }) { folder ->
+                            FolderCard(folder) { selectedFolderKey = folder.key }
+                        }
+                    }
+                }
+            }
+            else -> FilesScreen(developerModeEnabled = developerModeEnabled)
+        }
+    }
+}
+
+@Composable
+private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = item.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    context.contentResolver.loadThumbnail(item.uri, Size(360, 360), null)
+                } else {
+                    context.contentResolver.openInputStream(item.uri)?.use { input ->
+                        BitmapFactory.decodeStream(input)
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(7.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(Icons.Outlined.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+            MediaGridThumbnail(
+                LocalMediaItem(folder.thumbnailUri, folder.name, "image/*", 0L, folder.key, folder.name, false),
+                onClick
+            )
+            Text(
+                folder.name,
+                modifier = Modifier.padding(top = 7.dp),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "${folder.count} media",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionPrompt(onGrant: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(32.dp))
+                Text("Izinkan akses foto dan video", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "iOGaleri memerlukan izin media agar dapat menampilkan foto dan video yang tersimpan di HP.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = onGrant) { Text("Izinkan akses") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyGallery(onRefresh: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Belum ada foto atau video", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = onRefresh) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Spacer(Modifier.size(6.dp))
+                Text("Muat ulang")
+            }
+        }
+    }
+}
