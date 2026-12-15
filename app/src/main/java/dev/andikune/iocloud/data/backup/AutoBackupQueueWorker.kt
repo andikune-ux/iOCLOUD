@@ -48,9 +48,10 @@ class AutoBackupQueueWorker(
                 if (!settings.enabled || settings.stoppedByUser) return@withContext Result.success()
                 val state = TelegramEngine.state.value
                 if (state.stage == TelegramEngine.AuthStage.READY && state.channelConnected) break
-                if (state.stage == TelegramEngine.AuthStage.ERROR ||
-                    state.stage == TelegramEngine.AuthStage.NOT_CONFIGURED
-                ) return@withContext Result.retry()
+                if (state.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) {
+                    return@withContext Result.success()
+                }
+                if (state.stage == TelegramEngine.AuthStage.ERROR) return@withContext Result.retry()
                 delay(POLL_INTERVAL_MS)
             }
             val ready = TelegramEngine.state.value
