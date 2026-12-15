@@ -126,6 +126,26 @@ class AutoBackupQueueWorker(
                 }
                 settings = currentSettings
 
+                // Reuse a verified Telegram message for byte-identical content. This
+                // prevents repeated gallery scans or copied MediaStore entries from
+                // uploading the same bytes again.
+                val identical = database.completedRecordWithHash(latest.sha256.orEmpty(), latest.sourceId)
+                val identicalMessageId = identical?.telegramMessageId
+                if (identicalMessageId != null && TelegramEngine.state.value.channelFiles.any {
+                        it.telegramMessageId == identicalMessageId
+                    }
+                ) {
+                    database.updateState(
+                        latest.sourceId,
+                        AutoBackupDatabase.STATUS_COMPLETED,
+                        telegramMessageId = identicalMessageId,
+                        temporaryPath = "",
+                        transferHistoryId = ""
+                    )
+                    latest.temporaryPath?.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
+                    continue
+                }
+
                 val caption = buildCaption(latest)
                 val priorTransferId = latest.transferHistoryId?.takeIf { it.isNotBlank() }
                 if (priorTransferId != null) {
