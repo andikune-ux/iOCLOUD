@@ -49,11 +49,6 @@ class TelegramConnectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopForegroundCompat()
-            stopSelf()
-            return START_NOT_STICKY
-        }
         // Also recovers the session after Android recreates this sticky service/process.
         TelegramEngine.connect(applicationContext)
         return START_STICKY
@@ -87,18 +82,9 @@ class TelegramConnectionService : Service() {
             .setShowWhen(false)
             .build()
 
-    private fun stopForegroundCompat() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
-        else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-    }
-
     companion object {
         private const val CHANNEL_ID = "iocloud_telegram_connection"
         private const val NOTIFICATION_ID = 7106
-        private const val ACTION_STOP = "dev.andikune.iocloud.telegram.STOP"
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
@@ -108,9 +94,7 @@ class TelegramConnectionService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, TelegramConnectionService::class.java).setAction(ACTION_STOP)
-            )
+            context.stopService(Intent(context, TelegramConnectionService::class.java))
         }
     }
 }
