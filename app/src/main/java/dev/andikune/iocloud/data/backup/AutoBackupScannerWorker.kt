@@ -138,9 +138,8 @@ class AutoBackupScannerWorker(
 object AutoBackupScheduler {
     private const val UNIQUE_WORK_NAME = "iocloud_auto_backup_scan"
 
-    fun schedule(context: Context, allNetworks: Boolean) {
+    fun schedule(context: Context) {
         // Scanning and hashing are local operations; network policy belongs to the upload worker.
-        @Suppress("UNUSED_VARIABLE") val networkPreferenceForUpload = allNetworks
         val request = PeriodicWorkRequestBuilder<AutoBackupScannerWorker>(
             6, TimeUnit.HOURS
         ).build()
