@@ -7,6 +7,7 @@ import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.CrashLogStore
+import dev.andikune.iocloud.data.telegram.TelegramConnectionService
 import androidx.activity.enableEdgeToEdge
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import dev.andikune.iocloud.ui.IoCloudApp
@@ -36,11 +38,31 @@ import androidx.media3.common.util.UnstableApi
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_STOP_APP_AND_BACKGROUND_SERVICE =
+            "dev.andikune.iocloud.action.STOP_APP_AND_BACKGROUND_SERVICE"
+    }
+
     private val legacyStoragePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStopAppAction(intent)
+    }
+
+    private fun handleStopAppAction(intent: android.content.Intent?): Boolean {
+        if (intent?.action != ACTION_STOP_APP_AND_BACKGROUND_SERVICE) return false
+        TelegramConnectionService.stop(applicationContext)
+        finishAndRemoveTask()
+        Process.killProcess(Process.myPid())
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (handleStopAppAction(intent)) return
         CrashLogStore.install(applicationContext)
         var pendingCrashLog by mutableStateOf(CrashLogStore.loadLatest(applicationContext))
         enableEdgeToEdge()
