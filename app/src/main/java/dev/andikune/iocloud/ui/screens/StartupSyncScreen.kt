@@ -140,7 +140,7 @@ fun StartupSyncScreen(
                         Icon(Icons.Outlined.Check, contentDescription = "Selesai", tint = Color.White, modifier = Modifier.size(60.dp))
                     }
                     Spacer(Modifier.height(14.dp))
-                    Text("Sinkronisasi keseluruhan berhasil", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    Text(if (state.isBackgroundHistorySync) "Sinkronisasi awal siap digunakan" else "Sinkronisasi keseluruhan berhasil", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 }
             }
 
