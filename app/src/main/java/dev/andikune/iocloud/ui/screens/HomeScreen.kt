@@ -247,6 +247,8 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 !autoBackupSettings.enabled -> "Tidak aktif"
                 autoBackupCurrent?.status == AutoBackupDatabase.STATUS_UPLOADING -> "Mengunggah"
                 autoBackupCurrent?.status == AutoBackupDatabase.STATUS_PREPARING -> "Menyiapkan media"
+                autoBackupCurrent?.status == AutoBackupDatabase.STATUS_WAITING &&
+                    TelegramEngine.activeManualTransferCount() > 0 -> "Menunggu transfer manual"
                 pending > 0 -> "Menunggu antrean"
                 else -> "Aktif · menunggu media baru"
             }
@@ -272,7 +274,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         val mediaLabel = if (autoBackupCurrent?.sourceId?.startsWith("video:") == true) "Video" else "Foto"
                         Text(
                             if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
-                            else "$mediaLabel · Menyiapkan file untuk dicadangkan",
+                            else "$mediaLabel · " + if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file untuk dicadangkan",
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
