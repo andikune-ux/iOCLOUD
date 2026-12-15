@@ -26,10 +26,9 @@ class AutoBackupForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 val database = AutoBackupDatabase(applicationContext)
-                try {
+                val activeAutoUpload = try {
                     val settings = database.settings()
                     database.saveSettings(settings.copy(stoppedByUser = true))
-                val activeAutoUpload = try {
                     database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).isNotEmpty()
                 } finally {
                     database.close()
