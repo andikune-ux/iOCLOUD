@@ -65,8 +65,12 @@ class MainActivity : ComponentActivity() {
         CrashLogStore.install(applicationContext)
         var pendingCrashLog by mutableStateOf(CrashLogStore.loadLatest(applicationContext))
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-            val permissions = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+            val permissions = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
             if (permissions.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
                 legacyStoragePermission.launch(permissions)
             }
