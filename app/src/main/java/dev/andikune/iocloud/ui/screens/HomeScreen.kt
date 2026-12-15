@@ -65,6 +65,10 @@ import kotlinx.coroutines.delay
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
     val activeFiles = remember(telegramState.channelFiles) { telegramState.channelFiles.filter { it.deletedAt == null } }
+    val recentFiles = remember(telegramState.channelFiles, telegramState.recentUploadIds) {
+        val filesById = activeFiles.associateBy { it.id }
+        telegramState.recentUploadIds.mapNotNull(filesById::get)
+    }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
         val mime = file.mimeType.lowercase()
         when (category) {
@@ -211,6 +215,47 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("File terbaru", style = MaterialTheme.typography.titleLarge)
+                OutlinedButton(onClick = onOpenFiles, shape = RoundedCornerShape(12.dp)) { Text("Lihat semua") }
+            }
+            if (recentFiles.isEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Text("Belum ada file terbaru", style = MaterialTheme.typography.titleSmall)
+                        Text("File yang berhasil diunggah akan tampil di sini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recentFiles.forEach { file ->
+                        RecentUploadRow(
+                            file = file,
+                            thumbnailPath = telegramState.thumbnailPaths[file.id],
+                            onRequestThumbnail = { TelegramEngine.requestThumbnail(file.id) },
+                            onClick = onOpenFiles
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Video") }
@@ -223,32 +268,77 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
+    }
+    }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(onClick = onOpenFiles, shape = RoundedCornerShape(12.dp)) { Text("Lihat semua") }
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(13.dp).size(26.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text("Belum ada file", style = MaterialTheme.typography.titleMedium)
-                    Text("File yang diunggah akan tampil di sini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+@Composable
+private fun RecentUploadRow(
+    file: CloudFileRecord,
+    thumbnailPath: String?,
+    onRequestThumbnail: () -> Unit,
+    onClick: () -> Unit
+) {
+    LaunchedEffect(file.id, file.thumbnailFileId) {
+        if (file.thumbnailFileId != null) onRequestThumbnail()
+    }
+    val bitmap = remember(thumbnailPath) {
+        thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+    }
+    val icon = when {
+        file.mimeType.startsWith("image/") -> Icons.Outlined.Image
+        file.mimeType.startsWith("video/") -> Icons.Outlined.Movie
+        file.mimeType.startsWith("audio/") -> Icons.Outlined.AudioFile
+        else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+    }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = file.fileName,
+                        modifier = Modifier.size(48.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(icon, contentDescription = null, modifier = Modifier.padding(11.dp).size(26.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    formatHomeFileSize(file.sizeBytes) + " • " + file.mimeType,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = "Buka semua file", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
+}
+
+private fun formatHomeFileSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unit = -1
+    while (value >= 1024.0 && unit < units.lastIndex) {
+        value /= 1024.0
+        unit++
     }
+    return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
 }
 
 @Composable
