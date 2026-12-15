@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
  */
 class TelegramConnectionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var wasBackgroundHistorySyncing = false
 
     override fun onCreate() {
         super.onCreate()
@@ -46,6 +47,28 @@ class TelegramConnectionService : Service() {
                 }
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, notification(status))
+
+                if (state.isBackgroundHistorySync) {
+                    wasBackgroundHistorySyncing = true
+                    getSystemService(NotificationManager::class.java).notify(
+                        HISTORY_SYNC_NOTIFICATION_ID,
+                        historySyncNotification(
+                            "Memeriksa riwayat channel…",
+                            "${state.syncProcessedMessages} pesan diperiksa · ${state.syncIndexedFiles} file terindeks",
+                            ongoing = true
+                        )
+                    )
+                } else if (wasBackgroundHistorySyncing) {
+                    wasBackgroundHistorySyncing = false
+                    getSystemService(NotificationManager::class.java).notify(
+                        HISTORY_SYNC_NOTIFICATION_ID,
+                        historySyncNotification(
+                            "Sinkronisasi selesai",
+                            "${state.syncProcessedMessages} pesan diperiksa · ${state.syncIndexedFiles} file terindeks",
+                            ongoing = false
+                        )
+                    )
+                }
             }
         }
     }
@@ -65,13 +88,32 @@ class TelegramConnectionService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Koneksi Telegram iOCLOUD", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Menjaga sesi Telegram dan sinkronisasi channel iOCLOUD."
                 }
             )
+            manager.createNotificationChannel(
+                NotificationChannel(HISTORY_SYNC_CHANNEL_ID, "Sinkronisasi file iOCLOUD", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Progres pemeriksaan riwayat file channel iOCLOUD."
+                }
+            )
         }
     }
+
+    private fun historySyncNotification(title: String, text: String, ongoing: Boolean): Notification =
+        NotificationCompat.Builder(this, HISTORY_SYNC_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("iOCLOUD · $title")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setOnlyAlertOnce(true)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setProgress(0, 0, ongoing)
+            .build()
 
     private fun notification(status: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
@@ -100,6 +142,8 @@ class TelegramConnectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "iocloud_telegram_connection"
         private const val NOTIFICATION_ID = 7106
+        private const val HISTORY_SYNC_CHANNEL_ID = "iocloud_history_sync"
+        private const val HISTORY_SYNC_NOTIFICATION_ID = 7108
         private const val STOP_ACTION_REQUEST_CODE = 7107
 
         fun start(context: Context) {
