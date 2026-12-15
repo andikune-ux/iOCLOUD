@@ -59,12 +59,13 @@ fun StartupSyncScreen(
         state.stage != TelegramEngine.AuthStage.READY -> 0
         !state.networkConnected -> 1
         !state.channelConnected -> 2
-        !state.initialFileSyncComplete || state.isSyncingFiles -> 3
+        !state.initialFileSyncComplete -> 3
         else -> 4
     }
+    // Startup is ready after the latest 100 messages are indexed. Older history
+    // continues in the foreground service without keeping this blocking screen open.
     val allComplete = state.stage == TelegramEngine.AuthStage.READY &&
-        state.networkConnected && state.channelConnected &&
-        state.initialFileSyncComplete && !state.isSyncingFiles
+        state.networkConnected && state.channelConnected && state.initialFileSyncComplete
     val transition = rememberInfiniteTransition(label = "sync-spinner")
     val rotation by transition.animateFloat(
         initialValue = 0f,
@@ -122,12 +123,13 @@ fun StartupSyncScreen(
             SyncStage(
                 title = "File iOCLOUD",
                 subtitle = when {
-                    state.initialFileSyncComplete -> "File berhasil tersinkronisasi"
-                    state.isSyncingFiles -> state.syncMessage
-                    else -> state.syncMessage.ifBlank { "Menunggu sinkronisasi file…" }
+                    state.isBackgroundHistorySync -> "Mesin sinkron aktif dan run up"
+                    state.initialFileSyncComplete -> "Sinkronisasi awal selesai"
+                    state.isSyncingFiles -> "Mesin mencoba sinkronisasi"
+                    else -> "Mesin mencoba sinkronisasi"
                 },
                 active = activeStep == 3,
-                complete = state.networkConnected && state.initialFileSyncComplete && !state.isSyncingFiles,
+                complete = state.networkConnected && state.initialFileSyncComplete,
                 rotation = rotation,
                 icon = { Icon(Icons.Outlined.Folder, contentDescription = "File", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) }
             )
