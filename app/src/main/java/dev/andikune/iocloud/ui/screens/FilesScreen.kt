@@ -25,6 +25,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -684,12 +688,47 @@ fun MediaPreviewDialog(
                             color = if (playbackError.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (durationMs > 0L) {
-                            Slider(
-                                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                                onValueChange = { positionMs = it.toLong() },
-                                onValueChangeFinished = { player.seekTo(positionMs) },
-                                valueRange = 0f..durationMs.toFloat()
-                            )
+                            val seekRatio = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Slider(
+                                    value = seekRatio,
+                                    onValueChange = { ratio ->
+                                        positionMs = (ratio * durationMs).toLong().coerceIn(0L, durationMs)
+                                    },
+                                    onValueChangeFinished = { player.seekTo(positionMs) },
+                                    valueRange = 0f..1f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.Transparent,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                                        disabledThumbColor = Color.Transparent,
+                                        disabledActiveTrackColor = Color.White.copy(alpha = 0.55f),
+                                        disabledInactiveTrackColor = Color.White.copy(alpha = 0.12f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .graphicsLayer {
+                                            scaleY = 0.35f
+                                            translationY = 8.dp.toPx()
+                                        }
+                                )
+                                Canvas(
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    drawCircle(
+                                        color = Color(0xFFFF3030),
+                                        radius = 3.dp.toPx(),
+                                        center = Offset(
+                                            x = size.width * seekRatio,
+                                            y = size.height / 2f + 8.dp.toPx()
+                                        )
+                                    )
+                                }
+                            }
                             Text(
                                 "${formatDuration((positionMs / 1000L).toInt())} / ${formatDuration((durationMs / 1000L).toInt())}",
                                 style = MaterialTheme.typography.labelSmall,
