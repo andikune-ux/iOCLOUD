@@ -37,6 +37,7 @@ internal class LocalFileIndexDatabase(context: Context) :
         db.execSQL("CREATE INDEX index_cloud_files_folder_id ON cloud_files(folder_id)")
         db.execSQL("CREATE INDEX index_cloud_files_deleted_at ON cloud_files(deleted_at)")
         db.execSQL("CREATE INDEX index_cloud_files_backup_identity ON cloud_files(backup_source_id, backup_version, backup_sha256)")
+        db.execSQL("CREATE INDEX index_cloud_files_remote_unique_id ON cloud_files(remote_unique_id)")
         db.execSQL(
             """
             CREATE TABLE virtual_folders (
