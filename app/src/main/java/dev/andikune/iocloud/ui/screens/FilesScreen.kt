@@ -554,6 +554,7 @@ private fun MediaPreviewDialog(
                         var playerState by remember(videoFileId) { mutableIntStateOf(Player.STATE_IDLE) }
                         var positionMs by remember(videoFileId) { mutableLongStateOf(0L) }
                         var durationMs by remember(videoFileId) { mutableLongStateOf(0L) }
+                        var videoAspectRatio by remember(videoFileId) { mutableFloatStateOf(16f / 9f) }
                         val player = remember(videoFileId, videoChatId, videoMessageId) {
                             val cache = TelegramVideoCache.get(context)
                             val cacheDataSource = CacheDataSource.Factory()
@@ -572,6 +573,13 @@ private fun MediaPreviewDialog(
                                 override fun onPlaybackStateChanged(state: Int) {
                                     playerState = state
                                     durationMs = player.duration.coerceAtLeast(0L)
+                                }
+                                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                                    if (videoSize.width > 0 && videoSize.height > 0) {
+                                        var ratio = videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio / videoSize.height.toFloat()
+                                        if (videoSize.unappliedRotationDegrees == 90 || videoSize.unappliedRotationDegrees == 270) ratio = 1f / ratio
+                                        if (ratio.isFinite() && ratio > 0f) videoAspectRatio = ratio
+                                    }
                                 }
                                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                                     playbackError = "${error.errorCodeName}: ${error.message ?: error.cause?.message ?: "Kesalahan decoder atau sumber data."}"
@@ -604,18 +612,23 @@ private fun MediaPreviewDialog(
                                 delay(500)
                             }
                         }
-                        AndroidView(
-                            factory = { viewContext ->
-                                PlayerView(viewContext).apply {
-                                    this.player = player
-                                    useController = true
-                                    controllerAutoShow = true
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                }
-                            },
-                            update = { it.player = player },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)
-                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            val frameHeight = minOf(420.dp, maxHeight)
+                            val frameWidth = minOf(maxWidth, frameHeight * videoAspectRatio)
+                            val resolvedHeight = frameWidth / videoAspectRatio
+                            AndroidView(
+                                factory = { viewContext ->
+                                    PlayerView(viewContext).apply {
+                                        this.player = player
+                                        useController = true
+                                        controllerAutoShow = true
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                },
+                                update = { it.player = player },
+                                modifier = Modifier.width(frameWidth).height(resolvedHeight)
+                            )
+                        }
                         Text(
                             when {
                                 playbackError.isNotBlank() -> "Streaming gagal: $playbackError"
