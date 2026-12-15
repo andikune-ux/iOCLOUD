@@ -1133,6 +1133,9 @@ object TelegramEngine {
 
     /** Uploads a user-selected document to the one verified iOCLOUD channel. */
     fun uploadFile(uri: Uri, folderId: String? = null) {
+        if (!autoBackupCaptionsByUri.containsKey(uri.toString())) {
+            pauseActiveAutoBackupForManualTransfer()
+        }
         val snapshot = mutableState.value
         val context = appContext
         val activeClient = client
@@ -1255,6 +1258,27 @@ object TelegramEngine {
         }?.id.also { historyId ->
             if (historyId == null) autoBackupCaptionsByUri.remove(uri.toString())
         }
+    }
+
+    /**
+     * A new manual transfer takes priority. Pause the automatic item at a resumable
+     * boundary so manual upload/download behavior is never blocked by Auto Backup.
+     */
+    private fun pauseActiveAutoBackupForManualTransfer() {
+        val activeIds = autoBackupHistoryIds.toSet()
+        val active = readTransferHistory().firstOrNull {
+            it.id in activeIds && it.direction == "UPLOAD" && it.status == "RUNNING"
+        } ?: return
+        pauseUpload(active.id)
+    }
+
+    /** Restores automatic identity/caption when a paused Auto Backup item is resumed. */
+    fun retryAutoBackupUpload(historyId: String, caption: String): Boolean {
+        autoBackupCaptionsByHistoryId[historyId] = caption
+        autoBackupHistoryIds.add(historyId)
+        val resumed = retryUpload(historyId)
+        if (!resumed) autoBackupHistoryIds.remove(historyId)
+        return resumed
     }
 
     /** True while any manual/automatic transfer or upload preparation is active. */
@@ -1381,7 +1405,7 @@ object TelegramEngine {
         if (folderId != null) pendingUploadFolderIds[file.id] = folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = safeName
-        autoBackupCaptionsByHistoryId.remove(historyId)?.let { pendingUploadCaptions[file.id] = it }
+        autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         uploadPreparationIds.remove(historyId)
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
@@ -1703,6 +1727,7 @@ object TelegramEngine {
     }
 
     fun downloadFile(fileId: String, destinationUri: Uri? = null, existingHistoryId: String? = null) {
+        pauseActiveAutoBackupForManualTransfer()
         val current = mutableState.value
         val activeClient = client ?: return
         val chatId = current.channelChatId ?: return
@@ -2012,6 +2037,7 @@ object TelegramEngine {
             pendingUploadFolderIds.remove(file.id)
             pendingUploadNames.remove(file.id)
             pendingUploadCaptions.remove(file.id)
+            autoBackupCaptionsByHistoryId.remove(historyId)
             autoBackupHistoryIds.remove(historyId)
             uploadSampleBytes.remove(file.id)
             uploadSampleAt.remove(file.id)
@@ -2039,7 +2065,7 @@ object TelegramEngine {
         if (item.folderId != null) pendingUploadFolderIds[file.id] = item.folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = item.fileName
-        autoBackupCaptionsByHistoryId.remove(historyId)?.let { pendingUploadCaptions[file.id] = it }
+        autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
         uploadSampleAt[file.id] = System.currentTimeMillis()
@@ -2060,6 +2086,7 @@ object TelegramEngine {
             pendingUploadHistoryIds.remove(fileId)
             pendingUploadFolderIds.remove(fileId)
             pendingUploadNames.remove(fileId)
+            pendingUploadCaptions.remove(fileId)
             uploadSampleBytes.remove(fileId)
             uploadSampleAt.remove(fileId)
         }
