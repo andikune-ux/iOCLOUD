@@ -359,6 +359,7 @@ private fun StorageFileThumbnail(entry: StorageBrowserEntry) {
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun InternalStorageBrowser() {
     val context = LocalContext.current
