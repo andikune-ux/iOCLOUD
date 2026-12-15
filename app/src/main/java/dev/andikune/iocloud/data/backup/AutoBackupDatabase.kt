@@ -160,7 +160,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "SHA-256 tidak valid." }
         val current = getRecord(sourceId) ?: error("Media belum terdaftar.")
         if (current.sha256.equals(sha256, ignoreCase = true)) return current.version
-        val nextVersion = current.version + 1L
+        val nextVersion = if (current.sha256.isNullOrBlank()) current.version else current.version + 1L
         val values = ContentValues().apply {
             put("sha256", sha256.lowercase())
             put("version", nextVersion)
