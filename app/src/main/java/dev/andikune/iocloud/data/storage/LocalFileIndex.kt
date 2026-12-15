@@ -127,7 +127,7 @@ class LocalFileIndex(context: Context) {
         // A repeated Auto Backup caption represents the same source version, not a
         // second logical file. Prefer the newest Telegram message if it has a usable
         // thumbnail, while retaining local folder/trash metadata.
-        val selected = if (prior != null && duplicateBackup != null &&
+        val selected = if (prior != null &&
             prior.thumbnailFileId == null && record.thumbnailFileId != null
         ) record else prior ?: record
         val merged = if (prior == null) selected else selected.copy(
