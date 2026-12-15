@@ -156,7 +156,7 @@ class LocalFileIndex(context: Context) {
             }
         }
         if (fileId in slots) return@synchronized
-        val activeIds = readFiles(includeTrash = false).mapTo(HashSet()) { it.id }
+        val activeIds = all(includeTrash = false).mapTo(HashSet()) { it.id }
         slots.indices.forEach { index ->
             if (slots[index].isNotBlank() && slots[index] !in activeIds) slots[index] = ""
         }
@@ -178,7 +178,7 @@ class LocalFileIndex(context: Context) {
     @Synchronized
     fun recentUploadIds(): List<String> = synchronized(RECENT_UPLOAD_LOCK) {
         val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null) ?: return@synchronized emptyList()
-        val activeIds = readFiles(includeTrash = false).mapTo(HashSet()) { it.id }
+        val activeIds = all(includeTrash = false).mapTo(HashSet()) { it.id }
         runCatching {
             val array = JSONArray(raw)
             (0 until minOf(array.length(), RECENT_UPLOAD_LIMIT))
