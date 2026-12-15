@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.CrashLogStore
 import dev.andikune.iocloud.data.backup.AutoBackupDatabase
-import dev.andikune.iocloud.data.backup.AutoBackupForegroundService
 import dev.andikune.iocloud.data.backup.AutoBackupScheduler
 import dev.andikune.iocloud.data.telegram.TelegramConnectionService
 import androidx.activity.enableEdgeToEdge
@@ -72,7 +71,6 @@ class MainActivity : ComponentActivity() {
             if (backupSettings.enabled && !backupSettings.stoppedByUser) {
                 AutoBackupScheduler.schedule(applicationContext)
                 AutoBackupScheduler.scanNow(applicationContext)
-                AutoBackupForegroundService.start(applicationContext, "Memindai galeri iOGaleri…", 0)
             }
         } finally {
             autoBackupDatabase.close()
