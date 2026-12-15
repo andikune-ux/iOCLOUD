@@ -279,7 +279,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         )
                     }
                     Text(
-                        "Antrean $pending · Berhasil $completed · Gagal $failed",
+                        "Antrean $pending · Berhasil $completed · Gagal $failed · Manual ${TelegramEngine.activeManualTransferCount()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
