@@ -510,7 +510,7 @@ private fun FileRow(
     }
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 private fun MediaPreviewDialog(
     path: String,
