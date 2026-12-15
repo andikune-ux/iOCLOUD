@@ -143,6 +143,46 @@ class LocalFileIndex(context: Context) {
         }
     }
 
+    /** Keeps a four-slot rotating list of the latest successful uploads for the Home screen. */
+    @Synchronized
+    fun addRecentUpload(fileId: String) {
+        require(fileId.isNotBlank()) { "ID file terbaru tidak boleh kosong." }
+        val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null)
+        val slots = MutableList(RECENT_UPLOAD_LIMIT) { "" }
+        runCatching {
+            val array = raw?.let(::JSONArray) ?: JSONArray()
+            for (index in 0 until minOf(array.length(), RECENT_UPLOAD_LIMIT)) {
+                slots[index] = array.optString(index, "")
+            }
+        }
+        if (fileId in slots) return
+        val next = preferences.getInt(KEY_RECENT_UPLOAD_NEXT_SLOT, 0)
+            .coerceIn(0, RECENT_UPLOAD_LIMIT - 1)
+        val freeOffset = (0 until RECENT_UPLOAD_LIMIT)
+            .firstOrNull { slots[(next + it) % RECENT_UPLOAD_LIMIT].isBlank() }
+        val target = if (freeOffset == null) next else (next + freeOffset) % RECENT_UPLOAD_LIMIT
+        slots[target] = fileId
+        val nextSlot = (target + 1) % RECENT_UPLOAD_LIMIT
+        val serialized = JSONArray().apply { slots.forEach(::put) }.toString()
+        check(preferences.edit()
+            .putString(KEY_RECENT_UPLOAD_SLOTS, serialized)
+            .putInt(KEY_RECENT_UPLOAD_NEXT_SLOT, nextSlot)
+            .commit()) { "Urutan File Terbaru gagal disimpan." }
+    }
+
+    /** Returns active recent uploads in their stable rotating-slot order. */
+    @Synchronized
+    fun recentUploadIds(): List<String> {
+        val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null) ?: return emptyList()
+        val activeIds = readFiles(includeTrash = false).mapTo(HashSet()) { it.id }
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until minOf(array.length(), RECENT_UPLOAD_LIMIT))
+                .map { array.optString(it, "") }
+                .filter { it.isNotBlank() && it in activeIds }
+        }.getOrDefault(emptyList())
+    }
+
     @Synchronized
     fun markLocalFolderRevision(folderId: String, updatedAt: Long, actorId: String) {
         saveRevision("folder:$folderId", updatedAt, actorId)
@@ -393,5 +433,8 @@ class LocalFileIndex(context: Context) {
         const val KEY_RECORDS = "cloud_file_records"
         const val KEY_FOLDERS = "virtual_folders"
         const val KEY_SQLITE_MIGRATED = "sqlite_migration_v1_done"
+        private const val KEY_RECENT_UPLOAD_SLOTS = "home_recent_upload_slots_v1"
+        private const val KEY_RECENT_UPLOAD_NEXT_SLOT = "home_recent_upload_next_slot_v1"
+        private const val RECENT_UPLOAD_LIMIT = 4
     }
 }
