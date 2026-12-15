@@ -29,7 +29,8 @@ internal class LocalFileIndexDatabase(context: Context) :
                 created_at INTEGER NOT NULL,
                 backup_source_id TEXT,
                 backup_version INTEGER,
-                backup_sha256 TEXT
+                backup_sha256 TEXT,
+                remote_unique_id TEXT
             )
             """.trimIndent()
         )
@@ -53,6 +54,10 @@ internal class LocalFileIndexDatabase(context: Context) :
             db.execSQL("ALTER TABLE cloud_files ADD COLUMN backup_version INTEGER")
             db.execSQL("ALTER TABLE cloud_files ADD COLUMN backup_sha256 TEXT")
             db.execSQL("CREATE INDEX index_cloud_files_backup_identity ON cloud_files(backup_source_id, backup_version, backup_sha256)")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE cloud_files ADD COLUMN remote_unique_id TEXT")
+            db.execSQL("CREATE INDEX index_cloud_files_remote_unique_id ON cloud_files(remote_unique_id)")
         }
     }
 
@@ -103,7 +108,8 @@ internal class LocalFileIndexDatabase(context: Context) :
                     backupVersion = cursor.getLong(cursor.getColumnIndexOrThrow("backup_version")).takeUnless {
                         cursor.isNull(cursor.getColumnIndexOrThrow("backup_version"))
                     },
-                    backupSha256 = cursor.getString(cursor.getColumnIndexOrThrow("backup_sha256"))
+                    backupSha256 = cursor.getString(cursor.getColumnIndexOrThrow("backup_sha256")),
+                    remoteUniqueId = cursor.getString(cursor.getColumnIndexOrThrow("remote_unique_id"))
                 )
             }
         }
@@ -195,10 +201,11 @@ internal class LocalFileIndexDatabase(context: Context) :
         backupSourceId?.let { put("backup_source_id", it) }
         backupVersion?.let { put("backup_version", it) }
         backupSha256?.let { put("backup_sha256", it) }
+        remoteUniqueId?.let { put("remote_unique_id", it) }
     }
 
     companion object {
         private const val DATABASE_NAME = "iocloud_file_index.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
     }
 }
