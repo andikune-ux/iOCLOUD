@@ -229,7 +229,8 @@ class AutoBackupQueueWorker(
             record.sourceId,
             if (nextCount >= MAX_ATTEMPTS) AutoBackupDatabase.STATUS_FAILED
             else AutoBackupDatabase.STATUS_PENDING,
-            retryCount = nextCount
+            retryCount = nextCount,
+            transferHistoryId = ""
         )
     }
 
