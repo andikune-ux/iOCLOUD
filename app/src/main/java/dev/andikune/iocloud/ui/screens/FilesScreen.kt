@@ -554,10 +554,10 @@ fun MediaPreviewDialog(
                             localBitmap = withContext(Dispatchers.IO) {
                                 runCatching {
                                     if (localUri != null) {
-                                        val bitmap = if (Build.VERSION.SDK_INT >= 29) {
-                                            context.contentResolver.loadThumbnail(localUri, Size(1600, 1600), null)
-                                        } else {
-                                            context.contentResolver.openInputStream(localUri)?.use {
+                                        val bitmap = when {
+                                            localUri.scheme == "file" -> BitmapFactory.decodeFile(localUri.path)
+                                            Build.VERSION.SDK_INT >= 29 -> context.contentResolver.loadThumbnail(localUri, Size(1600, 1600), null)
+                                            else -> context.contentResolver.openInputStream(localUri)?.use {
                                                 BitmapFactory.decodeStream(it)
                                             }
                                         }
