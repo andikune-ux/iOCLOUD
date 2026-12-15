@@ -74,6 +74,11 @@ class AutoBackupQueueWorker(
                 if (!settings.allNetworks && !isWifiConnected(applicationContext)) {
                     return@withContext Result.retry()
                 }
+                // Let the full channel history finish indexing before comparing hashes.
+                // Otherwise a prior backup outside the latest 100 messages could be missed.
+                if (TelegramEngine.state.value.isBackgroundHistorySync) {
+                    return@withContext Result.retry()
+                }
 
                 // Never overlap the user's manual upload/download queue.
                 if (TelegramEngine.hasActiveTransfers()) {
