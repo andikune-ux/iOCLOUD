@@ -1469,8 +1469,6 @@ object TelegramEngine {
         if (current.isDownloadingFile) return
         if (record.mimeType.startsWith("video/")) {
             val requestToken = ++previewGeneration
-            activeVideoSource?.close()
-            activeVideoSource = null
             activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
                 val chat = chatResult as? TdApi.Chat
                 if (requestToken != previewGeneration) return@send
