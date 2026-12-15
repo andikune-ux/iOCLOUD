@@ -355,15 +355,23 @@ object AutoBackupQueueScheduler {
     fun enqueue(context: Context) {
         val database = AutoBackupDatabase(context)
         val settings = try {
-            database.settings()
+            val current = database.settings()
+            val hasPending = database.recordsWithStatus(
+                AutoBackupDatabase.STATUS_PENDING,
+                AutoBackupDatabase.STATUS_WAITING,
+                AutoBackupDatabase.STATUS_PREPARING,
+                AutoBackupDatabase.STATUS_UPLOADING
+            ).isNotEmpty()
+            current to hasPending
         } finally {
             database.close()
         }
-        if (!settings.enabled || settings.stoppedByUser) return
+        val (currentSettings, hasPending) = settings
+        if (!currentSettings.enabled || currentSettings.stoppedByUser || !hasPending) return
 
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(
-                if (settings.allNetworks) NetworkType.CONNECTED else NetworkType.UNMETERED
+                if (currentSettings.allNetworks) NetworkType.CONNECTED else NetworkType.UNMETERED
             )
             .build()
         val request = OneTimeWorkRequestBuilder<AutoBackupQueueWorker>()
