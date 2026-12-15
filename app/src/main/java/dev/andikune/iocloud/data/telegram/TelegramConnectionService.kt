@@ -63,8 +63,11 @@ class TelegramConnectionService : Service() {
                     getSystemService(NotificationManager::class.java).notify(
                         HISTORY_SYNC_NOTIFICATION_ID,
                         historySyncNotification(
-                            "Sinkronisasi selesai",
-                            "${state.syncProcessedMessages} pesan diperiksa · ${state.syncIndexedFiles} file terindeks",
+                            if (state.backgroundHistorySyncCompleted) "Sinkronisasi selesai" else "Sinkronisasi terhenti",
+                            if (state.backgroundHistorySyncCompleted)
+                                "${state.syncProcessedMessages} pesan diperiksa · ${state.syncIndexedFiles} file terindeks"
+                            else
+                                "${state.syncMessage} · ${state.syncProcessedMessages} pesan diperiksa",
                             ongoing = false
                         )
                     )
