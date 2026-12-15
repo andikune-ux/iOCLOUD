@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -97,9 +98,8 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             persistAutoBackupSettings(autoBackupSettings.copy(enabled = true, stoppedByUser = false))
             AutoBackupScheduler.schedule(context)
             AutoBackupScheduler.scanNow(context)
-            AutoBackupMessageUpdate: run {
-                autoBackupMessage = "Pencadangan dimulai setelah pemindaian galeri selesai."
-            }
+            AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
+            autoBackupMessage = "Pencadangan dimulai setelah pemindaian galeri selesai."
             AutoBackupQueueScheduler.enqueue(context)
         } else {
             autoBackupMessage = "Izin semua foto dan video diperlukan. Pencadangan belum dimulai."
@@ -472,6 +472,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                         persistAutoBackupSettings(autoBackupSettings.copy(enabled = true, stoppedByUser = false))
                                         AutoBackupScheduler.schedule(context)
                                         AutoBackupScheduler.scanNow(context)
+                                        AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
                                         AutoBackupQueueScheduler.enqueue(context)
                                         autoBackupMessage = "Pemindaian galeri dimulai."
                                     } else {
@@ -480,6 +481,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                 } else {
                                     persistAutoBackupSettings(autoBackupSettings.copy(enabled = false, stoppedByUser = false))
                                     AutoBackupScheduler.cancel(context)
+                                    if (!TelegramEngine.hasActiveTransfers()) AutoBackupForegroundService.finish(context)
                                     autoBackupMessage = "Auto Backup akan berhenti setelah item yang sedang diunggah selesai."
                                 }
                             }
