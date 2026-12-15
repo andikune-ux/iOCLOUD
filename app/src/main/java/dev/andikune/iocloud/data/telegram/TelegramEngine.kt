@@ -126,6 +126,7 @@ object TelegramEngine {
     private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CopyOnWriteArrayList<Pair<String, File>>>()
+    private val generatedThumbnailFileIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     // ConcurrentHashMap rejects null values. Never store a null folder id here.
     private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
@@ -1464,7 +1465,10 @@ object TelegramEngine {
     fun requestThumbnail(fileId: String) {
         val snapshot = mutableState.value
         val record = snapshot.channelFiles.firstOrNull { it.id == fileId } ?: return
-        val thumbnailId = record.thumbnailFileId ?: return
+        val thumbnailId = record.thumbnailFileId ?: run {
+            if (record.mimeType.startsWith("image/")) requestGeneratedImageThumbnail(record)
+            return
+        }
         if (!snapshot.channelConnected) return
         val context = appContext ?: return
         val directory = File(context.cacheDir, "iocloud/thumbnails")
@@ -1520,6 +1524,40 @@ object TelegramEngine {
         }
     }
 
+    private fun requestGeneratedImageThumbnail(record: CloudFileRecord) {
+        val context = appContext ?: return
+        val activeClient = client ?: return
+        if (!mutableState.value.channelConnected || record.telegramFileId <= 0) return
+        val directory = File(context.cacheDir, "iocloud/thumbnails")
+        if (!directory.exists() && !directory.mkdirs()) return
+        val cacheName = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(record.id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) } + ".jpg"
+        val target = File(directory, cacheName)
+        if (target.isFile && target.length() > 0L) {
+            mutableState.value = mutableState.value.copy(
+                thumbnailPaths = mutableState.value.thumbnailPaths + (record.id to target.absolutePath)
+            )
+            return
+        }
+        if (pendingThumbnailFiles.containsKey(record.telegramFileId)) return
+        val targets = java.util.concurrent.CopyOnWriteArrayList<Pair<String, File>>()
+        targets.add(record.id to target)
+        if (pendingThumbnailFiles.putIfAbsent(record.telegramFileId, targets) != null) return
+        generatedThumbnailFileIds.add(record.telegramFileId)
+        activeClient.send(TdApi.DownloadFile(record.telegramFileId, 1, 0L, 0L, false)) { result ->
+            val file = result as? TdApi.File
+            when {
+                file == null || file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive && !it.isDownloadingCompleted } == true -> {
+                    pendingThumbnailFiles.remove(record.telegramFileId, targets)
+                    generatedThumbnailFileIds.remove(record.telegramFileId)
+                    targets.forEach { it.second.delete() }
+                }
+                file.local?.isDownloadingCompleted == true -> completeThumbnail(file)
+            }
+        }
+    }
+
     private fun trimThumbnailCache(directory: File?, maxFiles: Int = 80) {
         if (directory == null || !directory.isDirectory) return
         val files = directory.listFiles()
@@ -1536,22 +1574,37 @@ object TelegramEngine {
 
     private fun completeThumbnail(file: TdApi.File) {
         val pendingTargets = pendingThumbnailFiles.remove(file.id) ?: return
+        val generateImage = generatedThumbnailFileIds.remove(file.id)
         Thread {
             val source = File(file.local?.path.orEmpty())
             val completedPaths = mutableMapOf<String, String>()
             pendingTargets.forEach { (recordId, target) ->
                 runCatching {
                     check(source.isFile && source.length() > 0L) { "Thumbnail Telegram tidak ditemukan." }
-                    val cachedFile = when {
-                        target.isFile && target.length() > 0L -> target
-                        else -> {
-                            source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-                            target
+                    if (generateImage) {
+                        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(source.absolutePath, options)
+                        var sample = 1
+                        while (options.outWidth / sample > 512 || options.outHeight / sample > 512) sample *= 2
+                        val bitmap = android.graphics.BitmapFactory.decodeFile(
+                            source.absolutePath,
+                            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+                        ) ?: error("File gambar tidak dapat dibaca untuk thumbnail.")
+                        try {
+                            target.outputStream().use { output ->
+                                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)) {
+                                    "Thumbnail gambar gagal dibuat."
+                                }
+                            }
+                        } finally {
+                            bitmap.recycle()
                         }
+                    } else {
+                        source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                     }
-                    check(cachedFile.isFile && cachedFile.length() > 0L) { "Cache thumbnail gagal disimpan." }
-                    cachedFile.setLastModified(System.currentTimeMillis())
-                    completedPaths[recordId] = cachedFile.absolutePath
+                    check(target.isFile && target.length() > 0L) { "Cache thumbnail gagal disimpan." }
+                    target.setLastModified(System.currentTimeMillis())
+                    completedPaths[recordId] = target.absolutePath
                 }.onFailure { target.delete() }
             }
             if (completedPaths.isNotEmpty()) {
@@ -2964,10 +3017,17 @@ object TelegramEngine {
 
     private fun toCloudFileRecord(message: TdApi.Message): CloudFileRecord? {
         val content = message.content ?: return null
+        var backupSourceId: String? = null
+        var backupVersion: Long? = null
+        var backupSha256: String? = null
         val (file, name, mimeType, thumbnailId) = when (content) {
             is TdApi.MessageDocument -> {
                 val doc = content.document ?: return null
                 val file = doc.document ?: return null
+                val caption = doc.caption?.text.orEmpty()
+                backupSourceId = Regex("(?m)^Sumber: (.+)$").find(caption)?.groupValues?.getOrNull(1)?.trim()
+                backupVersion = Regex("(?m)^Versi: (\\d+)$").find(caption)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                backupSha256 = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$").find(caption)?.groupValues?.getOrNull(1)?.lowercase()
                 Quadruple(file, doc.fileName?.takeIf { it.isNotBlank() } ?: ("file_" + message.id),
                     doc.mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream",
                     doc.thumbnail?.file?.id)
@@ -3051,7 +3111,10 @@ object TelegramEngine {
                 is TdApi.MessageVideoNote -> content.videoNote?.duration?.takeIf { it > 0 }
                 else -> null
             },
-            createdAt = message.date.toLong()
+            createdAt = message.date.toLong(),
+            backupSourceId = backupSourceId,
+            backupVersion = backupVersion,
+            backupSha256 = backupSha256
         )
     }
 
