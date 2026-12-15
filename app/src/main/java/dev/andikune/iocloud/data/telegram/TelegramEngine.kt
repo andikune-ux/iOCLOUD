@@ -1281,6 +1281,10 @@ object TelegramEngine {
         return resumed
     }
 
+    /** Number of active user-initiated transfers, excluding Auto Backup uploads. */
+    fun activeManualTransferCount(): Int =
+        readTransferHistory().count { it.status == "RUNNING" && it.id !in autoBackupHistoryIds }
+
     /** True while any manual/automatic transfer or upload preparation is active. */
     fun hasActiveTransfers(): Boolean =
         readTransferHistory().any { it.status == "RUNNING" } ||
