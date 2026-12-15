@@ -215,7 +215,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (telegramState.isBackgroundHistorySync) {
                     Text(
-                        "${telegramState.syncProcessedMessages} pesan",
+                        "${telegramState.syncIndexedFiles} file",
                         fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
