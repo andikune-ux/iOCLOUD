@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
+import android.os.CancellationSignal
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -43,7 +45,15 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -198,6 +208,51 @@ private fun queryLocalMedia(context: android.content.Context): List<LocalMediaIt
 
 private data class StorageBrowserEntry(val file: java.io.File, val isDirectory: Boolean)
 
+private fun storageFileIcon(file: java.io.File): androidx.compose.ui.graphics.vector.ImageVector {
+    val extension = file.extension.lowercase()
+    return when {
+        extension == "apk" -> Icons.Outlined.Android
+        extension in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif") -> Icons.Outlined.Image
+        extension in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v") -> Icons.Outlined.VideoFile
+        extension in setOf("mp3", "m4a", "aac", "ogg", "wav", "flac", "opus") -> Icons.Outlined.MusicNote
+        extension == "pdf" -> Icons.Outlined.PictureAsPdf
+        extension in setOf("doc", "docx", "odt", "rtf") -> Icons.Outlined.Description
+        extension in setOf("xls", "xlsx", "csv", "ods") -> Icons.Outlined.TableChart
+        extension in setOf("ppt", "pptx", "odp") -> Icons.Outlined.Slideshow
+        extension in setOf("zip", "rar", "7z", "tar", "gz") -> Icons.Outlined.Archive
+        else -> Icons.Outlined.InsertDriveFile
+    }
+}
+
+private fun loadStorageThumbnail(file: java.io.File): Bitmap? {
+    val extension = file.extension.lowercase()
+    val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
+    val videoExtensions = setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")
+    return runCatching {
+        when {
+            extension in imageExtensions -> {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ThumbnailUtils.createImageThumbnail(file, Size(144, 144), CancellationSignal())
+                } else {
+                    BitmapFactory.decodeFile(file.absolutePath)?.let { source ->
+                        val ratio = minOf(144f / source.width, 144f / source.height, 1f)
+                        if (ratio < 1f) Bitmap.createScaledBitmap(source, (source.width * ratio).toInt().coerceAtLeast(1), (source.height * ratio).toInt().coerceAtLeast(1), true) else source
+                    }
+                }
+            }
+            extension in videoExtensions -> {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ThumbnailUtils.createVideoThumbnail(file, Size(144, 144), CancellationSignal())
+                } else {
+                    @Suppress("DEPRECATION")
+                    ThumbnailUtils.createVideoThumbnail(file.absolutePath, MediaStore.Images.Thumbnails.MINI_KIND)
+                }
+            }
+            else -> null
+        }
+    }.getOrNull()
+}
+
 private fun hasInternalStorageAccess(context: android.content.Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
@@ -206,6 +261,59 @@ private fun hasInternalStorageAccess(context: android.content.Context): Boolean 
             context,
             Manifest.permission.READ_EXTERNAL_STORAGE
         ) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+@Composable
+private fun StorageFileThumbnail(entry: StorageBrowserEntry) {
+    val thumbnail = remember(entry.file.absolutePath, entry.file.lastModified()) {
+        mutableStateOf<Bitmap?>(null)
+    }
+    val bitmap by thumbnail
+    LaunchedEffect(entry.file.absolutePath, entry.file.lastModified()) {
+        thumbnail.value = withContext(Dispatchers.IO) {
+            loadStorageThumbnail(entry.file)
+        }
+    }
+    val extension = entry.file.extension.lowercase()
+    val isVideo = extension in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "Thumbnail ${entry.file.name}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(
+                storageFileIcon(entry.file),
+                contentDescription = entry.file.extension.uppercase().ifBlank { "File" },
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(25.dp)
+            )
+        }
+        if (isVideo && bitmap != null) {
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .background(Color.Black.copy(alpha = 0.72f), CircleShape)
+                    .padding(2.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.PlayArrow,
+                    contentDescription = "Video",
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
     }
 }
 
@@ -356,12 +464,16 @@ private fun InternalStorageBrowser() {
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            if (entry.isDirectory) Icons.Outlined.Folder else Icons.Outlined.InsertDriveFile,
-                            contentDescription = null,
-                            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(25.dp)
-                        )
+                        if (entry.isDirectory) {
+                            Icon(
+                                Icons.Outlined.Folder,
+                                contentDescription = "Folder",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        } else {
+                            StorageFileThumbnail(entry)
+                        }
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(entry.file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             Text(
