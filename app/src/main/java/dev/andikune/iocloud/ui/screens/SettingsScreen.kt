@@ -77,6 +77,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     val telegramState by TelegramEngine.state.collectAsState()
     var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
     var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var autoBackupCurrent by remember { mutableStateOf<AutoBackupDatabase.Record?>(null) }
     var autoBackupMessage by remember { mutableStateOf("") }
 
     fun persistAutoBackupSettings(next: AutoBackupDatabase.Settings) {
@@ -137,11 +138,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         }
     }
 
-    LaunchedEffect(telegramState.transferHistory.map { it.id to it.status }) {
+    LaunchedEffect(telegramState.transferHistory.map { listOf(it.id, it.status, it.progress) }) {
         val database = AutoBackupDatabase(context)
         try {
             autoBackupCounts = database.counts()
             autoBackupSettings = database.settings()
+            autoBackupCurrent = database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).firstOrNull()
+                ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_PREPARING).firstOrNull()
+                ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_WAITING).firstOrNull()
         } finally {
             database.close()
         }
@@ -533,11 +537,38 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     }
                     val pendingCount = (autoBackupCounts[AutoBackupDatabase.STATUS_PENDING] ?: 0) +
                         (autoBackupCounts[AutoBackupDatabase.STATUS_WAITING] ?: 0) +
+                        (autoBackupCounts[AutoBackupDatabase.STATUS_PREPARING] ?: 0) +
                         (autoBackupCounts[AutoBackupDatabase.STATUS_UPLOADING] ?: 0)
                     val completedCount = autoBackupCounts[AutoBackupDatabase.STATUS_COMPLETED] ?: 0
                     val failedCount = autoBackupCounts[AutoBackupDatabase.STATUS_FAILED] ?: 0
+                    val currentTransfer = autoBackupCurrent?.transferHistoryId?.let { id ->
+                        telegramState.transferHistory.firstOrNull { it.id == id }
+                    }
                     Text(
-                        "Menunggu: $pendingCount · Berhasil: $completedCount · Gagal: $failedCount",
+                        "Status: " + when {
+                            autoBackupSettings.stoppedByUser -> "Dihentikan manual"
+                            !autoBackupSettings.enabled -> "Tidak aktif"
+                            autoBackupCurrent?.status == AutoBackupDatabase.STATUS_UPLOADING -> "Mengunggah"
+                            autoBackupCurrent?.status == AutoBackupDatabase.STATUS_PREPARING -> "Menyiapkan media"
+                            pendingCount > 0 -> "Menunggu antrean"
+                            else -> "Aktif · menunggu media baru"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (autoBackupCurrent != null) {
+                        Text(
+                            (if (autoBackupCurrent?.sourceId?.startsWith("video:") == true) "Video" else "Foto") +
+                                " · " + (currentTransfer?.fileName ?: "Menyiapkan file") +
+                                if (currentTransfer != null) " · ${currentTransfer.progress}%" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        "Menunggu: $pendingCount · Berhasil: $completedCount · Gagal: $failedCount · Transfer manual: ${TelegramEngine.activeManualTransferCount()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
