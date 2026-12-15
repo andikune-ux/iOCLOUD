@@ -30,7 +30,7 @@ internal class TelegramTdlibDataSource(
     private var chunkPosition = 0
     private var chunkLength = 0
     @Volatile private var closed = true
-    private var activeReadThread: Thread? = null
+    @Volatile private var activeReadThread: Thread? = null
 
     override fun addTransferListener(transferListener: TransferListener) = Unit
 
