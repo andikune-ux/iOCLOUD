@@ -129,8 +129,9 @@ class LocalFileIndex(context: Context) {
         // TDLib remote.uniqueId identifies the same underlying media across distinct
         // Telegram messages. Keep one local entry, prefer the newest live message
         // reference, and preserve the user's local name/folder/trash decisions.
-        val candidates = duplicateRecords + listOfNotNull(existing) + record
-        val selected = candidates.maxByOrNull { it.telegramMessageId } ?: record
+        val newestMessageId = (duplicateRecords + record).maxOf { it.telegramMessageId }
+        val selected = if (record.telegramMessageId == newestMessageId) record
+            else duplicateRecords.first { it.telegramMessageId == newestMessageId }
         val metadataSources = listOfNotNull(existing) + duplicateRecords
         val merged = selected.copy(
             fileName = prior?.fileName ?: selected.fileName,
