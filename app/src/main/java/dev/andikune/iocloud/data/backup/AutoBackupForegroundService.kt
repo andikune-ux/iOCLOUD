@@ -29,7 +29,7 @@ class AutoBackupForegroundService : Service() {
                 val activeAutoUpload = try {
                     val settings = database.settings()
                     database.saveSettings(settings.copy(stoppedByUser = true))
-                    database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).isNotEmpty()
+                    database.recordsWithStatus(AutoBackupDatabase.STATUS_PREPARING, AutoBackupDatabase.STATUS_UPLOADING).isNotEmpty()
                 } finally {
                     database.close()
                 }
