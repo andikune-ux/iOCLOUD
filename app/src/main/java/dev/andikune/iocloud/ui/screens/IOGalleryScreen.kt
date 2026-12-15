@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -183,6 +184,7 @@ private fun queryLocalMedia(context: android.content.Context): List<LocalMediaIt
     return result.sortedBy { it.dateAdded }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val context = LocalContext.current
