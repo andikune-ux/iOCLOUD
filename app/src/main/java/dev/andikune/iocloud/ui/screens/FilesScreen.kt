@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.util.Size
 import android.media.MediaPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -35,6 +38,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -513,7 +518,7 @@ private fun FileRow(
 
 @UnstableApi
 @Composable
-private fun MediaPreviewDialog(
+fun MediaPreviewDialog(
     path: String,
     videoFileId: Int?,
     videoSizeBytes: Long,
@@ -522,7 +527,8 @@ private fun MediaPreviewDialog(
     mimeType: String,
     fileName: String,
     onDismiss: () -> Unit,
-    developerModeEnabled: Boolean
+    developerModeEnabled: Boolean,
+    localUri: Uri? = null
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(20.dp)) {
@@ -538,15 +544,35 @@ private fun MediaPreviewDialog(
                 )
                 when {
                     mimeType.startsWith("image/") -> {
-                        val bitmap = remember(path) { decodePreviewBitmap(path)?.asImageBitmap() }
-                        if (bitmap != null) {
+                        var localBitmap by remember(localUri, path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                        LaunchedEffect(localUri, path) {
+                            localBitmap = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    if (localUri != null) {
+                                        val bitmap = if (Build.VERSION.SDK_INT >= 29) {
+                                            context.contentResolver.loadThumbnail(localUri, Size(1600, 1600), null)
+                                        } else {
+                                            context.contentResolver.openInputStream(localUri)?.use {
+                                                BitmapFactory.decodeStream(it)
+                                            }
+                                        }
+                                        bitmap?.asImageBitmap()
+                                    } else {
+                                        decodePreviewBitmap(path)?.asImageBitmap()
+                                    }
+                                }.getOrNull()
+                            }
+                        }
+                        if (localBitmap != null) {
                             Image(
-                                bitmap = bitmap,
+                                bitmap = localBitmap!!,
                                 contentDescription = fileName,
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
                                 contentScale = ContentScale.Fit
                             )
-                        } else Text("Gambar tidak dapat ditampilkan.")
+                        } else {
+                            Text(if (localUri != null) "Memuat foto…" else "Gambar tidak dapat ditampilkan.")
+                        }
                     }
                     mimeType.startsWith("video/") -> {
                         val context = LocalContext.current
@@ -555,7 +581,8 @@ private fun MediaPreviewDialog(
                         var positionMs by remember(videoFileId) { mutableLongStateOf(0L) }
                         var durationMs by remember(videoFileId) { mutableLongStateOf(0L) }
                         var videoAspectRatio by remember(videoFileId) { mutableFloatStateOf(16f / 9f) }
-                        val player = remember(videoFileId, videoChatId, videoMessageId) {
+                        val player = remember(localUri, videoFileId, videoChatId, videoMessageId) {
+                            if (localUri != null) return@remember ExoPlayer.Builder(context).build()
                             val cache = TelegramVideoCache.get(context)
                             val cacheDataSource = CacheDataSource.Factory()
                                 .setCache(cache)
@@ -568,7 +595,7 @@ private fun MediaPreviewDialog(
                                 .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSource))
                                 .build()
                         }
-                        DisposableEffect(player, videoFileId, videoChatId, videoMessageId) {
+                        DisposableEffect(player, localUri, videoFileId, videoChatId, videoMessageId) {
                             val listener = object : Player.Listener {
                                 override fun onPlaybackStateChanged(state: Int) {
                                     playerState = state
@@ -600,7 +627,7 @@ private fun MediaPreviewDialog(
                                 }
                             }
                             player.addListener(listener)
-                            val uri = android.net.Uri.Builder()
+                            val uri = localUri ?: Uri.Builder()
                                 .scheme("telegram")
                                 .authority("media")
                                 .appendPath(videoChatId?.toString().orEmpty())
@@ -645,7 +672,10 @@ private fun MediaPreviewDialog(
                         }
                         Text(
                             when {
-                                playbackError.isNotBlank() -> "Streaming gagal: $playbackError"
+                                playbackError.isNotBlank() -> "Pemutaran gagal: $playbackError"
+                                localUri != null && playerState == Player.STATE_READY -> "Video lokal siap diputar"
+                                localUri != null && playerState == Player.STATE_BUFFERING -> "Memuat video lokal…"
+                                localUri != null -> "Menyiapkan video lokal…"
                                 playerState == Player.STATE_READY -> "Streaming aktif • cache digunakan untuk pemutaran berikutnya"
                                 playerState == Player.STATE_BUFFERING -> "Mengambil bagian video dari Telegram…"
                                 else -> "Menyiapkan streaming Telegram…"
