@@ -119,7 +119,7 @@ fun IoCloudApp() {
 
     val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
         telegramState.networkConnected && telegramState.channelConnected &&
-        telegramState.initialFileSyncComplete && !telegramState.isSyncingFiles
+        telegramState.initialFileSyncComplete
     var successDisplayFinished by remember { mutableStateOf(false) }
     LaunchedEffect(resumeRequiresStartup, allSyncComplete) {
         if (resumeRequiresStartup && allSyncComplete) resumeRequiresStartup = false
