@@ -114,13 +114,15 @@ class LocalFileIndex(context: Context) {
         if (preferences.getBoolean(permanentDeleteKey(record.telegramMessageId), false)) return
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
-        val duplicateBackup = record.backupSourceId?.let { sourceId ->
-            records.firstOrNull {
-                it.backupSourceId == sourceId &&
-                    it.backupVersion == record.backupVersion &&
-                    it.backupSha256 == record.backupSha256
+        val duplicateBackup = record.backupSourceId
+            ?.takeIf { record.backupVersion != null && record.backupSha256?.matches(Regex("[a-fA-F0-9]{64}")) == true }
+            ?.let { sourceId ->
+                records.firstOrNull {
+                    it.backupSourceId == sourceId &&
+                        it.backupVersion == record.backupVersion &&
+                        it.backupSha256.equals(record.backupSha256, ignoreCase = true)
+                }
             }
-        }
         val prior = existing ?: duplicateBackup
         // A repeated Auto Backup caption represents the same source version, not a
         // second logical file. Prefer the newest Telegram message if it has a usable
