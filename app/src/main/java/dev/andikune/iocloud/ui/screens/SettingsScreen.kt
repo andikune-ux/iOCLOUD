@@ -573,7 +573,16 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (autoBackupSettings.stoppedByUser) {
-                        Text("Dihentikan manual. Aktifkan kembali Auto Backup untuk melanjutkan.", style = MaterialTheme.typography.bodySmall)
+                        Text("Dihentikan manual. Tidak akan berjalan kembali sebelum dilanjutkan secara manual.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(
+                            onClick = {
+                                val resumed = autoBackupSettings.copy(enabled = true, stoppedByUser = false)
+                                persistAutoBackupSettings(resumed)
+                                AutoBackupScheduler.schedule(context)
+                                AutoBackupScheduler.scanNow(context)
+                                autoBackupMessage = "Auto Backup dilanjutkan. Galeri akan dipindai kembali."
+                            }
+                        ) { Text("Lanjutkan Auto Backup") }
                     }
                     if (autoBackupMessage.isNotBlank()) {
                         Text(autoBackupMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
