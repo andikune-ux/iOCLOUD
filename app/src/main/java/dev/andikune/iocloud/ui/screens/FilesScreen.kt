@@ -416,8 +416,8 @@ private fun FileRow(
     thumbnailPath: String?,
     onRequestThumbnail: () -> Unit
 ) {
-    LaunchedEffect(file.id, file.thumbnailFileId) {
-        if (file.thumbnailFileId != null) onRequestThumbnail()
+    LaunchedEffect(file.id, file.thumbnailFileId, file.mimeType) {
+        if (file.thumbnailFileId != null || file.mimeType.startsWith("image/")) onRequestThumbnail()
     }
     val thumbnailBitmap = remember(thumbnailPath) {
         thumbnailPath?.let { decodePreviewBitmap(it)?.asImageBitmap() }
