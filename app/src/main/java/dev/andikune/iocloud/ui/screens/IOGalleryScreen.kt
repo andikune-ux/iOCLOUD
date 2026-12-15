@@ -184,7 +184,7 @@ private fun queryLocalMedia(context: android.content.Context): List<LocalMediaIt
     return result.sortedBy { it.dateAdded }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val context = LocalContext.current
