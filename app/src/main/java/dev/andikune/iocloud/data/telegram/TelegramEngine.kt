@@ -3054,7 +3054,7 @@ object TelegramEngine {
             is TdApi.MessageDocument -> {
                 val doc = content.document ?: return null
                 val file = doc.document ?: return null
-                val caption = doc.caption?.text.orEmpty()
+                val caption = content.caption?.text.orEmpty()
                 backupSourceId = Regex("(?m)^Sumber: (.+)$").find(caption)?.groupValues?.getOrNull(1)?.trim()
                 backupVersion = Regex("(?m)^Versi: (\\d+)$").find(caption)?.groupValues?.getOrNull(1)?.toLongOrNull()
                 backupSha256 = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$").find(caption)?.groupValues?.getOrNull(1)?.lowercase()
