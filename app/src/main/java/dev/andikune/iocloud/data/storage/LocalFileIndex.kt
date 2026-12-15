@@ -145,7 +145,7 @@ class LocalFileIndex(context: Context) {
 
     /** Keeps a four-slot rotating list of the latest successful uploads for the Home screen. */
     @Synchronized
-    fun addRecentUpload(fileId: String) {
+    fun addRecentUpload(fileId: String) = synchronized(RECENT_UPLOAD_LOCK) {
         require(fileId.isNotBlank()) { "ID file terbaru tidak boleh kosong." }
         val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null)
         val slots = MutableList(RECENT_UPLOAD_LIMIT) { "" }
@@ -155,7 +155,11 @@ class LocalFileIndex(context: Context) {
                 slots[index] = array.optString(index, "")
             }
         }
-        if (fileId in slots) return
+        if (fileId in slots) return@synchronized
+        val activeIds = readFiles(includeTrash = false).mapTo(HashSet()) { it.id }
+        slots.indices.forEach { index ->
+            if (slots[index].isNotBlank() && slots[index] !in activeIds) slots[index] = ""
+        }
         val next = preferences.getInt(KEY_RECENT_UPLOAD_NEXT_SLOT, 0)
             .coerceIn(0, RECENT_UPLOAD_LIMIT - 1)
         val freeOffset = (0 until RECENT_UPLOAD_LIMIT)
@@ -172,10 +176,10 @@ class LocalFileIndex(context: Context) {
 
     /** Returns active recent uploads in their stable rotating-slot order. */
     @Synchronized
-    fun recentUploadIds(): List<String> {
-        val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null) ?: return emptyList()
+    fun recentUploadIds(): List<String> = synchronized(RECENT_UPLOAD_LOCK) {
+        val raw = preferences.getString(KEY_RECENT_UPLOAD_SLOTS, null) ?: return@synchronized emptyList()
         val activeIds = readFiles(includeTrash = false).mapTo(HashSet()) { it.id }
-        return runCatching {
+        runCatching {
             val array = JSONArray(raw)
             (0 until minOf(array.length(), RECENT_UPLOAD_LIMIT))
                 .map { array.optString(it, "") }
@@ -436,5 +440,6 @@ class LocalFileIndex(context: Context) {
         private const val KEY_RECENT_UPLOAD_SLOTS = "home_recent_upload_slots_v1"
         private const val KEY_RECENT_UPLOAD_NEXT_SLOT = "home_recent_upload_next_slot_v1"
         private const val RECENT_UPLOAD_LIMIT = 4
+        private val RECENT_UPLOAD_LOCK = Any()
     }
 }
