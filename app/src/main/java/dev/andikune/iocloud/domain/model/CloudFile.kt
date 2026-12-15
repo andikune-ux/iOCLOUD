@@ -15,5 +15,6 @@ data class CloudFile(
     val folderId: String?,
     val uploadedAtEpochSeconds: Long,
     val isTrashed: Boolean = false,
-    val trashedAtEpochSeconds: Long? = null
+    val trashedAtEpochSeconds: Long? = null,
+    val remoteUniqueId: String? = null
 )
