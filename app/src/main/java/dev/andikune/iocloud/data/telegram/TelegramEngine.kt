@@ -1662,26 +1662,56 @@ object TelegramEngine {
                 finishDownloadFailure("Channel iOCLOUD tidak valid. Preview dibatalkan.")
                 return@send
             }
-            pendingPreviewFiles[record.telegramFileId] = target
-            pendingPreviewMetadata[record.telegramFileId] = record.mimeType to record.fileName
-            pendingPreviewTokens[record.telegramFileId] = requestToken
-            activeClient.send(TdApi.DownloadFile(record.telegramFileId, 16, 0L, 0L, false)) { result ->
-                val file = result as? TdApi.File
-                if (file == null) {
-                    pendingPreviewFiles.remove(record.telegramFileId)
-                    pendingPreviewMetadata.remove(record.telegramFileId)
-                    pendingPreviewTokens.remove(record.telegramFileId)
-                    finishDownloadFailure((result as? TdApi.Error)?.message ?: "Gagal mengambil gambar.")
-                } else if (file.local?.isDownloadingCompleted == true) {
-                    completePreview(file)
-                } else if (file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive } == true) {
-                    pendingPreviewFiles.remove(record.telegramFileId)
-                    pendingPreviewMetadata.remove(record.telegramFileId)
-                    finishDownloadFailure("Gambar tidak tersedia untuk diunduh dari Telegram.")
-                } else {
-                    mutableState.value = mutableState.value.copy(
-                        isDownloadingFile = true, downloadMessage = "Mengunduh media untuk pratinjau…"
+            // Refresh the message before preview so stale TDLib file IDs in the
+            // local index do not silently make an otherwise valid file unopenable.
+            activeClient.send(TdApi.GetMessage(chatId, record.telegramMessageId)) { messageResult ->
+                if (requestToken != previewGeneration) return@send
+                val message = messageResult as? TdApi.Message
+                val resolved = message
+                    ?.takeIf { it.chatId == chatId && it.id == record.telegramMessageId }
+                    ?.let(::toCloudFileRecord)
+                if (resolved == null) {
+                    finishDownloadFailure(
+                        (messageResult as? TdApi.Error)?.message
+                            ?: "Pesan Telegram sumber tidak tersedia. Sinkronkan ulang channel."
                     )
+                    return@send
+                }
+                val playable = resolved.copy(
+                    fileName = record.fileName,
+                    folderId = record.folderId,
+                    deletedAt = record.deletedAt
+                )
+                runCatching {
+                    val index = localIndex()
+                    index.upsert(playable)
+                    publishLocalIndex(index, "Referensi file diperbarui dari pesan Telegram.")
+                }.onFailure { error ->
+                    finishDownloadFailure(error.message ?: "Referensi file gagal diperbarui.")
+                    return@send
+                }
+                pendingPreviewFiles[playable.telegramFileId] = target
+                pendingPreviewMetadata[playable.telegramFileId] = playable.mimeType to playable.fileName
+                pendingPreviewTokens[playable.telegramFileId] = requestToken
+                activeClient.send(TdApi.DownloadFile(playable.telegramFileId, 16, 0L, 0L, false)) { result ->
+                    val file = result as? TdApi.File
+                    if (file == null) {
+                        pendingPreviewFiles.remove(playable.telegramFileId)
+                        pendingPreviewMetadata.remove(playable.telegramFileId)
+                        pendingPreviewTokens.remove(playable.telegramFileId)
+                        finishDownloadFailure((result as? TdApi.Error)?.message ?: "Gagal mengambil gambar.")
+                    } else if (file.local?.isDownloadingCompleted == true) {
+                        completePreview(file)
+                    } else if (file.local?.let { !it.canBeDownloaded && !it.isDownloadingActive } == true) {
+                        pendingPreviewFiles.remove(playable.telegramFileId)
+                        pendingPreviewMetadata.remove(playable.telegramFileId)
+                        pendingPreviewTokens.remove(playable.telegramFileId)
+                        finishDownloadFailure("Gambar tidak tersedia untuk diunduh dari Telegram.")
+                    } else {
+                        mutableState.value = mutableState.value.copy(
+                            isDownloadingFile = true, downloadMessage = "Mengunduh media untuk pratinjau…"
+                        )
+                    }
                 }
             }
         }
