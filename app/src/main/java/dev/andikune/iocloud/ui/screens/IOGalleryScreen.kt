@@ -92,6 +92,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class LocalMediaItem(
@@ -504,7 +505,20 @@ private fun InternalStorageBrowser() {
                         Modifier.fillMaxWidth()
                             .clickable {
                                 if (entry.isDirectory) {
-                                    currentDirectory = entry.file.absolutePath
+                                    scope.launch {
+                                        val canOpen = withContext(Dispatchers.IO) {
+                                            runCatching { entry.file.listFiles() != null }.getOrDefault(false)
+                                        }
+                                        if (canOpen) {
+                                            currentDirectory = entry.file.absolutePath
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Izin akses diperlukan.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                                 } else {
                                     val mimeType = storageFileMimeType(entry.file)
                                     if (mimeType.startsWith("image/") || mimeType.startsWith("video/")) {
@@ -564,6 +578,7 @@ private fun InternalStorageBrowser() {
 @Composable
 fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFolderKey by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
