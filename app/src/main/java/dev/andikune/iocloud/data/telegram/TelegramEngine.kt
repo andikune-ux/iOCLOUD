@@ -48,6 +48,7 @@ object TelegramEngine {
         val isCreatingChannel: Boolean = false,
         val isSyncingFiles: Boolean = false,
         val isBackgroundHistorySync: Boolean = false,
+        val backgroundHistorySyncCompleted: Boolean = false,
         val syncProcessedMessages: Int = 0,
         val syncIndexedFiles: Int = 0,
         val hasMoreHistory: Boolean = false,
@@ -341,7 +342,9 @@ object TelegramEngine {
             channelChatId = null,
             networkConnected = false,
             isCreatingChannel = false,
-            isSyncingFiles = false
+            isSyncingFiles = false,
+            isBackgroundHistorySync = false,
+            backgroundHistorySyncCompleted = false
         )
     }
 
@@ -956,6 +959,8 @@ object TelegramEngine {
             mutableState.value = mutableState.value.copy(
                 channelConnected = false, channelChatId = null,
                 isSyncingFiles = false,
+                isBackgroundHistorySync = false,
+                backgroundHistorySyncCompleted = false,
                 syncMessage = "Identitas channel berubah atau tidak valid. Hubungkan ulang channel iOCLOUD."
             )
             return
@@ -963,7 +968,8 @@ object TelegramEngine {
         val context = appContext
         if (context == null) {
             mutableState.value = mutableState.value.copy(
-                isSyncingFiles = false, syncMessage = "Penyimpanan lokal tidak tersedia."
+                isSyncingFiles = false, isBackgroundHistorySync = false,
+                backgroundHistorySyncCompleted = false, syncMessage = "Penyimpanan lokal tidak tersedia."
             )
             return
         }
@@ -972,6 +978,8 @@ object TelegramEngine {
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(
                 isSyncingFiles = false,
+                isBackgroundHistorySync = false,
+                backgroundHistorySyncCompleted = false,
                 syncMessage = error.message ?: "Indeks lokal tidak dapat dibuka."
             )
             return
@@ -1074,14 +1082,15 @@ object TelegramEngine {
                 maxMessages = maxMessages
             )
 
+            val indexedRecords = fileIndex.all(includeTrash = true)
             mutableState.value = mutableState.value.copy(
-                channelFiles = fileIndex.all(includeTrash = true),
+                channelFiles = indexedRecords,
                 recentUploadIds = fileIndex.recentUploadIds(),
                 folders = fileIndex.folders(),
                 syncProcessedMessages = nextProcessed,
-                syncIndexedFiles = fileIndex.all(includeTrash = true).size,
+                syncIndexedFiles = indexedRecords.size,
                 syncMessage = if (mutableState.value.isBackgroundHistorySync)
-                    "Sinkronisasi latar belakang: $nextProcessed pesan diperiksa · ${fileIndex.all(includeTrash = true).size} file terindeks."
+                    "Sinkronisasi latar belakang: $nextProcessed pesan diperiksa · ${indexedRecords.size} file terindeks."
                 else "Memeriksa pesan terbaru… $nextProcessed pesan diperiksa."
             )
             if (canContinue) {
@@ -1106,6 +1115,7 @@ object TelegramEngine {
                         mutableState.value = mutableState.value.copy(
                             initialFileSyncComplete = true,
                             isBackgroundHistorySync = true,
+                            backgroundHistorySyncCompleted = false,
                             hasMoreHistory = true,
                             syncMessage = "Sinkronisasi latar belakang dimulai…"
                         )
@@ -2945,6 +2955,7 @@ object TelegramEngine {
             folders = folders,
             isSyncingFiles = false,
             isBackgroundHistorySync = false,
+            backgroundHistorySyncCompleted = completed,
             syncIndexedFiles = records.size,
             initialFileSyncComplete = completed || mutableState.value.initialFileSyncComplete,
             syncMessage = message
