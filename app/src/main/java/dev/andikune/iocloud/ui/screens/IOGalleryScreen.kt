@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -68,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +95,8 @@ private data class LocalMediaFolder(
     val key: String,
     val name: String,
     val count: Int,
-    val thumbnailUri: Uri
+    val thumbnailUri: Uri,
+    val thumbnailIsVideo: Boolean
 )
 
 private fun galleryPermissions(): Array<String> = when {
@@ -425,7 +429,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val folders = remember(media) {
         media.groupBy { it.folderKey }.mapNotNull { (key, items) ->
             val newest = items.lastOrNull() ?: return@mapNotNull null
-            LocalMediaFolder(key, newest.folderName, items.size, newest.uri)
+            LocalMediaFolder(key, newest.folderName, items.size, newest.uri, newest.isVideo)
         }.sortedBy { it.name.lowercase() }
     }
     val visibleMedia = remember(media, selectedFolderKey) {
@@ -584,6 +588,24 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
         } else {
             Icon(Icons.Outlined.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+
+        if (item.isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.68f), CircleShape)
+                    .padding(5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PlayArrow,
+                    contentDescription = "Video",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }
 
@@ -596,7 +618,7 @@ private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     ) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             MediaGridThumbnail(
-                LocalMediaItem(folder.thumbnailUri, folder.name, "image/*", 0L, folder.key, folder.name, false),
+                LocalMediaItem(folder.thumbnailUri, folder.name, if (folder.thumbnailIsVideo) "video/*" else "image/*", 0L, folder.key, folder.name, folder.thumbnailIsVideo),
                 onClick
             )
             Text(
