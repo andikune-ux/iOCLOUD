@@ -387,6 +387,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     var hasAccess by remember { mutableStateOf(hasGalleryAccess(context)) }
     var isLoading by remember { mutableStateOf(false) }
     var media by remember { mutableStateOf<List<LocalMediaItem>>(emptyList()) }
+    var previewItem by remember { mutableStateOf<LocalMediaItem?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -469,14 +470,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             items(visibleMedia, key = { it.uri.toString() }) { item ->
-                                MediaGridThumbnail(item) {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, item.mimeType)
-                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        )
-                                    }
-                                }
+                                MediaGridThumbnail(item) { previewItem = item }
                             }
                         }
                     }
@@ -510,14 +504,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 items(folderMedia, key = { it.uri.toString() }) { item ->
-                                    MediaGridThumbnail(item) {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, item.mimeType)
-                                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            )
-                                        }
-                                    }
+                                    MediaGridThumbnail(item) { previewItem = item }
                                 }
                             }
                         }
@@ -542,6 +529,21 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
             }
             else -> InternalStorageBrowser()
         }
+    }
+
+    previewItem?.let { item ->
+        MediaPreviewDialog(
+            path = "",
+            videoFileId = null,
+            videoSizeBytes = 0L,
+            videoChatId = null,
+            videoMessageId = null,
+            mimeType = item.mimeType,
+            fileName = item.name,
+            onDismiss = { previewItem = null },
+            developerModeEnabled = developerModeEnabled,
+            localUri = item.uri
+        )
     }
 }
 
