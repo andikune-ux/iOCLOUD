@@ -53,7 +53,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -355,8 +354,10 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
 @Composable
 private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = item.uri) {
-        value = withContext(Dispatchers.IO) {
+    val bitmapState = remember(item.uri) { mutableStateOf<Bitmap?>(null) }
+    val bitmap by bitmapState
+    LaunchedEffect(item.uri) {
+        bitmapState.value = withContext(Dispatchers.IO) {
             runCatching {
                 if (Build.VERSION.SDK_INT >= 29) {
                     context.contentResolver.loadThumbnail(item.uri, Size(360, 360), null)
