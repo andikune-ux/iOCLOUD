@@ -317,14 +317,23 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recentFiles.forEach { file ->
-                        RecentUploadRow(
-                            file = file,
-                            thumbnailPath = telegramState.thumbnailPaths[file.id],
-                            onRequestThumbnail = { TelegramEngine.requestThumbnail(file.id) },
-                            onClick = onOpenFiles
-                        )
+                recentFiles.take(4).chunked(4).forEach { rowFiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowFiles.forEach { file ->
+                            RecentUploadTile(
+                                file = file,
+                                thumbnailPath = telegramState.thumbnailPaths[file.id],
+                                onRequestThumbnail = { TelegramEngine.requestThumbnail(file.id) },
+                                onClick = onOpenFiles,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(4 - rowFiles.size) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -348,11 +357,12 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
 }
 
 @Composable
-private fun RecentUploadRow(
+private fun RecentUploadTile(
     file: CloudFileRecord,
     thumbnailPath: String?,
     onRequestThumbnail: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     LaunchedEffect(file.id, file.thumbnailFileId) {
         if (file.thumbnailFileId != null) onRequestThumbnail()
@@ -368,52 +378,31 @@ private fun RecentUploadRow(
     }
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        modifier = modifier.then(Modifier.aspectRatio(1f)),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = file.fileName,
-                        modifier = Modifier.size(48.dp),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(icon, contentDescription = null, modifier = Modifier.padding(11.dp).size(26.dp), tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(
-                    formatHomeFileSize(file.sizeBytes) + " • " + file.mimeType,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = file.fileName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = file.fileName,
+                    modifier = Modifier.size(34.dp),
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
-            Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = "Buka semua file", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
-}
-
-private fun formatHomeFileSize(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
-    val units = listOf("KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var unit = -1
-    while (value >= 1024.0 && unit < units.lastIndex) {
-        value /= 1024.0
-        unit++
-    }
-    return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
 }
 
 @Composable
