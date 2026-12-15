@@ -71,44 +71,57 @@ class AutoBackupForegroundService : Service() {
         manager.notify(NOTIFICATION_ID, buildNotification(text, progress, allowStop))
     }
 
-    private fun buildNotification(text: String, progress: Int, allowStop: Boolean): Notification {
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("iOCLOUD · Auto Backup")
-            .setContentText(text)
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .setProgress(100, progress.coerceIn(0, 100), progress <= 0)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-        if (allowStop) {
-            val stopIntent = Intent(this, AutoBackupForegroundService::class.java).setAction(ACTION_STOP)
-            val pending = PendingIntent.getService(
-                this, STOP_REQUEST_CODE, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(android.R.drawable.ic_media_pause, "Hentikan", pending)
-        }
-        return builder.build()
-    }
+    private fun buildNotification(text: String, progress: Int, allowStop: Boolean): Notification =
+        notification(this, text, progress, allowStop)
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Auto Backup iOGaleri", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Status pencadangan otomatis foto dan video iOGaleri."
-            }
-        )
+        createNotificationChannel(this)
     }
 
     companion object {
         private const val CHANNEL_ID = "iocloud_auto_backup"
-        private const val NOTIFICATION_ID = 7302
+        const val NOTIFICATION_ID = 7302
         private const val STOP_REQUEST_CODE = 7303
         private const val ACTION_STOP = "dev.andikune.iocloud.backup.STOP"
         private const val ACTION_FINISH = "dev.andikune.iocloud.backup.FINISH"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PROGRESS = "progress"
+
+        fun notification(
+            context: Context,
+            text: String,
+            progress: Int,
+            allowStop: Boolean = true
+        ): Notification {
+            createNotificationChannel(context)
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setContentTitle("iOCLOUD · Auto Backup")
+                .setContentText(text)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .setProgress(100, progress.coerceIn(0, 100), progress <= 0)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            if (allowStop) {
+                val stopIntent = Intent(context, AutoBackupForegroundService::class.java).setAction(ACTION_STOP)
+                val pending = PendingIntent.getService(
+                    context, STOP_REQUEST_CODE, stopIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_pause, "Hentikan", pending)
+            }
+            return builder.build()
+        }
+
+        private fun createNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Auto Backup iOGaleri", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Status pencadangan otomatis foto dan video iOGaleri."
+                }
+            )
+        }
 
         fun start(context: Context, text: String = "Menyiapkan pencadangan…", progress: Int = 0) {
             val intent = Intent(context, AutoBackupForegroundService::class.java)
