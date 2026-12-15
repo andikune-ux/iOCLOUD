@@ -530,6 +530,7 @@ fun MediaPreviewDialog(
     developerModeEnabled: Boolean,
     localUri: Uri? = null
 ) {
+    val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(
@@ -575,7 +576,6 @@ fun MediaPreviewDialog(
                         }
                     }
                     mimeType.startsWith("video/") -> {
-                        val context = LocalContext.current
                         var playbackError by remember(videoFileId) { mutableStateOf("") }
                         var playerState by remember(videoFileId) { mutableIntStateOf(Player.STATE_IDLE) }
                         var positionMs by remember(videoFileId) { mutableLongStateOf(0L) }
