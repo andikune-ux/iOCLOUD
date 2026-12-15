@@ -2032,6 +2032,7 @@ object TelegramEngine {
         if (item.folderId != null) pendingUploadFolderIds[file.id] = item.folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = item.fileName
+        autoBackupCaptionsByHistoryId.remove(historyId)?.let { pendingUploadCaptions[file.id] = it }
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
         uploadSampleAt[file.id] = System.currentTimeMillis()
