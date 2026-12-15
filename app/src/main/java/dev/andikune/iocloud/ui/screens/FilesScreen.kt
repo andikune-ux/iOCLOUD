@@ -576,11 +576,11 @@ fun MediaPreviewDialog(
                         }
                     }
                     mimeType.startsWith("video/") -> {
-                        var playbackError by remember(videoFileId) { mutableStateOf("") }
-                        var playerState by remember(videoFileId) { mutableIntStateOf(Player.STATE_IDLE) }
-                        var positionMs by remember(videoFileId) { mutableLongStateOf(0L) }
-                        var durationMs by remember(videoFileId) { mutableLongStateOf(0L) }
-                        var videoAspectRatio by remember(videoFileId) { mutableFloatStateOf(16f / 9f) }
+                        var playbackError by remember(localUri, videoFileId) { mutableStateOf("") }
+                        var playerState by remember(localUri, videoFileId) { mutableIntStateOf(Player.STATE_IDLE) }
+                        var positionMs by remember(localUri, videoFileId) { mutableLongStateOf(0L) }
+                        var durationMs by remember(localUri, videoFileId) { mutableLongStateOf(0L) }
+                        var videoAspectRatio by remember(localUri, videoFileId) { mutableFloatStateOf(16f / 9f) }
                         val player = remember(localUri, videoFileId, videoChatId, videoMessageId) {
                             if (localUri != null) return@remember ExoPlayer.Builder(context).build()
                             val cache = TelegramVideoCache.get(context)
