@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.media3.common.util.UnstableApi
 import dev.andikune.iocloud.MainActivity
 import dev.andikune.iocloud.R
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +24,6 @@ import kotlinx.coroutines.launch
  * Keeps the TDLib owner process alive while a saved Telegram session is active.
  * The notification reflects TDLib's real connection state; it does not simulate connectivity.
  */
-@UnstableApi
 class TelegramConnectionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -75,7 +73,6 @@ class TelegramConnectionService : Service() {
         }
     }
 
-    @OptIn(UnstableApi::class)
     private fun notification(status: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
