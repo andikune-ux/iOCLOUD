@@ -26,7 +26,10 @@ internal class LocalFileIndexDatabase(context: Context) :
                 duration_seconds INTEGER,
                 folder_id TEXT,
                 deleted_at INTEGER,
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                backup_source_id TEXT,
+                backup_version INTEGER,
+                backup_sha256 TEXT
             )
             """.trimIndent()
         )
@@ -44,7 +47,12 @@ internal class LocalFileIndexDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Schema changes must be additive and preserve user data.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE cloud_files ADD COLUMN backup_source_id TEXT")
+            db.execSQL("ALTER TABLE cloud_files ADD COLUMN backup_version INTEGER")
+            db.execSQL("ALTER TABLE cloud_files ADD COLUMN backup_sha256 TEXT")
+            db.execSQL("CREATE INDEX index_cloud_files_backup_identity ON cloud_files(backup_source_id, backup_version, backup_sha256)")
+        }
     }
 
     fun readFiles(includeTrash: Boolean = false): MutableList<CloudFileRecord> =
@@ -89,7 +97,12 @@ internal class LocalFileIndexDatabase(context: Context) :
                     durationSeconds = cursor.getInt(duration).takeUnless { cursor.isNull(duration) },
                     folderId = cursor.getString(folder),
                     deletedAt = cursor.getLong(deleted).takeUnless { cursor.isNull(deleted) },
-                    createdAt = cursor.getLong(created)
+                    createdAt = cursor.getLong(created),
+                    backupSourceId = cursor.getString(cursor.getColumnIndexOrThrow("backup_source_id")),
+                    backupVersion = cursor.getLong(cursor.getColumnIndexOrThrow("backup_version")).takeUnless {
+                        cursor.isNull(cursor.getColumnIndexOrThrow("backup_version"))
+                    },
+                    backupSha256 = cursor.getString(cursor.getColumnIndexOrThrow("backup_sha256"))
                 )
             }
         }
@@ -178,10 +191,13 @@ internal class LocalFileIndexDatabase(context: Context) :
         if (folderId == null) putNull("folder_id") else put("folder_id", folderId)
         if (deletedAt == null) putNull("deleted_at") else put("deleted_at", deletedAt)
         put("created_at", createdAt)
+        backupSourceId?.let { put("backup_source_id", it) }
+        backupVersion?.let { put("backup_version", it) }
+        backupSha256?.let { put("backup_sha256", it) }
     }
 
     companion object {
         private const val DATABASE_NAME = "iocloud_file_index.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
     }
 }
