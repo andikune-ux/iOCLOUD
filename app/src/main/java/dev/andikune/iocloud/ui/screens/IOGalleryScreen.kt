@@ -3,6 +3,7 @@ package dev.andikune.iocloud.ui.screens
 import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -11,7 +12,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,9 +35,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
@@ -48,6 +56,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -181,6 +190,191 @@ private fun queryLocalMedia(context: android.content.Context): List<LocalMediaIt
     readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false)
     readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
     return result.sortedBy { it.dateAdded }
+}
+
+private data class StorageBrowserEntry(val file: java.io.File, val isDirectory: Boolean)
+
+private fun hasInternalStorageAccess(context: android.content.Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+@Composable
+private fun InternalStorageBrowser() {
+    val context = LocalContext.current
+    val root = remember { Environment.getExternalStorageDirectory() }
+    var currentDirectory by rememberSaveable { mutableStateOf(root.absolutePath) }
+    var refreshToken by remember { mutableIntStateOf(0) }
+    var hasAccess by remember { mutableStateOf(hasInternalStorageAccess(context)) }
+    var isLoading by remember { mutableStateOf(false) }
+    var entries by remember { mutableStateOf<List<StorageBrowserEntry>>(emptyList()) }
+    var accessError by remember { mutableStateOf<String?>(null) }
+
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasAccess = hasInternalStorageAccess(context)
+        refreshToken++
+    }
+    val legacyPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        hasAccess = hasInternalStorageAccess(context)
+        refreshToken++
+    }
+
+    LaunchedEffect(currentDirectory, refreshToken, hasAccess) {
+        if (!hasAccess) {
+            entries = emptyList()
+            return@LaunchedEffect
+        }
+        isLoading = true
+        accessError = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val directory = java.io.File(currentDirectory).canonicalFile
+                val children = directory.listFiles()
+                    ?: throw SecurityException("Folder ini tidak dapat dibaca oleh Android.")
+                children.asSequence()
+                    .filterNot { it.isHidden }
+                    .map { StorageBrowserEntry(it, it.isDirectory) }
+                    .sortedWith(
+                        compareBy<StorageBrowserEntry> { !it.isDirectory }
+                            .thenBy { it.file.name.lowercase() }
+                    )
+                    .toList()
+            }
+        }
+        result.onSuccess { entries = it }
+            .onFailure {
+                entries = emptyList()
+                accessError = it.message ?: "Folder tidak dapat diakses."
+            }
+        isLoading = false
+    }
+
+    if (!hasAccess) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(42.dp))
+                Text("Izinkan akses penyimpanan internal", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                        "Agar iOCLOUD dapat menampilkan folder asli seperti Android, DCIM, Pictures, dan Download, aktifkan izin akses semua file pada pengaturan aplikasi."
+                    else
+                        "iOCLOUD memerlukan izin penyimpanan untuk menampilkan folder dan file di perangkat.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Button(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        runCatching { settingsLauncher.launch(intent) }.onFailure {
+                            settingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }
+                    } else {
+                        legacyPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    }
+                }) { Text("Berikan izin") }
+            }
+        }
+        return
+    }
+
+    val currentFile = java.io.File(currentDirectory)
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (currentFile.canonicalPath != root.canonicalPath) {
+                IconButton(onClick = {
+                    currentDirectory = currentFile.parentFile?.absolutePath ?: root.absolutePath
+                }) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Kembali ke folder sebelumnya")
+                }
+            } else {
+                Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.padding(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (currentFile.canonicalPath == root.canonicalPath) "Penyimpanan internal" else currentFile.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1
+                )
+                Text(
+                    currentFile.absolutePath.removePrefix(root.absolutePath).ifBlank { "/" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            IconButton(onClick = { refreshToken++ }) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Muat ulang folder")
+            }
+        }
+        androidx.compose.material3.HorizontalDivider()
+        when {
+            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            accessError != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "Folder tidak dapat dibuka. Android mungkin membatasi akses ke direktori ini.\n\n${accessError}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            entries.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Folder ini kosong", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)
+            ) {
+                lazyItems(entries, key = { it.file.absolutePath }) { entry ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = entry.isDirectory) {
+                                currentDirectory = entry.file.absolutePath
+                            }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (entry.isDirectory) Icons.Outlined.Folder else Icons.Outlined.InsertDriveFile,
+                            contentDescription = null,
+                            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(25.dp)
+                        )
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(entry.file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                            Text(
+                                if (entry.isDirectory) "Folder" else android.text.format.Formatter.formatShortFileSize(context, entry.file.length()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (entry.isDirectory) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = "Buka folder", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -346,7 +540,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                     }
                 }
             }
-            else -> FilesScreen(developerModeEnabled = developerModeEnabled)
+            else -> InternalStorageBrowser()
         }
     }
 }
