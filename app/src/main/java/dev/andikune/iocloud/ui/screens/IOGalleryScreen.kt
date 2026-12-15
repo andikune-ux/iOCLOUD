@@ -119,6 +119,17 @@ private fun queryLocalMedia(context: android.content.Context): List<LocalMediaIt
     val result = mutableListOf<LocalMediaItem>()
 
     fun readCollection(collection: Uri, isVideo: Boolean) {
+        fun granted(permission: String) =
+            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        val canRead = when {
+            Build.VERSION.SDK_INT >= 34 -> granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) ||
+                granted(if (isVideo) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES)
+            Build.VERSION.SDK_INT >= 33 ->
+                granted(if (isVideo) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES)
+            else -> granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (!canRead) return
+
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
