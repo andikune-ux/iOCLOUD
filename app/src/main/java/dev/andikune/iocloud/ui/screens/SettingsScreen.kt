@@ -582,14 +582,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                         androidx.compose.material3.HorizontalDivider()
                         Text("Media gagal", style = MaterialTheme.typography.titleSmall)
                         autoBackupFailedRecords.forEach { failedRecord ->
+                            val mediaType = if (failedRecord.sourceId.startsWith("video:")) "Video" else "Foto"
+                            val mediaId = failedRecord.sourceId.substringAfter(':', failedRecord.sourceId)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val mediaType = if (failedRecord.sourceId.startsWith("video:")) "Video" else "Foto"
-                                    val mediaId = failedRecord.sourceId.substringAfter(':', failedRecord.sourceId)
                                     Text(
                                         "$mediaType · ID $mediaId",
                                         style = MaterialTheme.typography.bodySmall,
