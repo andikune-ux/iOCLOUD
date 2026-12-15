@@ -160,6 +160,18 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         db.insertWithOnConflict("backup_media", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /** Finds a previously verified cloud copy of identical content from another source. */
+    @Synchronized
+    fun completedRecordWithHash(sha256: String, excludingSourceId: String): Record? {
+        if (!sha256.matches(Regex("[a-fA-F0-9]{64}"))) return null
+        readableDatabase.rawQuery(
+            "SELECT * FROM backup_media WHERE status=? AND lower(sha256)=? AND source_id<>? AND telegram_message_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1",
+            arrayOf(STATUS_COMPLETED, sha256.lowercase(), excludingSourceId)
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.toRecord() else null
+        }
+    }
+
     @Synchronized
     fun updateContentHash(sourceId: String, sha256: String): Long {
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "SHA-256 tidak valid." }
