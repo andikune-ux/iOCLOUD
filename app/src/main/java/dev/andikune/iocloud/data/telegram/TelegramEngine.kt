@@ -129,6 +129,7 @@ object TelegramEngine {
     private val pendingUploadCaptions = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val autoBackupCaptionsByUri = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupCaptionsByHistoryId = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val autoBackupHistoryIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val uploadFinalizationTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val uploadFinalizationSequence = java.util.concurrent.atomic.AtomicLong(0L)
@@ -1161,10 +1162,15 @@ object TelegramEngine {
         }
 
         val historyId = java.util.UUID.randomUUID().toString()
-        autoBackupCaptionsByUri.remove(uri.toString())?.let { autoBackupCaptionsByHistoryId[historyId] = it }
+        autoBackupCaptionsByUri.remove(uri.toString())?.let {
+            autoBackupCaptionsByHistoryId[historyId] = it
+            autoBackupHistoryIds.add(historyId)
+        }
         uploadPreparationIds[historyId] = true
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString(), folderId = folderId))
-        runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
+        if (historyId !in autoBackupHistoryIds) {
+            runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
+        }
         mutableState.value = mutableState.value.copy(isUploadingFile = true, uploadProgress = 0, uploadMessage = "Menyiapkan file…")
         uploadPreparationExecutor.execute {
             var stagedFile: File? = null
@@ -2006,6 +2012,7 @@ object TelegramEngine {
             pendingUploadFolderIds.remove(file.id)
             pendingUploadNames.remove(file.id)
             pendingUploadCaptions.remove(file.id)
+            autoBackupHistoryIds.remove(historyId)
             uploadSampleBytes.remove(file.id)
             uploadSampleAt.remove(file.id)
             updateTransferHistory(historyId, status = "COMPLETED", progress = 100,
@@ -2206,7 +2213,9 @@ object TelegramEngine {
                 val speed = if (elapsed >= 700L) delta * 1000L / elapsed else 0L
                 if (elapsed >= 700L) { uploadSampleAt[file.id] = now; uploadSampleBytes[file.id] = uploadedSize }
                 val eta = if (speed > 0L && total > uploadedSize) (total - uploadedSize) / speed else null
-                runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
+                if (historyId !in autoBackupHistoryIds) {
+                    runCatching { appContext?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, pendingUploadPaths[file.id]?.name ?: "File iOCLOUD", progress, speed, eta, "Mengunggah") } }
+                }
                 updateTransferHistory(historyId, progress = progress,
                     transferredBytes = uploadedSize, totalBytes = total,
                     speedBytesPerSecond = speed, etaSeconds = eta)
@@ -2379,6 +2388,7 @@ object TelegramEngine {
         )
         val oldItem = previous.firstOrNull { it.id == id }
         val newItem = updated.firstOrNull { it.id == id }
+        if (newItem?.direction == "UPLOAD" && newItem.status != "RUNNING") autoBackupHistoryIds.remove(id)
         if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" && newItem.status in setOf("COMPLETED", "FAILED", "PAUSED")) {
             enqueueTransferNotice(
                 when (newItem.status) { "COMPLETED" -> "Upload berhasil"; "PAUSED" -> "Upload dijeda"; else -> "Upload gagal" },
@@ -2408,7 +2418,7 @@ object TelegramEngine {
 
     private fun syncTransferForegroundNotification() {
         val context = appContext ?: return
-        val activeItems = readTransferHistory().filter { it.status == "RUNNING" }
+        val activeItems = readTransferHistory().filter { it.status == "RUNNING" && it.id !in autoBackupHistoryIds }
         if (activeItems.isEmpty()) {
             runCatching { dev.andikune.iocloud.data.transfer.TransferForegroundService.stop(context) }
             return
