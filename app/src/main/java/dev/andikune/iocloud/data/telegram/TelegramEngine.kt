@@ -47,6 +47,9 @@ object TelegramEngine {
         val channelChatId: Long? = null,
         val isCreatingChannel: Boolean = false,
         val isSyncingFiles: Boolean = false,
+        val isBackgroundHistorySync: Boolean = false,
+        val syncProcessedMessages: Int = 0,
+        val syncIndexedFiles: Int = 0,
         val hasMoreHistory: Boolean = false,
         val syncMessage: String = "File belum disinkronkan.",
         val channelFiles: List<CloudFileRecord> = emptyList(),
@@ -923,14 +926,17 @@ object TelegramEngine {
      * Reads file messages only from the already verified iOCLOUD channel.
      * The channel ID is revalidated before history is requested.
      */
-    fun refreshChannelFiles(limit: Int = Int.MAX_VALUE, continueHistory: Boolean = false, reconciliationOnly: Boolean = false) {
+    fun refreshChannelFiles(limit: Int = 100, continueHistory: Boolean = false, reconciliationOnly: Boolean = false) {
         val activeClient = client ?: return
         val chatId = mutableState.value.channelChatId ?: return
         if (!mutableState.value.channelConnected || mutableState.value.isSyncingFiles) return
         flushMetadataOutbox()
         mutableState.value = mutableState.value.copy(
             isSyncingFiles = true,
-            syncMessage = "Memeriksa channel iOCLOUD…"
+            isBackgroundHistorySync = false,
+            syncProcessedMessages = 0,
+            syncIndexedFiles = mutableState.value.channelFiles.size,
+            syncMessage = "Memeriksa 100 pesan terbaru channel iOCLOUD…"
         )
         activeClient.send(TdApi.GetChat(chatId)) { result ->
             handleRefreshChannelChatResult(activeClient, chatId, result, limit, continueHistory, reconciliationOnly)
@@ -1068,10 +1074,17 @@ object TelegramEngine {
                 maxMessages = maxMessages
             )
 
+            mutableState.value = mutableState.value.copy(
+                channelFiles = fileIndex.all(includeTrash = true),
+                recentUploadIds = fileIndex.recentUploadIds(),
+                folders = fileIndex.folders(),
+                syncProcessedMessages = nextProcessed,
+                syncIndexedFiles = fileIndex.all(includeTrash = true).size,
+                syncMessage = if (mutableState.value.isBackgroundHistorySync)
+                    "Sinkronisasi latar belakang: $nextProcessed pesan diperiksa · ${fileIndex.all(includeTrash = true).size} file terindeks."
+                else "Memeriksa pesan terbaru… $nextProcessed pesan diperiksa."
+            )
             if (canContinue) {
-                mutableState.value = mutableState.value.copy(
-                    syncMessage = "Menyinkronkan riwayat… $nextProcessed pesan diperiksa."
-                )
                 loadChannelHistoryPage(
                     activeClient, chatId, fileIndex, nextCursor,
                     nextProcessed, maxMessages, pageSize, startsAtBeginning, preservedCursor,
@@ -1087,20 +1100,32 @@ object TelegramEngine {
                         minOf(preservedCursor, nextCursor)
                     } else nextCursor
                     saveHistoryCursor(chatId, cursorToSave)
+                    // The latest 100 messages are now indexed. Continue older history without
+                    // blocking the home screen; the connection foreground service reports progress.
+                    if (!mutableState.value.isBackgroundHistorySync) {
+                        mutableState.value = mutableState.value.copy(
+                            initialFileSyncComplete = true,
+                            isBackgroundHistorySync = true,
+                            hasMoreHistory = true,
+                            syncMessage = "Sinkronisasi latar belakang dimulai…"
+                        )
+                    }
+                    loadChannelHistoryPage(
+                        activeClient, chatId, fileIndex, nextCursor,
+                        nextProcessed, Int.MAX_VALUE, pageSize, false, nextCursor,
+                        seenFileMessageIds, reconciliationOnly = false
+                    )
+                    return@send
                 } else if (!reconciliationOnly) {
                     clearHistoryCursor(chatId)
                 }
-                if (!reconciliationOnly) mutableState.value = mutableState.value.copy(hasMoreHistory = reachedLimit)
-                val note = if (reconciliationOnly) "Pemeriksaan berkala channel selesai. " else when {
-                    reachedLimit -> "Batas $maxMessages pesan tercapai. Tekan sinkronkan lagi untuk melanjutkan dari riwayat yang lebih lama."
-                    startsAtBeginning -> "Seluruh riwayat channel yang tersedia telah diperiksa. "
-                    else -> "Pemindaian riwayat lanjutan selesai. "
-                }
-                val completion = if (reachedLimit) note else note + "Riwayat channel selesai diperiksa."
+                if (!reconciliationOnly) mutableState.value = mutableState.value.copy(hasMoreHistory = false)
+                val note = if (reconciliationOnly) "Pemeriksaan berkala channel selesai. " else
+                    "Seluruh riwayat channel yang tersedia telah diperiksa. "
                 finishChannelSync(
                     fileIndex,
-                    "$completion ${fileIndex.all(includeTrash = true).size} file terindeks.",
-                    completed = !reachedLimit
+                    "$note${fileIndex.all(includeTrash = true).size} file terindeks.",
+                    completed = true
                 )
             }
         }
@@ -2919,6 +2944,8 @@ object TelegramEngine {
             recentUploadIds = runCatching { fileIndex.recentUploadIds() }.getOrDefault(emptyList()),
             folders = folders,
             isSyncingFiles = false,
+            isBackgroundHistorySync = false,
+            syncIndexedFiles = records.size,
             initialFileSyncComplete = completed || mutableState.value.initialFileSyncComplete,
             syncMessage = message
         )
