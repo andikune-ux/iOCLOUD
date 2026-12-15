@@ -96,7 +96,9 @@ class AutoBackupQueueWorker(
                 ).firstOrNull() ?: return@withContext Result.success()
 
                 if (record.sha256.isNullOrBlank()) {
-                    database.updateState(record.sourceId, AutoBackupDatabase.STATUS_WAITING)
+                    val nextAttempt = record.retryCount + 1
+                    failAttempt(database, record)
+                    if (nextAttempt >= MAX_ATTEMPTS) continue
                     return@withContext Result.retry()
                 }
 
@@ -110,8 +112,10 @@ class AutoBackupQueueWorker(
                 // upload the latest bytes as a new version, preserving old Telegram copies.
                 val latestHash = hashContent(uri)
                 if (latestHash == null) {
+                    val nextAttempt = record.retryCount + 1
                     failAttempt(database, record)
-                    continue
+                    if (nextAttempt >= MAX_ATTEMPTS) continue
+                    return@withContext Result.retry()
                 }
                 database.updateContentHash(record.sourceId, latestHash)
                 val latest = database.getRecord(record.sourceId) ?: continue
