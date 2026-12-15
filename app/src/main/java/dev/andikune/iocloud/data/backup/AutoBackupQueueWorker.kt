@@ -60,7 +60,15 @@ class AutoBackupQueueWorker(
 
                 // Never overlap the user's manual upload/download queue.
                 if (TelegramEngine.hasActiveTransfers()) {
-                    delay(POLL_INTERVAL_MS)
+                    val manualWaitDeadline = System.currentTimeMillis() + TRANSFER_TIMEOUT_MS
+                    while (TelegramEngine.hasActiveTransfers() && !isStopped &&
+                        System.currentTimeMillis() < manualWaitDeadline
+                    ) {
+                        delay(POLL_INTERVAL_MS)
+                        settings = database.settings()
+                        if (!settings.enabled || settings.stoppedByUser) return@withContext Result.success()
+                    }
+                    if (TelegramEngine.hasActiveTransfers()) return@withContext Result.retry()
                     continue
                 }
 
@@ -75,10 +83,10 @@ class AutoBackupQueueWorker(
                 }
 
                 val uri = runCatching { Uri.parse(record.sourceUri) }.getOrNull()
-                    ?: run {
-                        failAttempt(database, record)
-                        continue
-                    }
+                if (uri == null) {
+                    failAttempt(database, record)
+                    continue
+                }
 
                 // Re-hash at the head of the queue. If the source changed while waiting,
                 // upload the latest bytes as a new version, preserving old Telegram copies.
