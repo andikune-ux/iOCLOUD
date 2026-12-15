@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import dev.andikune.iocloud.data.backup.AutoBackupDatabase
+import dev.andikune.iocloud.data.backup.AutoBackupForegroundService
 import dev.andikune.iocloud.data.backup.AutoBackupQueueScheduler
 import dev.andikune.iocloud.data.backup.AutoBackupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
@@ -126,6 +127,8 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             autoBackupCounts = backupDatabase.counts()
             if (autoBackupSettings.enabled && !autoBackupSettings.stoppedByUser) {
                 AutoBackupScheduler.schedule(context)
+                AutoBackupScheduler.scanNow(context)
+                AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
                 AutoBackupQueueScheduler.enqueue(context)
             }
         } finally {
