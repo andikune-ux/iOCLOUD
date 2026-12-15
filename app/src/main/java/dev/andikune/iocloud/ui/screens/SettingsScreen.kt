@@ -142,6 +142,16 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         }
     }
 
+    LaunchedEffect(telegramState.transferHistory.map { it.id to it.status }) {
+        val database = AutoBackupDatabase(context)
+        try {
+            autoBackupCounts = database.counts()
+            autoBackupSettings = database.settings()
+        } finally {
+            database.close()
+        }
+    }
+
     if (showLogoutConfirmation) {
         AlertDialog(
             onDismissRequest = { showLogoutConfirmation = false },
