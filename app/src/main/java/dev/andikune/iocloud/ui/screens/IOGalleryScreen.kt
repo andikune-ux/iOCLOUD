@@ -5,6 +5,8 @@ import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
+import android.webkit.MimeTypeMap
+import android.widget.Toast
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -87,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -253,6 +256,45 @@ private fun loadStorageThumbnail(file: java.io.File): Bitmap? {
     }.getOrNull()
 }
 
+private fun storageFileMimeType(file: java.io.File): String {
+    val extension = file.extension.lowercase()
+    return when (extension) {
+        "apk" -> "application/vnd.android.package-archive"
+        "doc" -> "application/msword"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xls" -> "application/vnd.ms-excel"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "ppt" -> "application/vnd.ms-powerpoint"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "txt" -> "text/plain"
+        "csv" -> "text/csv"
+        "md" -> "text/markdown"
+        "rtf" -> "application/rtf"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+    }
+}
+
+private fun openStorageFileWithSystemApp(context: android.content.Context, file: java.io.File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val mimeType = storageFileMimeType(file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Buka dengan"))
+    }.onFailure {
+        Toast.makeText(context, "Tidak ada aplikasi yang dapat membuka file ini.", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private fun hasInternalStorageAccess(context: android.content.Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
@@ -327,6 +369,7 @@ private fun InternalStorageBrowser() {
     var isLoading by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<StorageBrowserEntry>>(emptyList()) }
     var accessError by remember { mutableStateOf<String?>(null) }
+    var previewFile by remember { mutableStateOf<java.io.File?>(null) }
 
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -458,8 +501,17 @@ private fun InternalStorageBrowser() {
                 lazyItems(entries, key = { it.file.absolutePath }) { entry ->
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable(enabled = entry.isDirectory) {
-                                currentDirectory = entry.file.absolutePath
+                            .clickable {
+                                if (entry.isDirectory) {
+                                    currentDirectory = entry.file.absolutePath
+                                } else {
+                                    val mimeType = storageFileMimeType(entry.file)
+                                    if (mimeType.startsWith("image/") || mimeType.startsWith("video/")) {
+                                        previewFile = entry.file
+                                    } else {
+                                        openStorageFileWithSystemApp(context, entry.file)
+                                    }
+                                }
                             }
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -490,6 +542,20 @@ private fun InternalStorageBrowser() {
                 }
             }
         }
+    }
+    previewFile?.let { file ->
+        MediaPreviewDialog(
+            path = "",
+            videoFileId = null,
+            videoSizeBytes = file.length(),
+            videoChatId = null,
+            videoMessageId = null,
+            mimeType = storageFileMimeType(file),
+            fileName = file.name,
+            onDismiss = { previewFile = null },
+            developerModeEnabled = false,
+            localUri = Uri.fromFile(file)
+        )
     }
 }
 
