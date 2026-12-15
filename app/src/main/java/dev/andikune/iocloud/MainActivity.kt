@@ -32,7 +32,9 @@ import androidx.activity.enableEdgeToEdge
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import dev.andikune.iocloud.ui.IoCloudApp
 import dev.andikune.iocloud.ui.theme.IoCloudTheme
+import androidx.media3.common.util.UnstableApi
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private val legacyStoragePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
