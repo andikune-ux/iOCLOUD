@@ -212,24 +212,34 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     }
                 }
             }
-            IconButton(
-                onClick = {
-                    if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
-                    else if (telegramState.channelConnected && !telegramState.isSyncingFiles) {
-                        TelegramEngine.refreshChannelFiles(
-                            limit = if (telegramState.initialFileSyncComplete) 100 else Int.MAX_VALUE,
-                            reconciliationOnly = telegramState.initialFileSyncComplete
-                        )
-                    }
-                },
-                enabled = !telegramState.isSyncingFiles
-            ) {
-                Icon(
-                    Icons.Outlined.Sync,
-                    contentDescription = "Sinkronisasi Telegram",
-                    modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f),
-                    tint = if (isSyncing) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (telegramState.isBackgroundHistorySync) {
+                    Text(
+                        "${telegramState.syncProcessedMessages} pesan",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
+                        else if (telegramState.channelConnected && !telegramState.isSyncingFiles) {
+                            TelegramEngine.refreshChannelFiles(
+                                limit = 100,
+                                reconciliationOnly = telegramState.initialFileSyncComplete
+                            )
+                        }
+                    },
+                    enabled = !telegramState.isSyncingFiles
+                ) {
+                    Icon(
+                        Icons.Outlined.Sync,
+                        contentDescription = "Sinkronisasi Telegram",
+                        modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f),
+                        tint = if (isSyncing) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
