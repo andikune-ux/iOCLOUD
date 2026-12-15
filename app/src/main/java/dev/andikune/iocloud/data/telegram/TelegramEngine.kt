@@ -126,6 +126,9 @@ object TelegramEngine {
     // ConcurrentHashMap rejects null values. Never store a null folder id here.
     private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val pendingUploadCaptions = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val autoBackupCaptionsByUri = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val autoBackupCaptionsByHistoryId = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val uploadFinalizationTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val uploadFinalizationSequence = java.util.concurrent.atomic.AtomicLong(0L)
@@ -1158,6 +1161,7 @@ object TelegramEngine {
         }
 
         val historyId = java.util.UUID.randomUUID().toString()
+        autoBackupCaptionsByUri.remove(uri.toString())?.let { autoBackupCaptionsByHistoryId[historyId] = it }
         uploadPreparationIds[historyId] = true
         addTransferHistory(TransferHistoryItem(historyId, "UPLOAD", uri.lastPathSegment ?: "File upload", null, "RUNNING", 0, "Menyiapkan file…", System.currentTimeMillis(), sourceUri = uri.toString(), folderId = folderId))
         runCatching { context?.let { dev.andikune.iocloud.data.transfer.TransferForegroundService.start(it, uri.lastPathSegment ?: "File upload", 0, 0L, null, "Menyiapkan upload") } }
@@ -1226,6 +1230,34 @@ object TelegramEngine {
             }
         }
     }
+
+
+    /**
+     * Starts an automatic gallery upload through the existing verified-channel
+     * pipeline. Only this entry point attaches the backup identity caption;
+     * ordinary manual uploads keep their original empty-caption behavior.
+     */
+    fun uploadAutoBackupFile(uri: Uri, caption: String): String? {
+        val snapshot = mutableState.value
+        if (snapshot.stage != AuthStage.READY || !snapshot.channelConnected ||
+            snapshot.channelChatId == null || client == null || hasActiveTransfers()
+        ) return null
+        autoBackupCaptionsByUri[uri.toString()] = caption
+        uploadFile(uri)
+        return readTransferHistory().firstOrNull {
+            it.direction == "UPLOAD" && it.status == "RUNNING" && it.sourceUri == uri.toString()
+        }?.id.also { historyId ->
+            if (historyId == null) autoBackupCaptionsByUri.remove(uri.toString())
+        }
+    }
+
+    /** True while any manual/automatic transfer or upload preparation is active. */
+    fun hasActiveTransfers(): Boolean =
+        readTransferHistory().any { it.status == "RUNNING" } ||
+            uploadPreparationIds.isNotEmpty() ||
+            pendingUploadPaths.isNotEmpty() ||
+            currentDownloadFileId != null ||
+            pendingDownloadDestinations.isNotEmpty()
 
     private fun handleUploadChatResult(
         activeClient: Client,
@@ -1343,6 +1375,7 @@ object TelegramEngine {
         if (folderId != null) pendingUploadFolderIds[file.id] = folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = safeName
+        autoBackupCaptionsByHistoryId.remove(historyId)?.let { pendingUploadCaptions[file.id] = it }
         uploadPreparationIds.remove(historyId)
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
@@ -1916,8 +1949,9 @@ object TelegramEngine {
             return
         }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
+        val backupCaption = pendingUploadCaptions[file.id]?.let { TdApi.FormattedText(it, emptyArray()) }
         runCatching {
-            activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, null))) { result ->
+            activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, backupCaption))) { result ->
             val message = result as? TdApi.Message
             if (uploadFinalizationTokens[file.id] != finalizationToken) {
                 // A pause/cancel/resume invalidated this callback. Never let an old send
@@ -1934,6 +1968,7 @@ object TelegramEngine {
                 pendingUploadHistoryIds.remove(file.id)
                 pendingUploadFolderIds.remove(file.id)
                 pendingUploadNames.remove(file.id)
+                pendingUploadCaptions.remove(file.id)
                 cancelledUploadHistoryIds.remove(historyId)
                 return@send
             }
@@ -1943,6 +1978,7 @@ object TelegramEngine {
                 pendingUploadHistoryIds.remove(file.id)
                 pendingUploadFolderIds.remove(file.id)
                 pendingUploadNames.remove(file.id)
+                pendingUploadCaptions.remove(file.id)
                 updateTransferHistory(historyId, status = "PAUSED", message = "Upload dijeda sebelum penyimpanan channel selesai. File lokal dipertahankan; tekan Lanjutkan.")
                 return@send
             }
@@ -1969,6 +2005,7 @@ object TelegramEngine {
             pendingUploadHistoryIds.remove(file.id)
             pendingUploadFolderIds.remove(file.id)
             pendingUploadNames.remove(file.id)
+            pendingUploadCaptions.remove(file.id)
             uploadSampleBytes.remove(file.id)
             uploadSampleAt.remove(file.id)
             updateTransferHistory(historyId, status = "COMPLETED", progress = 100,
