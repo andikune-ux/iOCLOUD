@@ -32,7 +32,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Creates a temporary medium-quality copy; the original source is never modified. */
-@OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.media3.common.util.UnstableApi
 object AutoBackupMediaCompressor {
 
     data class PreparedMedia(val uri: Uri, val temporaryFile: File?)
