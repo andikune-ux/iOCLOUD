@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
  * Sequentially uploads gallery items through TelegramEngine's verified iOCLOUD
  * channel pipeline. Failed items are capped at three automatic attempts.
  */
-@OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.media3.common.util.UnstableApi
 class AutoBackupQueueWorker(
     appContext: Context,
     params: WorkerParameters
