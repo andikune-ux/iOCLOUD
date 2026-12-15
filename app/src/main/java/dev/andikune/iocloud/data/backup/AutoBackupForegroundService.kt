@@ -35,7 +35,12 @@ class AutoBackupForegroundService : Service() {
                 updateNotification("Menghentikan setelah file aktif selesai…", 0, false)
             }
             ACTION_FINISH -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
