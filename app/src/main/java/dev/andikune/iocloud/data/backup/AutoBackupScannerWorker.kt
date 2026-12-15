@@ -151,6 +151,15 @@ object AutoBackupScheduler {
         )
     }
 
+    fun scanNow(context: Context) {
+        val request = androidx.work.OneTimeWorkRequestBuilder<AutoBackupScannerWorker>().build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "iocloud_auto_backup_scan_now",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
     fun cancel(context: Context) {
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
     }
