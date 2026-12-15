@@ -100,7 +100,6 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             AutoBackupScheduler.scanNow(context)
             AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
             autoBackupMessage = "Pencadangan dimulai setelah pemindaian galeri selesai."
-            AutoBackupQueueScheduler.enqueue(context)
         } else {
             autoBackupMessage = "Izin semua foto dan video diperlukan. Pencadangan belum dimulai."
         }
@@ -128,7 +127,6 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 AutoBackupScheduler.schedule(context)
                 AutoBackupScheduler.scanNow(context)
                 AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
-                AutoBackupQueueScheduler.enqueue(context)
             }
         } finally {
             backupDatabase.close()
@@ -485,7 +483,6 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                         AutoBackupScheduler.schedule(context)
                                         AutoBackupScheduler.scanNow(context)
                                         AutoBackupForegroundService.start(context, "Memindai galeri iOGaleri…", 0)
-                                        AutoBackupQueueScheduler.enqueue(context)
                                         autoBackupMessage = "Pemindaian galeri dimulai."
                                     } else {
                                         autoBackupPermissionLauncher.launch(permissions)
@@ -528,12 +525,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                             enabled = autoBackupSettings.enabled,
                             onClick = {
                                 persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_ORIGINAL))
+                                AutoBackupQueueScheduler.enqueue(context)
                             }
                         ) { Text(if (autoBackupSettings.quality == AutoBackupDatabase.QUALITY_ORIGINAL) "✓ Asli" else "Asli") }
                         TextButton(
                             enabled = autoBackupSettings.enabled,
                             onClick = {
                                 persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_MEDIUM))
+                                AutoBackupQueueScheduler.enqueue(context)
                             }
                         ) { Text(if (autoBackupSettings.quality == AutoBackupDatabase.QUALITY_MEDIUM) "✓ Kompresi sedang" else "Kompresi sedang") }
                     }
