@@ -50,6 +50,7 @@ object TelegramEngine {
         val hasMoreHistory: Boolean = false,
         val syncMessage: String = "File belum disinkronkan.",
         val channelFiles: List<CloudFileRecord> = emptyList(),
+        val recentUploadIds: List<String> = emptyList(),
         val folders: List<VirtualFolder> = emptyList(),
         val isUploadingFile: Boolean = false,
         val uploadProgress: Int = 0,
@@ -1955,6 +1956,7 @@ object TelegramEngine {
             runCatching {
                 val index = localIndex()
                 index.upsert(record)
+                index.addRecentUpload(record.id)
                 if (record.folderId != null) publishFileState(record)
                 publishLocalIndex(index, "Upload selesai: " + record.fileName)
             }.onFailure { error ->
@@ -2497,6 +2499,7 @@ object TelegramEngine {
     private fun publishLocalIndex(index: LocalFileIndex, message: String = mutableState.value.syncMessage) {
         mutableState.value = mutableState.value.copy(
             channelFiles = index.all(includeTrash = true),
+            recentUploadIds = index.recentUploadIds(),
             folders = index.folders(),
             syncMessage = message
         )
@@ -2812,6 +2815,7 @@ object TelegramEngine {
         val folders = runCatching { fileIndex.folders() }.getOrElse { emptyList() }
         mutableState.value = mutableState.value.copy(
             channelFiles = records,
+            recentUploadIds = runCatching { fileIndex.recentUploadIds() }.getOrDefault(emptyList()),
             folders = folders,
             isSyncingFiles = false,
             initialFileSyncComplete = completed || mutableState.value.initialFileSyncComplete,
