@@ -129,7 +129,7 @@ object TelegramEngine {
     private val pendingUploadCaptions = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val autoBackupCaptionsByUri = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupCaptionsByHistoryId = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val autoBackupHistoryIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val autoBackupHistoryIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val finalizingUploadFileIds = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val uploadFinalizationTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val uploadFinalizationSequence = java.util.concurrent.atomic.AtomicLong(0L)
