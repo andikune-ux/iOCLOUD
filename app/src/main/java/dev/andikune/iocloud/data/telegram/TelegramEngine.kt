@@ -2038,7 +2038,6 @@ object TelegramEngine {
             pendingUploadNames.remove(file.id)
             pendingUploadCaptions.remove(file.id)
             autoBackupCaptionsByHistoryId.remove(historyId)
-            autoBackupHistoryIds.remove(historyId)
             uploadSampleBytes.remove(file.id)
             uploadSampleAt.remove(file.id)
             updateTransferHistory(historyId, status = "COMPLETED", progress = 100,
@@ -2415,12 +2414,20 @@ object TelegramEngine {
         )
         val oldItem = previous.firstOrNull { it.id == id }
         val newItem = updated.firstOrNull { it.id == id }
-        if (newItem?.direction == "UPLOAD" && newItem.status != "RUNNING") autoBackupHistoryIds.remove(id)
-        if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" && newItem.status in setOf("COMPLETED", "FAILED", "PAUSED")) {
+        val isAutoBackup = id in autoBackupHistoryIds
+        if (oldItem?.status == "RUNNING" && newItem?.direction == "UPLOAD" &&
+            newItem.status in setOf("COMPLETED", "FAILED", "PAUSED") && !isAutoBackup
+        ) {
             enqueueTransferNotice(
                 when (newItem.status) { "COMPLETED" -> "Upload berhasil"; "PAUSED" -> "Upload dijeda"; else -> "Upload gagal" },
                 newItem.message
             )
+        }
+        if (newItem?.direction == "UPLOAD" && newItem.status != "RUNNING") {
+            autoBackupHistoryIds.remove(id)
+            if (newItem.status == "FAILED" || newItem.status == "CANCELLED") {
+                autoBackupCaptionsByHistoryId.remove(id)
+            }
         }
         syncTransferForegroundNotification()
     }
