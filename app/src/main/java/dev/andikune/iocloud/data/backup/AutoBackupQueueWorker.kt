@@ -74,7 +74,8 @@ class AutoBackupQueueWorker(
 
                 val record = database.recordsWithStatus(
                     AutoBackupDatabase.STATUS_PENDING,
-                    AutoBackupDatabase.STATUS_WAITING
+                    AutoBackupDatabase.STATUS_WAITING,
+                    AutoBackupDatabase.STATUS_UPLOADING
                 ).firstOrNull() ?: return@withContext Result.success()
 
                 if (record.sha256.isNullOrBlank()) {
@@ -104,6 +105,7 @@ class AutoBackupQueueWorker(
 
                 val priorTransferId = latest.transferHistoryId?.takeIf { it.isNotBlank() }
                 if (priorTransferId != null) {
+                    AutoBackupForegroundService.start(applicationContext, "Memulihkan upload ${latest.sourceId}", 0)
                     val history = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == priorTransferId }
                     when (history?.status) {
                         "COMPLETED" -> {
@@ -178,6 +180,7 @@ class AutoBackupQueueWorker(
                     append("\\nSHA-256: ").append(latest.sha256)
                 }
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_UPLOADING)
+                AutoBackupForegroundService.start(applicationContext, "Mengunggah ${latest.sourceId}", 0)
                 val transferId = TelegramEngine.uploadAutoBackupFile(uri, caption)
                 if (transferId.isNullOrBlank()) {
                     database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
@@ -209,6 +212,17 @@ class AutoBackupQueueWorker(
         } catch (_: Exception) {
             Result.retry()
         } finally {
+            val finalSettings = runCatching { database.settings() }.getOrNull()
+            val remaining = runCatching {
+                database.recordsWithStatus(
+                    AutoBackupDatabase.STATUS_PENDING,
+                    AutoBackupDatabase.STATUS_WAITING,
+                    AutoBackupDatabase.STATUS_UPLOADING
+                ).isNotEmpty()
+            }.getOrDefault(true)
+            if (finalSettings?.enabled == false || finalSettings?.stoppedByUser == true || !remaining) {
+                AutoBackupForegroundService.finish(applicationContext)
+            }
             database.close()
         }
     }
@@ -217,6 +231,9 @@ class AutoBackupQueueWorker(
         val deadline = System.currentTimeMillis() + TRANSFER_TIMEOUT_MS
         while (!isStopped && System.currentTimeMillis() < deadline) {
             val item = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == historyId }
+            if (item != null && item.status == "RUNNING") {
+                AutoBackupForegroundService.update(applicationContext, "${item.fileName} · ${item.progress}%", item.progress)
+            }
             if (item != null && item.status !in setOf("RUNNING")) return item
             delay(POLL_INTERVAL_MS)
         }
