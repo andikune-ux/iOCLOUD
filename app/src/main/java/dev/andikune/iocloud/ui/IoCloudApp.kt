@@ -71,7 +71,7 @@ fun IoCloudApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasLeftForeground by remember { mutableStateOf(false) }
     var resumeRequiresStartup by remember { mutableStateOf(false) }
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, telegramState.hasLoginHistory) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> hasLeftForeground = true
@@ -116,6 +116,9 @@ fun IoCloudApp() {
         telegramState.networkConnected && telegramState.channelConnected &&
         telegramState.initialFileSyncComplete && !telegramState.isSyncingFiles
     var successDisplayFinished by remember { mutableStateOf(false) }
+    LaunchedEffect(resumeRequiresStartup, allSyncComplete) {
+        if (resumeRequiresStartup && allSyncComplete) resumeRequiresStartup = false
+    }
     LaunchedEffect(allSyncComplete) {
         if (allSyncComplete) {
             resumeRequiresStartup = false
