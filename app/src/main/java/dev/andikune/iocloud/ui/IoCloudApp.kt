@@ -15,6 +15,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ private val destinations = listOf(
     Destination("settings", "Pengaturan", Icons.Outlined.Settings)
 )
 
+@UnstableApi
 @Composable
 fun IoCloudApp() {
     val context = LocalContext.current
