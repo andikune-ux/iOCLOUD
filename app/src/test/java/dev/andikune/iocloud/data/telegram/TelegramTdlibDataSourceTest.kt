@@ -7,9 +7,14 @@ import androidx.media3.datasource.DataSpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 
 @UnstableApi
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class TelegramTdlibDataSourceTest {
     private val uri = Uri.parse("telegram://media/-100123/456/789.mp4")
 
