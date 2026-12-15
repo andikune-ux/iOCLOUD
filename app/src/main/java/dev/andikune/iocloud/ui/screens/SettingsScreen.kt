@@ -550,6 +550,8 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                             !autoBackupSettings.enabled -> "Tidak aktif"
                             autoBackupCurrent?.status == AutoBackupDatabase.STATUS_UPLOADING -> "Mengunggah"
                             autoBackupCurrent?.status == AutoBackupDatabase.STATUS_PREPARING -> "Menyiapkan media"
+                            autoBackupCurrent?.status == AutoBackupDatabase.STATUS_WAITING &&
+                                TelegramEngine.activeManualTransferCount() > 0 -> "Menunggu transfer manual"
                             pendingCount > 0 -> "Menunggu antrean"
                             else -> "Aktif · menunggu media baru"
                         },
@@ -559,7 +561,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     if (autoBackupCurrent != null) {
                         Text(
                             (if (autoBackupCurrent?.sourceId?.startsWith("video:") == true) "Video" else "Foto") +
-                                " · " + (currentTransfer?.fileName ?: "Menyiapkan file") +
+                                " · " + (currentTransfer?.fileName ?: if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file") +
                                 if (currentTransfer != null) " · ${currentTransfer.progress}%" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
