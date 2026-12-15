@@ -30,6 +30,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         val sizeBytes: Long,
         val mimeType: String,
         val temporaryPath: String?,
+        val transferHistoryId: String?,
         val updatedAt: Long
     )
 
@@ -76,7 +77,9 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema migrations must preserve completed backup records.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE backup_media ADD COLUMN transfer_history_id TEXT")
+        }
     }
 
     @Synchronized
@@ -150,6 +153,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
                 put("retry_count", existing.retryCount)
                 existing.telegramMessageId?.let { put("telegram_message_id", it) }
                 existing.temporaryPath?.let { put("temporary_path", it) }
+                existing.transferHistoryId?.let { put("transfer_history_id", it) }
             }
         }
         db.insertWithOnConflict("backup_media", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -168,6 +172,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
             put("retry_count", 0)
             putNull("telegram_message_id")
             putNull("temporary_path")
+            putNull("transfer_history_id")
             put("updated_at", System.currentTimeMillis())
         }
         writableDatabase.update("backup_media", values, "source_id=?", arrayOf(sourceId))
@@ -180,7 +185,8 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         status: String,
         retryCount: Int? = null,
         telegramMessageId: Long? = null,
-        temporaryPath: String? = null
+        temporaryPath: String? = null,
+        transferHistoryId: String? = null
     ) {
         require(status in ALL_STATUSES) { "Status backup tidak dikenal." }
         val values = ContentValues().apply {
@@ -189,6 +195,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
             retryCount?.let { put("retry_count", it.coerceAtLeast(0)) }
             if (telegramMessageId != null) put("telegram_message_id", telegramMessageId)
             if (temporaryPath != null) put("temporary_path", temporaryPath)
+            if (transferHistoryId != null) put("transfer_history_id", transferHistoryId)
         }
         writableDatabase.update("backup_media", values, "source_id=?", arrayOf(sourceId))
     }
@@ -248,12 +255,13 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         sizeBytes = getLong(getColumnIndexOrThrow("size_bytes")),
         mimeType = getString(getColumnIndexOrThrow("mime_type")),
         temporaryPath = getString(getColumnIndexOrThrow("temporary_path")),
+        transferHistoryId = getColumnIndex("transfer_history_id").takeIf { it >= 0 && !isNull(it) }?.let(::getString),
         updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
     )
 
     companion object {
         private const val DATABASE_NAME = "iocloud_auto_backup.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         const val QUALITY_ORIGINAL = "ORIGINAL"
         const val QUALITY_MEDIUM = "MEDIUM"
