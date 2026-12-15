@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import java.io.File
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -58,10 +60,16 @@ class AutoBackupQueueWorker(
             if (ready.stage != TelegramEngine.AuthStage.READY || !ready.channelConnected) {
                 return@withContext Result.retry()
             }
+            if (!settings.allNetworks && !isWifiConnected(applicationContext)) {
+                return@withContext Result.retry()
+            }
 
             while (!isStopped) {
                 settings = database.settings()
                 if (!settings.enabled || settings.stoppedByUser) return@withContext Result.success()
+                if (!settings.allNetworks && !isWifiConnected(applicationContext)) {
+                    return@withContext Result.retry()
+                }
 
                 // Never overlap the user's manual upload/download queue.
                 if (TelegramEngine.hasActiveTransfers()) {
@@ -108,6 +116,7 @@ class AutoBackupQueueWorker(
                 if (!currentSettings.enabled || currentSettings.stoppedByUser) {
                     return@withContext Result.success()
                 }
+                settings = currentSettings
 
                 val caption = buildCaption(latest)
                 val priorTransferId = latest.transferHistoryId?.takeIf { it.isNotBlank() }
@@ -186,6 +195,15 @@ class AutoBackupQueueWorker(
                     )
                 }
                 val uploadRecord = latest.copy(temporaryPath = prepared.temporaryFile?.absolutePath ?: latest.temporaryPath)
+                val afterPreparation = database.settings()
+                if (!afterPreparation.enabled || afterPreparation.stoppedByUser || isStopped) {
+                    database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
+                    return@withContext Result.success()
+                }
+                if (!afterPreparation.allNetworks && !isWifiConnected(applicationContext)) {
+                    database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
+                    return@withContext Result.retry()
+                }
                 if (prepared.temporaryFile != null) {
                     database.updateState(
                         latest.sourceId,
@@ -275,9 +293,9 @@ class AutoBackupQueueWorker(
 
     private fun buildCaption(record: AutoBackupDatabase.Record): String = buildString {
         append("iOGaleri Auto Backup")
-        append("\\nSumber: ").append(record.sourceId)
-        append("\\nVersi: ").append(record.version)
-        append("\\nSHA-256: ").append(record.sha256)
+        append("\nSumber: ").append(record.sourceId)
+        append("\nVersi: ").append(record.version)
+        append("\nSHA-256: ").append(record.sha256)
     }
 
     private fun markCompleted(
@@ -332,6 +350,14 @@ class AutoBackupQueueWorker(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun isWifiConnected(context: Context): Boolean {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
     private fun hasFullGalleryPermission(context: Context): Boolean {
         fun granted(permission: String) =
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -372,9 +398,7 @@ object AutoBackupQueueScheduler {
         if (!currentSettings.enabled || currentSettings.stoppedByUser || !hasPending) return
 
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (currentSettings.allNetworks) NetworkType.CONNECTED else NetworkType.UNMETERED
-            )
+            .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val request = OneTimeWorkRequestBuilder<AutoBackupQueueWorker>()
             .setConstraints(constraints)
