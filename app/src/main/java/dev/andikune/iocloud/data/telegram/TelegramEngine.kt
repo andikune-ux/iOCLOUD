@@ -126,7 +126,7 @@ object TelegramEngine {
     private val pendingPreviewFiles = java.util.concurrent.ConcurrentHashMap<Int, File>()
     private val pendingPreviewMetadata = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
     private val pendingThumbnailFiles = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CopyOnWriteArrayList<Pair<String, File>>>()
-    private val generatedThumbnailFileIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private val generatedThumbnailFileIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Int, Boolean>())
     private val pendingUploadHistoryIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     // ConcurrentHashMap rejects null values. Never store a null folder id here.
     private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
