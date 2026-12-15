@@ -8,10 +8,7 @@ import java.util.UUID
 data class VirtualFolder(
     val id: String,
     val name: String,
-    val createdAt: Long,
-    val backupSourceId: String? = null,
-    val backupVersion: Long? = null,
-    val backupSha256: String? = null
+    val createdAt: Long
 )
 
 data class CloudFileRecord(
@@ -25,7 +22,10 @@ data class CloudFileRecord(
     val durationSeconds: Int? = null,
     val folderId: String? = null,
     val deletedAt: Long? = null,
-    val createdAt: Long
+    val createdAt: Long,
+    val backupSourceId: String? = null,
+    val backupVersion: Long? = null,
+    val backupSha256: String? = null
 )
 
 class LocalFileIndex(context: Context) {
