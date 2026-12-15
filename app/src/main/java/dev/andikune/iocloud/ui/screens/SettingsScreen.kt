@@ -1,4 +1,14 @@
 package dev.andikune.iocloud.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import dev.andikune.iocloud.data.backup.AutoBackupDatabase
+import dev.andikune.iocloud.data.backup.AutoBackupQueueScheduler
+import dev.andikune.iocloud.data.backup.AutoBackupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import androidx.compose.material3.Switch
@@ -65,6 +75,36 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     val context = LocalContext.current
     val store = remember(context) { TelegramCredentialsStore(context) }
     val telegramState by TelegramEngine.state.collectAsState()
+    var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
+    var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var autoBackupMessage by remember { mutableStateOf("") }
+
+    fun persistAutoBackupSettings(next: AutoBackupDatabase.Settings) {
+        val database = AutoBackupDatabase(context)
+        try {
+            database.saveSettings(next)
+            autoBackupCounts = database.counts()
+        } finally {
+            database.close()
+        }
+        autoBackupSettings = next
+    }
+
+    val autoBackupPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (hasFullGalleryPermission(context)) {
+            persistAutoBackupSettings(autoBackupSettings.copy(enabled = true, stoppedByUser = false))
+            AutoBackupScheduler.schedule(context)
+            AutoBackupScheduler.scanNow(context)
+            AutoBackupMessageUpdate: run {
+                autoBackupMessage = "Pencadangan dimulai setelah pemindaian galeri selesai."
+            }
+            AutoBackupQueueScheduler.enqueue(context)
+        } else {
+            autoBackupMessage = "Izin semua foto dan video diperlukan. Pencadangan belum dimulai."
+        }
+    }
 
     var hasSavedCredentials by remember { mutableStateOf(false) }
     var showApiEditor by remember { mutableStateOf(false) }
@@ -80,6 +120,17 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     }
 
     LaunchedEffect(context) {
+        val backupDatabase = AutoBackupDatabase(context)
+        try {
+            autoBackupSettings = backupDatabase.settings()
+            autoBackupCounts = backupDatabase.counts()
+            if (autoBackupSettings.enabled && !autoBackupSettings.stoppedByUser) {
+                AutoBackupScheduler.schedule(context)
+                AutoBackupQueueScheduler.enqueue(context)
+            }
+        } finally {
+            backupDatabase.close()
+        }
         val saved = runCatching { store.load() }.getOrNull()
         hasSavedCredentials = saved != null
         if (saved != null) {
@@ -392,6 +443,105 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 }
             }
 
+
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Cadangkan dengan", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto Backup iOGaleri", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Cadangkan foto dan video ke channel Telegram iOCLOUD.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = autoBackupSettings.enabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    val permissions = requiredGalleryPermissions()
+                                    if (hasFullGalleryPermission(context)) {
+                                        persistAutoBackupSettings(autoBackupSettings.copy(enabled = true, stoppedByUser = false))
+                                        AutoBackupScheduler.schedule(context)
+                                        AutoBackupScheduler.scanNow(context)
+                                        AutoBackupQueueScheduler.enqueue(context)
+                                        autoBackupMessage = "Pemindaian galeri dimulai."
+                                    } else {
+                                        autoBackupPermissionLauncher.launch(permissions)
+                                    }
+                                } else {
+                                    persistAutoBackupSettings(autoBackupSettings.copy(enabled = false, stoppedByUser = false))
+                                    AutoBackupScheduler.cancel(context)
+                                    autoBackupMessage = "Auto Backup akan berhenti setelah item yang sedang diunggah selesai."
+                                }
+                            }
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cadangkan dengan semua jaringan", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (autoBackupSettings.allNetworks) "Wi-Fi dan data seluler" else "Wi-Fi saja",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = autoBackupSettings.allNetworks,
+                            enabled = autoBackupSettings.enabled,
+                            onCheckedChange = { allNetworks ->
+                                persistAutoBackupSettings(autoBackupSettings.copy(allNetworks = allNetworks))
+                                AutoBackupQueueScheduler.enqueue(context)
+                            }
+                        )
+                    }
+                    Text("Kualitas foto dan video", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = autoBackupSettings.enabled,
+                            onClick = {
+                                persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_ORIGINAL))
+                            }
+                        ) { Text(if (autoBackupSettings.quality == AutoBackupDatabase.QUALITY_ORIGINAL) "✓ Asli" else "Asli") }
+                        TextButton(
+                            enabled = autoBackupSettings.enabled,
+                            onClick = {
+                                persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_MEDIUM))
+                            }
+                        ) { Text(if (autoBackupSettings.quality == AutoBackupDatabase.QUALITY_MEDIUM) "✓ Kompresi sedang" else "Kompresi sedang") }
+                    }
+                    val pendingCount = (autoBackupCounts[AutoBackupDatabase.STATUS_PENDING] ?: 0) +
+                        (autoBackupCounts[AutoBackupDatabase.STATUS_WAITING] ?: 0) +
+                        (autoBackupCounts[AutoBackupDatabase.STATUS_UPLOADING] ?: 0)
+                    val completedCount = autoBackupCounts[AutoBackupDatabase.STATUS_COMPLETED] ?: 0
+                    val failedCount = autoBackupCounts[AutoBackupDatabase.STATUS_FAILED] ?: 0
+                    Text(
+                        "Menunggu: $pendingCount · Berhasil: $completedCount · Gagal: $failedCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (autoBackupSettings.stoppedByUser) {
+                        Text("Dihentikan manual. Aktifkan kembali Auto Backup untuk melanjutkan.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (autoBackupMessage.isNotBlank()) {
+                        Text(autoBackupMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
             Card(shape = RoundedCornerShape(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
@@ -424,6 +574,31 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             }
             Text("iOCLOUD · Integrasi Telegram", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+
+private fun requiredGalleryPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO
+    )
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasFullGalleryPermission(context: android.content.Context): Boolean {
+    fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    return if (Build.VERSION.SDK_INT >= 33) {
+        granted(Manifest.permission.READ_MEDIA_IMAGES) &&
+            granted(Manifest.permission.READ_MEDIA_VIDEO)
+    } else {
+        granted(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 }
 
