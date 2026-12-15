@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
 import dev.andikune.iocloud.MainActivity
 import dev.andikune.iocloud.R
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +74,7 @@ class TelegramConnectionService : Service() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun notification(status: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
