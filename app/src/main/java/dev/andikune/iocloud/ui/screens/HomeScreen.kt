@@ -65,19 +65,18 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
     var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var autoBackupCurrent by remember { mutableStateOf<AutoBackupDatabase.Record?>(null) }
-    LaunchedEffect(telegramState.transferHistory) {
-        val database = AutoBackupDatabase(androidx.compose.ui.platform.LocalContext.current)
+    LaunchedEffect(context, telegramState.transferHistory) {
+        val database = AutoBackupDatabase(context)
         try {
             autoBackupSettings = database.settings()
             autoBackupCounts = database.counts()
-            autoBackupCurrent = database.recordsWithStatus(
-                AutoBackupDatabase.STATUS_UPLOADING,
-                AutoBackupDatabase.STATUS_PREPARING,
-                AutoBackupDatabase.STATUS_WAITING
-            ).firstOrNull()
+            autoBackupCurrent = database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).firstOrNull()
+                ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_PREPARING).firstOrNull()
+                ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_WAITING).firstOrNull()
         } finally {
             database.close()
         }
