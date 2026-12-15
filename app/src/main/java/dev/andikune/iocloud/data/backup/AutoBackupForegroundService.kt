@@ -29,10 +29,22 @@ class AutoBackupForegroundService : Service() {
                 try {
                     val settings = database.settings()
                     database.saveSettings(settings.copy(stoppedByUser = true))
+                val activeAutoUpload = try {
+                    database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).isNotEmpty()
                 } finally {
                     database.close()
                 }
-                updateNotification("Menghentikan setelah file aktif selesai…", 0, false)
+                if (activeAutoUpload) {
+                    updateNotification("Menghentikan setelah file aktif selesai…", 0, false)
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        stopForeground(true)
+                    }
+                    stopSelf()
+                }
             }
             ACTION_FINISH -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
