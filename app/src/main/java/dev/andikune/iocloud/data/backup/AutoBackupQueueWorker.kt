@@ -195,6 +195,13 @@ class AutoBackupQueueWorker(
                     )
                 }
                 val uploadRecord = latest.copy(temporaryPath = prepared.temporaryFile?.absolutePath ?: latest.temporaryPath)
+                if (prepared.temporaryFile != null) {
+                    database.updateState(
+                        latest.sourceId,
+                        AutoBackupDatabase.STATUS_PREPARING,
+                        temporaryPath = prepared.temporaryFile.absolutePath
+                    )
+                }
                 val afterPreparation = database.settings()
                 if (!afterPreparation.enabled || afterPreparation.stoppedByUser || isStopped) {
                     database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
@@ -203,13 +210,6 @@ class AutoBackupQueueWorker(
                 if (!afterPreparation.allNetworks && !isWifiConnected(applicationContext)) {
                     database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
                     return@withContext Result.retry()
-                }
-                if (prepared.temporaryFile != null) {
-                    database.updateState(
-                        latest.sourceId,
-                        AutoBackupDatabase.STATUS_PREPARING,
-                        temporaryPath = prepared.temporaryFile.absolutePath
-                    )
                 }
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_UPLOADING)
                 publishForeground("Mengunggah ${latest.sourceId}", 0)
