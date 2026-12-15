@@ -56,6 +56,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
                 size_bytes INTEGER NOT NULL DEFAULT 0,
                 mime_type TEXT NOT NULL,
                 temporary_path TEXT,
+                transfer_history_id TEXT,
                 updated_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -255,7 +256,7 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         sizeBytes = getLong(getColumnIndexOrThrow("size_bytes")),
         mimeType = getString(getColumnIndexOrThrow("mime_type")),
         temporaryPath = getString(getColumnIndexOrThrow("temporary_path")),
-        transferHistoryId = getColumnIndex("transfer_history_id").takeIf { it >= 0 && !isNull(it) }?.let(::getString),
+        transferHistoryId = getColumnIndex("transfer_history_id").takeIf { it >= 0 && !isNull(it) }?.let { getString(it) },
         updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
     )
 
