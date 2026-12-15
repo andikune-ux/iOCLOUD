@@ -34,9 +34,6 @@ import androidx.activity.enableEdgeToEdge
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 import dev.andikune.iocloud.ui.IoCloudApp
 import dev.andikune.iocloud.ui.theme.IoCloudTheme
-import androidx.media3.common.util.UnstableApi
-
-@UnstableApi
 class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_STOP_APP_AND_BACKGROUND_SERVICE =
