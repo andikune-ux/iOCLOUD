@@ -3,6 +3,7 @@ package dev.andikune.iocloud.data.backup
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import java.io.File
 import android.os.Build
@@ -10,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -36,6 +38,7 @@ class AutoBackupQueueWorker(
             var settings = database.settings()
             if (!settings.enabled || settings.stoppedByUser) return@withContext Result.success()
             if (!hasFullGalleryPermission(applicationContext)) return@withContext Result.success()
+            publishForeground("Menyiapkan antrean Auto Backup", 0)
 
             // Reconnect only from credentials already stored by the user.
             TelegramEngine.connect(applicationContext)
@@ -107,7 +110,7 @@ class AutoBackupQueueWorker(
 
                 val priorTransferId = latest.transferHistoryId?.takeIf { it.isNotBlank() }
                 if (priorTransferId != null) {
-                    AutoBackupForegroundService.start(applicationContext, "Memulihkan upload ${latest.sourceId}", 0)
+                    publishForeground("Memulihkan upload ${latest.sourceId}", 0)
                     val history = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == priorTransferId }
                     when (history?.status) {
                         "COMPLETED" -> {
@@ -169,7 +172,7 @@ class AutoBackupQueueWorker(
                     append("\\nVersi: ").append(latest.version)
                     append("\\nSHA-256: ").append(latest.sha256)
                 }
-                AutoBackupForegroundService.start(applicationContext, "Menyiapkan ${latest.sourceId}", 0)
+                publishForeground("Mengompresi ${latest.sourceId}", 0)
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_PREPARING)
                 val existingTemporary = latest.temporaryPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
                 val prepared = if (existingTemporary != null && settings.quality == AutoBackupDatabase.QUALITY_MEDIUM) {
@@ -195,7 +198,7 @@ class AutoBackupQueueWorker(
                     )
                 }
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_UPLOADING)
-                AutoBackupForegroundService.update(applicationContext, "Mengunggah ${latest.sourceId}", 0)
+                publishForeground("Mengunggah ${latest.sourceId}", 0)
                 val transferId = TelegramEngine.uploadAutoBackupFile(prepared.uri, caption)
                 if (transferId.isNullOrBlank()) {
                     database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
@@ -240,12 +243,33 @@ class AutoBackupQueueWorker(
         }
     }
 
+    private suspend fun publishForeground(text: String, progress: Int) {
+        val database = AutoBackupDatabase(applicationContext)
+        val allowStop = try {
+            !database.settings().stoppedByUser
+        } finally {
+            database.close()
+        }
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
+        setForeground(
+            ForegroundInfo(
+                AutoBackupForegroundService.NOTIFICATION_ID,
+                AutoBackupForegroundService.notification(applicationContext, text, progress, allowStop),
+                serviceType
+            )
+        )
+    }
+
     private suspend fun waitForTransfer(historyId: String): TelegramEngine.TransferHistoryItem? {
         val deadline = System.currentTimeMillis() + TRANSFER_TIMEOUT_MS
         while (!isStopped && System.currentTimeMillis() < deadline) {
             val item = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == historyId }
             if (item != null && item.status == "RUNNING") {
-                AutoBackupForegroundService.update(applicationContext, "${item.fileName} · ${item.progress}%", item.progress)
+                publishForeground("${item.fileName} · ${item.progress}%", item.progress)
             }
             if (item != null && item.status !in setOf("RUNNING")) return item
             delay(POLL_INTERVAL_MS)
