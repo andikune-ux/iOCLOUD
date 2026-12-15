@@ -582,7 +582,21 @@ private fun MediaPreviewDialog(
                                     }
                                 }
                                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                    playbackError = "${error.errorCodeName}: ${error.message ?: error.cause?.message ?: "Kesalahan decoder atau sumber data."}"
+                                    // Media3 often reports only "Source error" at the top level.
+                                    // Preserve the nested TDLib/cache IOException so the real cause is visible.
+                                    val causes = generateSequence(error as Throwable?) { it.cause }
+                                        .take(8)
+                                        .mapNotNull { cause ->
+                                            cause.message?.takeIf { it.isNotBlank() }
+                                                ?: cause.javaClass.simpleName.takeIf { it.isNotBlank() }
+                                        }
+                                        .distinct()
+                                        .toList()
+                                    playbackError = buildString {
+                                        append(error.errorCodeName)
+                                        if (causes.isNotEmpty()) append(": ").append(causes.joinToString(" → "))
+                                        else append(": Kesalahan decoder atau sumber data tanpa detail penyebab.")
+                                    }
                                 }
                             }
                             player.addListener(listener)
