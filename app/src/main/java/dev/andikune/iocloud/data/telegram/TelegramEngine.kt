@@ -2429,6 +2429,20 @@ object TelegramEngine {
         }
         if (newItem?.direction == "UPLOAD" && newItem.status != "RUNNING") {
             autoBackupHistoryIds.remove(id)
+            if (isAutoBackup && newItem.status in setOf("FAILED", "CANCELLED")) {
+                newItem.localPath?.let { path -> runCatching { File(path).delete() } }
+                val fileId = pendingUploadHistoryIds.entries.firstOrNull { it.value == id }?.key
+                    ?: newItem.telegramFileId
+                if (fileId != null) {
+                    pendingUploadPaths.remove(fileId)
+                    pendingUploadHistoryIds.remove(fileId)
+                    pendingUploadFolderIds.remove(fileId)
+                    pendingUploadNames.remove(fileId)
+                    pendingUploadCaptions.remove(fileId)
+                    uploadSampleBytes.remove(fileId)
+                    uploadSampleAt.remove(fileId)
+                }
+            }
             if (newItem.status == "FAILED" || newItem.status == "CANCELLED") {
                 autoBackupCaptionsByHistoryId.remove(id)
             }
