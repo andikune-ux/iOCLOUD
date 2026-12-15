@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.andikune.iocloud.data.backup.AutoBackupDatabase
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 import dev.andikune.iocloud.data.storage.CloudFileRecord
 import kotlinx.coroutines.delay
@@ -64,6 +65,23 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
     val telegramState by TelegramEngine.state.collectAsState()
+    var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
+    var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var autoBackupCurrent by remember { mutableStateOf<AutoBackupDatabase.Record?>(null) }
+    LaunchedEffect(telegramState.transferHistory) {
+        val database = AutoBackupDatabase(androidx.compose.ui.platform.LocalContext.current)
+        try {
+            autoBackupSettings = database.settings()
+            autoBackupCounts = database.counts()
+            autoBackupCurrent = database.recordsWithStatus(
+                AutoBackupDatabase.STATUS_UPLOADING,
+                AutoBackupDatabase.STATUS_PREPARING,
+                AutoBackupDatabase.STATUS_WAITING
+            ).firstOrNull()
+        } finally {
+            database.close()
+        }
+    }
     val activeFiles = remember(telegramState.channelFiles) { telegramState.channelFiles.filter { it.deletedAt == null } }
     val recentFiles = remember(telegramState.channelFiles, telegramState.recentUploadIds) {
         val filesById = activeFiles.associateBy { it.id }
@@ -211,6 +229,61 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f),
                     tint = if (isSyncing) syncStatusColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (autoBackupSettings.enabled || autoBackupCounts.isNotEmpty()) {
+            val pending = (autoBackupCounts[AutoBackupDatabase.STATUS_PENDING] ?: 0) +
+                (autoBackupCounts[AutoBackupDatabase.STATUS_WAITING] ?: 0) +
+                (autoBackupCounts[AutoBackupDatabase.STATUS_PREPARING] ?: 0) +
+                (autoBackupCounts[AutoBackupDatabase.STATUS_UPLOADING] ?: 0)
+            val completed = autoBackupCounts[AutoBackupDatabase.STATUS_COMPLETED] ?: 0
+            val failed = autoBackupCounts[AutoBackupDatabase.STATUS_FAILED] ?: 0
+            val transfer = autoBackupCurrent?.transferHistoryId?.let { id ->
+                telegramState.transferHistory.firstOrNull { it.id == id }
+            }
+            val backupStatus = when {
+                autoBackupSettings.stoppedByUser -> "Dihentikan manual"
+                !autoBackupSettings.enabled -> "Tidak aktif"
+                autoBackupCurrent?.status == AutoBackupDatabase.STATUS_UPLOADING -> "Mengunggah"
+                autoBackupCurrent?.status == AutoBackupDatabase.STATUS_PREPARING -> "Menyiapkan media"
+                pending > 0 -> "Menunggu antrean"
+                else -> "Aktif · menunggu media baru"
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Auto Backup iOGaleri", style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = onOpenSettings) { Text("Kelola") }
+                    }
+                    Text(backupStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (autoBackupCurrent != null) {
+                        val mediaLabel = if (autoBackupCurrent?.sourceId?.startsWith("video:") == true) "Video" else "Foto"
+                        Text(
+                            if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
+                            else "$mediaLabel · Menyiapkan file untuk dicadangkan",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        "Antrean $pending · Berhasil $completed · Gagal $failed",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
