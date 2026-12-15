@@ -65,6 +65,8 @@ object TelegramEngine {
         val previewImagePath: String? = null,
         val previewVideoFileId: Int? = null,
         val previewVideoSizeBytes: Long = 0L,
+        val previewVideoChatId: Long? = null,
+        val previewVideoMessageId: Long? = null,
         val previewMimeType: String = "",
         val previewFileName: String = "",
         val thumbnailPaths: Map<String, String> = emptyMap(),
@@ -1478,7 +1480,8 @@ object TelegramEngine {
                 }
                 mutableState.value = mutableState.value.copy(
                     previewImagePath = null, previewVideoFileId = record.telegramFileId,
-                    previewVideoSizeBytes = record.sizeBytes, previewMimeType = record.mimeType,
+                    previewVideoSizeBytes = record.sizeBytes, previewVideoChatId = chatId,
+                    previewVideoMessageId = record.telegramMessageId, previewMimeType = record.mimeType,
                     previewFileName = record.fileName, previewMessage = ""
                 )
             }
@@ -1843,6 +1846,7 @@ object TelegramEngine {
         if (!path.isNullOrBlank()) runCatching { File(path).delete() }
         mutableState.value = mutableState.value.copy(
             previewImagePath = null, previewVideoFileId = null, previewVideoSizeBytes = 0L,
+            previewVideoChatId = null, previewVideoMessageId = null,
             previewMimeType = "", previewFileName = "", previewMessage = "",
             isDownloadingFile = if (currentDownloadFileId == null) false else mutableState.value.isDownloadingFile,
             downloadProgress = if (currentDownloadFileId == null) 0 else mutableState.value.downloadProgress,
