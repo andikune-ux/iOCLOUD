@@ -14,10 +14,12 @@ internal object TelegramFileRangeMath {
         if (downloadCompleted) 0L else downloadOffset.coerceAtLeast(0L)
 
     fun contains(offset: Long, downloadOffset: Long, availablePrefix: Long, pathLength: Long, downloadCompleted: Boolean = false): Boolean {
-        if (offset < 0L || availablePrefix <= 0L || pathLength <= 0L) return false
+        if (offset < 0L || pathLength <= 0L) return false
         val start = rangeStart(downloadOffset, downloadCompleted)
         if (offset < start) return false
-        val end = start + availablePrefix.coerceAtMost(Long.MAX_VALUE - start)
+        val effectivePrefix = if (downloadCompleted) pathLength else availablePrefix
+        if (effectivePrefix <= 0L) return false
+        val end = start + effectivePrefix.coerceAtMost(Long.MAX_VALUE - start)
         return offset < end && offset < pathLength
     }
 
@@ -27,7 +29,8 @@ internal object TelegramFileRangeMath {
             throw IOException("Rentang byte belum tersedia secara lokal.")
         }
         val start = rangeStart(downloadOffset, downloadCompleted)
-        val logicalEnd = start + availablePrefix.coerceAtMost(Long.MAX_VALUE - start)
+        val effectivePrefix = if (downloadCompleted) path.length() else availablePrefix
+        val logicalEnd = start + effectivePrefix.coerceAtMost(Long.MAX_VALUE - start)
         val logicalAvailable = (logicalEnd - offset).coerceAtLeast(0L)
         val physicalAvailable = (path.length() - offset).coerceAtLeast(0L)
         val count = minOf(limit, logicalAvailable, physicalAvailable, Int.MAX_VALUE.toLong()).toInt()
