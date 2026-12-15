@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
@@ -186,7 +188,17 @@ fun IoCloudApp() {
                                         }
                                     },
                                     icon = { Icon(destination.icon, contentDescription = destination.label) },
-                                    label = { androidx.compose.material3.Text(destination.label) },
+                                    label = {
+                                        androidx.compose.material3.Text(
+                                            text = destination.label,
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            letterSpacing = (-0.2).sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
