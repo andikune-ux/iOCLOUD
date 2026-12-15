@@ -231,6 +231,24 @@ class AutoBackupDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /**
+     * Explicitly retries one item that exhausted its automatic attempts.
+     * Other failed items remain untouched.
+     */
+    @Synchronized
+    fun retryFailed(sourceId: String): Boolean {
+        val current = getRecord(sourceId) ?: return false
+        if (current.status != STATUS_FAILED) return false
+        updateState(
+            sourceId,
+            STATUS_PENDING,
+            retryCount = 0,
+            temporaryPath = "",
+            transferHistoryId = ""
+        )
+        return true
+    }
+
     @Synchronized
     fun counts(): Map<String, Int> {
         val result = linkedMapOf<String, Int>()
