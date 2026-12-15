@@ -476,6 +476,7 @@ object TelegramEngine {
                 logoutInProgress = false
                 reconnectAfterClose = false
                 if (completedLogout) {
+                    appContext?.let { context -> runCatching { TelegramConnectionService.stop(context) } }
                     appContext?.let { context ->
                         runCatching {
                         TelegramCredentialsStore(context).clearIocloudChannelId()
