@@ -161,7 +161,7 @@ object AutoBackupMediaCompressor {
             output.delete()
             return null
         }
-        output
+        return output
     }
 
     private suspend fun transcode(
