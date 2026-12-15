@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.common.util.UnstableApi
 import java.io.File
 
 /** Dedicated bounded cache for Telegram preview byte ranges. */
+@UnstableApi
 internal object TelegramVideoCache {
     private const val MAX_CACHE_BYTES = 256L * 1024L * 1024L
     @Volatile private var instance: SimpleCache? = null
