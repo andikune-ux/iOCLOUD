@@ -42,7 +42,8 @@ class LocalFileIndexTest {
         folderId: String? = null,
         deletedAt: Long? = null,
         thumbnailFileId: Int? = 71,
-        durationSeconds: Int? = 125
+        durationSeconds: Int? = 125,
+        remoteUniqueId: String? = null
     ) = CloudFileRecord(
         id = "telegram:1:10",
         telegramMessageId = 10L,
@@ -52,10 +53,64 @@ class LocalFileIndexTest {
         telegramFileId = 70,
         thumbnailFileId = thumbnailFileId,
         durationSeconds = durationSeconds,
+        remoteUniqueId = remoteUniqueId,
         folderId = folderId,
         deletedAt = deletedAt,
         createdAt = 100L
     )
+
+    @Test
+    fun identicalTelegramMediaAcrossDifferentMessagesIsIndexedOnlyOnce() {
+        val index = newIndex()
+        val folder = index.createFolder("Video")
+        val first = record(folderId = folder.id, remoteUniqueId = "tdlib-remote-unique-abc")
+        index.upsert(first)
+        index.renameFile(first.id, "nama-pilihan.jpg")
+
+        val duplicate = record(remoteUniqueId = "tdlib-remote-unique-abc").copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            telegramFileId = 99,
+            fileName = "nama-asli-lain.jpg",
+            createdAt = 200L
+        )
+        index.upsert(duplicate)
+
+        val indexed = index.all(includeTrash = true)
+        assertEquals(1, indexed.size)
+        assertEquals("telegram:1:11", indexed.single().id)
+        assertEquals(11L, indexed.single().telegramMessageId)
+        assertEquals(99, indexed.single().telegramFileId)
+        assertEquals("nama-pilihan.jpg", indexed.single().fileName)
+        assertEquals(folder.id, indexed.single().folderId)
+        assertEquals("tdlib-remote-unique-abc", indexed.single().remoteUniqueId)
+    }
+
+    @Test
+    fun filesWithoutRemoteUniqueIdAreNotDeduplicatedByNameOrSize() {
+        val index = newIndex()
+        index.upsert(record())
+        index.upsert(record().copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            telegramFileId = 99
+        ))
+
+        assertEquals(2, index.all(includeTrash = true).size)
+    }
+
+    @Test
+    fun historyRefreshKeepsRemoteUniqueIdAfterDatabaseReopen() {
+        val first = newIndex()
+        first.upsert(record(remoteUniqueId = "tdlib-remote-unique-persisted"))
+        first.close()
+
+        val reopened = newIndex()
+        assertEquals(
+            "tdlib-remote-unique-persisted",
+            reopened.all(includeTrash = true).single().remoteUniqueId
+        )
+    }
 
     @Test
     fun migratesLegacyJsonFilesAndFoldersToSqliteWithoutLosingMetadata() {
