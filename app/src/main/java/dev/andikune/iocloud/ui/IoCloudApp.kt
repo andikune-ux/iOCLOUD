@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Icon
@@ -13,7 +15,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -39,6 +40,7 @@ import dev.andikune.iocloud.data.storage.TrashCleanupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
+import dev.andikune.iocloud.ui.screens.IOGalleryScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
 import dev.andikune.iocloud.ui.screens.StartupSyncScreen
 import dev.andikune.iocloud.ui.screens.TransferScreen
@@ -56,7 +58,8 @@ private data class Destination(
 )
 
 private val destinations = listOf(
-    Destination("home", "Beranda", Icons.Outlined.Cloud),
+    Destination("iogallery", "iOGaleri", Icons.Outlined.PhotoLibrary),
+    Destination("home", "Beranda", Icons.Outlined.Home),
     Destination("files", "File", Icons.Outlined.Folder),
     Destination("transfer", "Transfer", Icons.Outlined.SwapVert),
     Destination("settings", "Pengaturan", Icons.Outlined.Settings)
@@ -165,14 +168,15 @@ fun IoCloudApp() {
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
-                                        if (destination.route == "home") {
-                                            // Ikon Beranda selalu kembali ke instance Beranda yang sudah ada.
-                                            navController.popBackStack("home", inclusive = false)
+                                        if (destination.route == "iogallery") {
+                                            navController.navigate("iogallery") {
+                                                popUpTo("iogallery") { inclusive = false; saveState = false }
+                                                launchSingleTop = true
+                                                restoreState = false
+                                            }
                                         } else {
-                                            // Bersihkan halaman/menu sebelumnya dari atas Beranda,
-                                            // lalu buka tujuan utama yang dipilih tanpa memulihkan stack lama.
                                             navController.navigate(destination.route) {
-                                                popUpTo("home") {
+                                                popUpTo("iogallery") {
                                                     inclusive = false
                                                     saveState = false
                                                 }
@@ -195,9 +199,12 @@ fun IoCloudApp() {
                 ) { innerPadding ->
                     NavHost(
                         navController = navController,
-                        startDestination = "home",
+                        startDestination = "iogallery",
                         modifier = Modifier.padding(innerPadding)
                     ) {
+                        composable("iogallery") {
+                            IOGalleryScreen(developerModeEnabled = developerModeEnabled)
+                        }
                         composable("home") {
                             HomeScreen(
                                 developerModeEnabled = developerModeEnabled,
