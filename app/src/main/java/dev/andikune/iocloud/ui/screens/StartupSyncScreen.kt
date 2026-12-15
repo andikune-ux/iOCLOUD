@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,12 +57,14 @@ fun StartupSyncScreen(
     }
     val activeStep = when {
         state.stage != TelegramEngine.AuthStage.READY -> 0
-        !state.channelConnected -> 1
-        !state.initialFileSyncComplete -> 2
-        else -> 3
+        !state.networkConnected -> 1
+        !state.channelConnected -> 2
+        !state.initialFileSyncComplete || state.isSyncingFiles -> 3
+        else -> 4
     }
     val allComplete = state.stage == TelegramEngine.AuthStage.READY &&
-        state.channelConnected && state.initialFileSyncComplete && !state.isSyncingFiles
+        state.networkConnected && state.channelConnected &&
+        state.initialFileSyncComplete && !state.isSyncingFiles
     val transition = rememberInfiniteTransition(label = "sync-spinner")
     val rotation by transition.animateFloat(
         initialValue = 0f,
@@ -101,10 +104,18 @@ fun StartupSyncScreen(
                 }
             )
             SyncStage(
+                title = "Koneksi jaringan Telegram",
+                subtitle = if (state.networkConnected) "Koneksi TDLib aktif dan terverifikasi" else state.networkMessage.ifBlank { "Menunggu koneksi Telegram pulih…" },
+                active = activeStep == 1,
+                complete = state.networkConnected,
+                rotation = rotation,
+                icon = { Icon(Icons.Outlined.Wifi, contentDescription = "Jaringan Telegram", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) }
+            )
+            SyncStage(
                 title = "Channel iOCLOUD",
                 subtitle = if (state.channelConnected) "Channel berhasil terhubung" else state.channelMessage.ifBlank { "Menyinkronkan channel…" },
-                active = activeStep == 1,
-                complete = state.channelConnected,
+                active = activeStep == 2,
+                complete = state.networkConnected && state.channelConnected,
                 rotation = rotation,
                 icon = { Icon(Icons.Outlined.Cloud, contentDescription = "Channel", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) }
             )
@@ -115,8 +126,8 @@ fun StartupSyncScreen(
                     state.isSyncingFiles -> state.syncMessage
                     else -> state.syncMessage.ifBlank { "Menunggu sinkronisasi file…" }
                 },
-                active = activeStep == 2,
-                complete = state.initialFileSyncComplete && !state.isSyncingFiles,
+                active = activeStep == 3,
+                complete = state.networkConnected && state.initialFileSyncComplete && !state.isSyncingFiles,
                 rotation = rotation,
                 icon = { Icon(Icons.Outlined.Folder, contentDescription = "File", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) }
             )
