@@ -25,7 +25,8 @@ data class CloudFileRecord(
     val createdAt: Long,
     val backupSourceId: String? = null,
     val backupVersion: Long? = null,
-    val backupSha256: String? = null
+    val backupSha256: String? = null,
+    val remoteUniqueId: String? = null
 )
 
 class LocalFileIndex(context: Context) {
