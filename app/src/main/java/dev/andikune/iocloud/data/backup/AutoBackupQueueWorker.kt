@@ -109,6 +109,7 @@ class AutoBackupQueueWorker(
                     return@withContext Result.success()
                 }
 
+                val caption = buildCaption(latest)
                 val priorTransferId = latest.transferHistoryId?.takeIf { it.isNotBlank() }
                 if (priorTransferId != null) {
                     publishForeground("Memulihkan upload ${latest.sourceId}", 0)
@@ -133,7 +134,7 @@ class AutoBackupQueueWorker(
                             return@withContext Result.retry()
                         }
                         "PAUSED" -> {
-                            if (!TelegramEngine.retryUpload(priorTransferId)) {
+                            if (!TelegramEngine.retryAutoBackupUpload(priorTransferId, caption)) {
                                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
                                 return@withContext Result.retry()
                             }
@@ -167,12 +168,6 @@ class AutoBackupQueueWorker(
 
                 // Wait for any manual transfer that started while this item was prepared.
                 if (TelegramEngine.hasActiveTransfers()) continue
-                val caption = buildString {
-                    append("iOGaleri Auto Backup")
-                    append("\\nSumber: ").append(latest.sourceId)
-                    append("\\nVersi: ").append(latest.version)
-                    append("\\nSHA-256: ").append(latest.sha256)
-                }
                 publishForeground("Mengompresi ${latest.sourceId}", 0)
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_PREPARING)
                 val existingTemporary = latest.temporaryPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
@@ -276,6 +271,13 @@ class AutoBackupQueueWorker(
             delay(POLL_INTERVAL_MS)
         }
         return TelegramEngine.state.value.transferHistory.firstOrNull { it.id == historyId }
+    }
+
+    private fun buildCaption(record: AutoBackupDatabase.Record): String = buildString {
+        append("iOGaleri Auto Backup")
+        append("\\nSumber: ").append(record.sourceId)
+        append("\\nVersi: ").append(record.version)
+        append("\\nSHA-256: ").append(record.sha256)
     }
 
     private fun markCompleted(
