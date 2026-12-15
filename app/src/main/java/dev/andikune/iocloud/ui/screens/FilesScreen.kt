@@ -46,7 +46,7 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 import dev.andikune.iocloud.data.telegram.TelegramTdlibDataSource
 import dev.andikune.iocloud.data.telegram.TelegramVideoCache
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua") {
     var query by remember { mutableStateOf("") }
