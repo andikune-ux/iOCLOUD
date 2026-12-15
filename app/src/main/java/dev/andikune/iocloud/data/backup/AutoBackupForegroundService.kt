@@ -35,6 +35,7 @@ class AutoBackupForegroundService : Service() {
                 }
                 if (activeAutoUpload) {
                     updateNotification("Menghentikan setelah file aktif selesai…", 0, false)
+                    stopSelf()
                 } else {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
