@@ -41,6 +41,9 @@ class AutoBackupQueueWorker(
             if (!settings.enabled || settings.stoppedByUser) return@withContext Result.success()
             if (!hasFullGalleryPermission(applicationContext)) return@withContext Result.success()
             publishForeground("Menyiapkan antrean Auto Backup", 0)
+            if (!settings.allNetworks && !isWifiConnected(applicationContext)) {
+                return@withContext Result.retry()
+            }
 
             // Reconnect only from credentials already stored by the user.
             TelegramEngine.connect(applicationContext)
