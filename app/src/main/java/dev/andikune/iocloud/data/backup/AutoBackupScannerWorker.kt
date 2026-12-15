@@ -8,10 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -141,14 +139,11 @@ object AutoBackupScheduler {
     private const val UNIQUE_WORK_NAME = "iocloud_auto_backup_scan"
 
     fun schedule(context: Context, allNetworks: Boolean) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (allNetworks) NetworkType.CONNECTED else NetworkType.UNMETERED
-            )
-            .build()
+        // Scanning and hashing are local operations; network policy belongs to the upload worker.
+        @Suppress("UNUSED_VARIABLE") val networkPreferenceForUpload = allNetworks
         val request = PeriodicWorkRequestBuilder<AutoBackupScannerWorker>(
             6, TimeUnit.HOURS
-        ).setConstraints(constraints).build()
+        ).build()
 
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
