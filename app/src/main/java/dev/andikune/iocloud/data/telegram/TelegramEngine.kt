@@ -3165,6 +3165,7 @@ object TelegramEngine {
             sizeBytes = file.size.coerceAtLeast(0L),
             telegramFileId = file.id,
             thumbnailFileId = thumbnailId?.takeIf { it > 0 && it != file.id },
+            remoteUniqueId = file.remote?.uniqueId?.takeIf { it.isNotBlank() },
             durationSeconds = when (content) {
                 is TdApi.MessageVideo -> content.video?.duration?.takeIf { it > 0 }
                 is TdApi.MessageAudio -> content.audio?.duration?.takeIf { it > 0 }
