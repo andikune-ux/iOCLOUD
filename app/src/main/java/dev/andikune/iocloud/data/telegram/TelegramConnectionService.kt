@@ -3,6 +3,7 @@ package dev.andikune.iocloud.data.telegram
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import dev.andikune.iocloud.MainActivity
 import dev.andikune.iocloud.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +79,19 @@ class TelegramConnectionService : Service() {
             .setContentTitle("iOCLOUD · Telegram")
             .setContentText(status)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                "Hentikan",
+                PendingIntent.getActivity(
+                    this,
+                    STOP_ACTION_REQUEST_CODE,
+                    Intent(this, MainActivity::class.java).apply {
+                        action = MainActivity.ACTION_STOP_APP_AND_BACKGROUND_SERVICE
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -85,6 +100,7 @@ class TelegramConnectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "iocloud_telegram_connection"
         private const val NOTIFICATION_ID = 7106
+        private const val STOP_ACTION_REQUEST_CODE = 7107
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
