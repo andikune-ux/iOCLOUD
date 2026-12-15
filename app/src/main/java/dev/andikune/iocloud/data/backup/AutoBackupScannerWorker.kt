@@ -19,9 +19,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Indexes accessible gallery media and records a content hash. It deliberately
- * does not upload anything: Telegram transfer coordination is handled by the
- * dedicated backup queue once that integration is available.
+ * Indexes accessible gallery media and records a content hash, then wakes the
+ * dedicated sequential Telegram upload queue.
  */
 class AutoBackupScannerWorker(
     appContext: Context,
@@ -48,6 +47,7 @@ class AutoBackupScannerWorker(
                 database
             )
             database.markScanCompleted()
+            AutoBackupQueueScheduler.enqueue(applicationContext)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
