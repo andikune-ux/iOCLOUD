@@ -78,6 +78,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
     var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
     var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var autoBackupCurrent by remember { mutableStateOf<AutoBackupDatabase.Record?>(null) }
+    var autoBackupFailedRecords by remember { mutableStateOf<List<AutoBackupDatabase.Record>>(emptyList()) }
     var autoBackupMessage by remember { mutableStateOf("") }
 
     fun persistAutoBackupSettings(next: AutoBackupDatabase.Settings) {
@@ -85,6 +86,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         try {
             database.saveSettings(next)
             autoBackupCounts = database.counts()
+            autoBackupFailedRecords = database.recordsWithStatus(AutoBackupDatabase.STATUS_FAILED)
         } finally {
             database.close()
         }
@@ -122,6 +124,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         try {
             autoBackupSettings = backupDatabase.settings()
             autoBackupCounts = backupDatabase.counts()
+            autoBackupFailedRecords = backupDatabase.recordsWithStatus(AutoBackupDatabase.STATUS_FAILED)
             if (autoBackupSettings.enabled && !autoBackupSettings.stoppedByUser) {
                 AutoBackupScheduler.schedule(context)
                 AutoBackupScheduler.scanNow(context)
@@ -143,6 +146,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         try {
             autoBackupCounts = database.counts()
             autoBackupSettings = database.settings()
+            autoBackupFailedRecords = database.recordsWithStatus(AutoBackupDatabase.STATUS_FAILED)
             autoBackupCurrent = database.recordsWithStatus(AutoBackupDatabase.STATUS_UPLOADING).firstOrNull()
                 ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_PREPARING).firstOrNull()
                 ?: database.recordsWithStatus(AutoBackupDatabase.STATUS_WAITING).firstOrNull()
@@ -574,6 +578,58 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (autoBackupFailedRecords.isNotEmpty()) {
+                        androidx.compose.material3.HorizontalDivider()
+                        Text("Media gagal", style = MaterialTheme.typography.titleSmall)
+                        autoBackupFailedRecords.forEach { failedRecord ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    val mediaType = if (failedRecord.sourceId.startsWith("video:")) "Video" else "Foto"
+                                    val mediaId = failedRecord.sourceId.substringAfter(':', failedRecord.sourceId)
+                                    Text(
+                                        "$mediaType · ID $mediaId",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "Gagal setelah 3 percobaan otomatis",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                TextButton(
+                                    enabled = autoBackupSettings.enabled && !autoBackupSettings.stoppedByUser,
+                                    onClick = {
+                                        val database = AutoBackupDatabase(context)
+                                        val retried = try {
+                                            val changed = database.retryFailed(failedRecord.sourceId)
+                                            autoBackupCounts = database.counts()
+                                            autoBackupFailedRecords = database.recordsWithStatus(AutoBackupDatabase.STATUS_FAILED)
+                                            changed
+                                        } finally {
+                                            database.close()
+                                        }
+                                        if (retried) {
+                                            AutoBackupQueueScheduler.enqueue(context)
+                                            autoBackupMessage = "Percobaan ulang dimasukkan untuk $mediaType ID $mediaId."
+                                        }
+                                    }
+                                ) { Text("Coba ulang") }
+                            }
+                        }
+                        if (!autoBackupSettings.enabled || autoBackupSettings.stoppedByUser) {
+                            Text(
+                                "Aktifkan atau lanjutkan Auto Backup untuk mencoba ulang media yang gagal.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (autoBackupSettings.stoppedByUser) {
                         Text("Dihentikan manual. Tidak akan berjalan kembali sebelum dilanjutkan secara manual.", style = MaterialTheme.typography.bodySmall)
                         TextButton(
