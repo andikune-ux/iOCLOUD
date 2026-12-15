@@ -1532,6 +1532,24 @@ object TelegramEngine {
         }
     }
 
+    /** Re-resolve the exact source message before playback, as NSiO does. */
+    fun resolvePlaybackFileIdBlocking(chatId: Long, messageId: Long, expectedFileId: Int): Int {
+        if (chatId == 0L || messageId <= 0L || expectedFileId <= 0) {
+            throw IOException("Identitas pesan video Telegram tidak lengkap.")
+        }
+        val message = sendVideoRequestBlocking(TdApi.GetMessage(chatId, messageId))
+        if (message.chatId != chatId || message.id != messageId) {
+            throw IOException("Pesan sumber tidak cocok dengan file yang akan diputar.")
+        }
+        val actualFile = when (val content = message.content) {
+            is TdApi.MessageVideo -> content.video?.video
+            is TdApi.MessageDocument -> content.document?.document
+            else -> null
+        } ?: throw IOException("Pesan Telegram asal sudah tidak berisi video atau dokumen.")
+        if (actualFile.id <= 0) throw IOException("TDLib tidak memberikan ID file video yang valid.")
+        return actualFile.id
+    }
+
     /** Blocking TDLib helpers used only by the Media3 streaming upstream. */
     fun getFileBlocking(fileId: Int): TdApi.File =
         sendVideoRequestBlocking(TdApi.GetFile(fileId))
