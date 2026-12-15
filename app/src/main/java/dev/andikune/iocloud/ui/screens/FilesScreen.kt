@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
-import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -511,6 +510,7 @@ private fun FileRow(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun MediaPreviewDialog(
     path: String,
