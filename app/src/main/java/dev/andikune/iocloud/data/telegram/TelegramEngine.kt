@@ -1633,12 +1633,44 @@ object TelegramEngine {
                     mutableState.value = mutableState.value.copy(previewMessage = "Channel iOCLOUD tidak valid. Streaming dibatalkan.")
                     return@send
                 }
-                mutableState.value = mutableState.value.copy(
-                    previewImagePath = null, previewVideoFileId = record.telegramFileId,
-                    previewVideoSizeBytes = record.sizeBytes, previewVideoChatId = chatId,
-                    previewVideoMessageId = record.telegramMessageId, previewMimeType = record.mimeType,
-                    previewFileName = record.fileName, previewMessage = ""
-                )
+                // Resolve the authoritative media object from its channel message.
+                // TDLib file IDs cached from an older session may no longer be usable.
+                activeClient.send(TdApi.GetMessage(chatId, record.telegramMessageId)) { messageResult ->
+                    if (requestToken != previewGeneration) return@send
+                    val message = messageResult as? TdApi.Message
+                    val resolved = message
+                        ?.takeIf { it.chatId == chatId && it.id == record.telegramMessageId }
+                        ?.let(::toCloudFileRecord)
+                    if (resolved == null || !resolved.mimeType.startsWith("video/")) {
+                        val error = messageResult as? TdApi.Error
+                        mutableState.value = mutableState.value.copy(
+                            previewMessage = error?.let { "Pesan video tidak dapat dibaca (${it.code}): ${it.message}" }
+                                ?: "Pesan video sumber tidak tersedia atau bukan media video."
+                        )
+                        return@send
+                    }
+                    val playable = resolved.copy(
+                        fileName = record.fileName,
+                        folderId = record.folderId,
+                        deletedAt = record.deletedAt
+                    )
+                    runCatching {
+                        val index = localIndex()
+                        index.upsert(playable)
+                        publishLocalIndex(index, "Referensi video diperbarui dari pesan Telegram.")
+                    }.onFailure { error ->
+                        mutableState.value = mutableState.value.copy(
+                            previewMessage = error.message ?: "Referensi video gagal diperbarui."
+                        )
+                        return@send
+                    }
+                    mutableState.value = mutableState.value.copy(
+                        previewImagePath = null, previewVideoFileId = playable.telegramFileId,
+                        previewVideoSizeBytes = playable.sizeBytes, previewVideoChatId = chatId,
+                        previewVideoMessageId = playable.telegramMessageId, previewMimeType = playable.mimeType,
+                        previewFileName = playable.fileName, previewMessage = ""
+                    )
+                }
             }
             return
         }
