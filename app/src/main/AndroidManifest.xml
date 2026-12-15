@@ -25,6 +25,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".data.update.UpdateDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".data.transfer.TransferForegroundService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".data.backup.AutoBackupForegroundService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".data.telegram.TelegramConnectionService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menjaga sesi Telegram TDLib untuk sinkronisasi penyimpanan cloud yang diminta pengguna." />
         </service>
