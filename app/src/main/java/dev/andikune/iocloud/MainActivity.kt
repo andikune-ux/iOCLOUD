@@ -29,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.andikune.iocloud.data.CrashLogStore
+import dev.andikune.iocloud.data.backup.AutoBackupDatabase
+import dev.andikune.iocloud.data.backup.AutoBackupForegroundService
+import dev.andikune.iocloud.data.backup.AutoBackupScheduler
 import dev.andikune.iocloud.data.telegram.TelegramConnectionService
 import androidx.activity.enableEdgeToEdge
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
@@ -63,6 +66,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (handleStopAppAction(intent)) return
         CrashLogStore.install(applicationContext)
+        val autoBackupDatabase = AutoBackupDatabase(applicationContext)
+        try {
+            val backupSettings = autoBackupDatabase.settings()
+            if (backupSettings.enabled && !backupSettings.stoppedByUser) {
+                AutoBackupScheduler.schedule(applicationContext)
+                AutoBackupScheduler.scanNow(applicationContext)
+                AutoBackupForegroundService.start(applicationContext, "Memindai galeri iOGaleri…", 0)
+            }
+        } finally {
+            autoBackupDatabase.close()
+        }
         var pendingCrashLog by mutableStateOf(CrashLogStore.loadLatest(applicationContext))
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
