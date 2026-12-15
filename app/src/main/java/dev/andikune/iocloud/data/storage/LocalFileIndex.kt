@@ -8,7 +8,10 @@ import java.util.UUID
 data class VirtualFolder(
     val id: String,
     val name: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val backupSourceId: String? = null,
+    val backupVersion: Long? = null,
+    val backupSha256: String? = null
 )
 
 data class CloudFileRecord(
@@ -111,12 +114,31 @@ class LocalFileIndex(context: Context) {
         if (preferences.getBoolean(permanentDeleteKey(record.telegramMessageId), false)) return
         val records = readAll()
         val existing = records.firstOrNull { it.id == record.id }
-        val merged = if (existing == null) record else record.copy(
-            fileName = existing.fileName,
-            folderId = existing.folderId ?: record.folderId,
-            deletedAt = existing.deletedAt
+        val duplicateBackup = record.backupSourceId?.let { sourceId ->
+            records.firstOrNull {
+                it.backupSourceId == sourceId &&
+                    it.backupVersion == record.backupVersion &&
+                    it.backupSha256 == record.backupSha256
+            }
+        }
+        val prior = existing ?: duplicateBackup
+        // A repeated Auto Backup caption represents the same source version, not a
+        // second logical file. Prefer the newest Telegram message if it has a usable
+        // thumbnail, while retaining local folder/trash metadata.
+        val selected = if (prior != null && duplicateBackup != null &&
+            prior.thumbnailFileId == null && record.thumbnailFileId != null
+        ) record else prior ?: record
+        val merged = if (prior == null) selected else selected.copy(
+            fileName = prior.fileName,
+            folderId = prior.folderId ?: selected.folderId,
+            deletedAt = prior.deletedAt,
+            backupSourceId = prior.backupSourceId ?: selected.backupSourceId,
+            backupVersion = prior.backupVersion ?: selected.backupVersion,
+            backupSha256 = prior.backupSha256 ?: selected.backupSha256
         )
-        val updated = records.filterNot { it.id == record.id }.toMutableList()
+        val updated = records.filterNot {
+            it.id == record.id || (duplicateBackup != null && it.id == duplicateBackup.id)
+        }.toMutableList()
         updated.add(merged)
         persist(updated)
         val pendingKey = pendingFileKey(record.telegramMessageId)
