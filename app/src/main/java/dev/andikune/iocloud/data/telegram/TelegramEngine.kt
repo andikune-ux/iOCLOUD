@@ -1133,9 +1133,6 @@ object TelegramEngine {
 
     /** Uploads a user-selected document to the one verified iOCLOUD channel. */
     fun uploadFile(uri: Uri, folderId: String? = null) {
-        if (!autoBackupCaptionsByUri.containsKey(uri.toString())) {
-            pauseActiveAutoBackupForManualTransfer()
-        }
         val snapshot = mutableState.value
         val context = appContext
         val activeClient = client
@@ -1162,6 +1159,9 @@ object TelegramEngine {
         if (folderId != null && !runCatching { localIndex().folders().any { it.id == folderId } }.getOrDefault(false)) {
             mutableState.value = snapshot.copy(uploadMessage = "Folder tujuan tidak ditemukan. Pilih folder kembali sebelum upload.")
             return
+        }
+        if (!autoBackupCaptionsByUri.containsKey(uri.toString())) {
+            pauseActiveAutoBackupForManualTransfer()
         }
 
         val historyId = java.util.UUID.randomUUID().toString()
@@ -1727,12 +1727,12 @@ object TelegramEngine {
     }
 
     fun downloadFile(fileId: String, destinationUri: Uri? = null, existingHistoryId: String? = null) {
-        pauseActiveAutoBackupForManualTransfer()
         val current = mutableState.value
         val activeClient = client ?: return
         val chatId = current.channelChatId ?: return
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || current.isDownloadingFile) return
+        pauseActiveAutoBackupForManualTransfer()
         val context = appContext ?: return
         val targetUri = try {
             destinationUri ?: DownloadLocationManager.createDestination(context, record.fileName, record.mimeType)
