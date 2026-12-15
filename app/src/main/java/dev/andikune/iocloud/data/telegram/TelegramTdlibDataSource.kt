@@ -13,6 +13,9 @@ import kotlin.math.min
 /** Media3 upstream that asks TDLib for bounded byte ranges only. */
 @UnstableApi
 internal class TelegramTdlibDataSource(
+    private val identityResolver: (Long, Long, Int) -> Int = { chatId, messageId, fileId ->
+        TelegramEngine.resolvePlaybackFileIdBlocking(chatId, messageId, fileId)
+    },
     private val fileSizeProvider: (Int) -> Long = { TelegramEngine.getFileBlocking(it).size },
     private val rangeReader: (Int, Long, Long) -> ByteArray = { id, offset, limit ->
         TelegramEngine.readFileRangeBlocking(id, offset, limit)
@@ -43,9 +46,11 @@ internal class TelegramTdlibDataSource(
             if (parts.size != 3) throw IOException("Identitas pesan Telegram tidak valid.")
             val chatId = parts[0].toLongOrNull() ?: throw IOException("Chat Telegram tidak valid.")
             val messageId = parts[1].toLongOrNull()?.takeIf { it > 0L } ?: throw IOException("Pesan Telegram tidak valid.")
-            fileId = parts[2].substringBefore('.').toIntOrNull()?.takeIf { it > 0 }
+            val expectedFileId = parts[2].substringBefore('.').toIntOrNull()?.takeIf { it > 0 }
                 ?: throw IOException("ID file Telegram tidak valid.")
             if (chatId == 0L || messageId <= 0L) throw IOException("Identitas media Telegram tidak valid.")
+            fileId = identityResolver(chatId, messageId, expectedFileId).takeIf { it > 0 }
+                ?: throw IOException("TDLib tidak memberikan ID file Telegram yang valid.")
             position = dataSpec.position
             if (position < 0L) throw IOException("Posisi baca tidak valid.")
             val size = fileSizeProvider(fileId)
