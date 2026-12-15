@@ -87,6 +87,22 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun refreshingSameMessageUpdatesItsTelegramFileReferenceAndRemoteIdentity() {
+        val index = newIndex()
+        index.upsert(record())
+
+        index.upsert(record(remoteUniqueId = "tdlib-remote-unique-refreshed").copy(
+            telegramFileId = 88,
+            thumbnailFileId = 89
+        ))
+
+        val refreshed = index.all(includeTrash = true).single()
+        assertEquals(88, refreshed.telegramFileId)
+        assertEquals(89, refreshed.thumbnailFileId)
+        assertEquals("tdlib-remote-unique-refreshed", refreshed.remoteUniqueId)
+    }
+
+    @Test
     fun filesWithoutRemoteUniqueIdAreNotDeduplicatedByNameOrSize() {
         val index = newIndex()
         index.upsert(record())
