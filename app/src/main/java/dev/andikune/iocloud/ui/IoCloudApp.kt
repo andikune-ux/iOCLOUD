@@ -15,6 +15,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import dev.andikune.iocloud.data.preferences.DeveloperModePreferences
 import dev.andikune.iocloud.data.telegram.TelegramEngine
+import dev.andikune.iocloud.data.telegram.TelegramConnectionService
 import dev.andikune.iocloud.data.storage.TrashCleanupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.screens.FilesScreen
@@ -63,9 +68,33 @@ fun IoCloudApp() {
     val context = LocalContext.current
     var developerToastMessage by remember { mutableStateOf<String?>(null) }
     val telegramState by TelegramEngine.state.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasLeftForeground by remember { mutableStateOf(false) }
+    var resumeRequiresStartup by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> hasLeftForeground = true
+                Lifecycle.Event.ON_START -> {
+                    if (hasLeftForeground && telegramState.hasLoginHistory) resumeRequiresStartup = true
+                    hasLeftForeground = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(context) {
         TrashCleanupScheduler.ensureScheduled(context)
         TelegramEngine.connect(context)
+    }
+    LaunchedEffect(telegramState.hasLoginHistory, telegramState.startupResolved, telegramState.stage) {
+        if (telegramState.hasLoginHistory && telegramState.startupResolved &&
+            telegramState.stage in setOf(TelegramEngine.AuthStage.READY, TelegramEngine.AuthStage.INITIALIZING)
+        ) {
+            TelegramConnectionService.start(context)
+        }
     }
     LaunchedEffect(telegramState.stage, telegramState.channelConnected, telegramState.initialFileSyncComplete) {
         if (telegramState.stage == TelegramEngine.AuthStage.READY &&
@@ -84,11 +113,12 @@ fun IoCloudApp() {
     val currentRoute = backStackEntry?.destination?.route
 
     val allSyncComplete = telegramState.stage == TelegramEngine.AuthStage.READY &&
-        telegramState.channelConnected && telegramState.initialFileSyncComplete &&
-        !telegramState.isSyncingFiles
+        telegramState.networkConnected && telegramState.channelConnected &&
+        telegramState.initialFileSyncComplete && !telegramState.isSyncingFiles
     var successDisplayFinished by remember { mutableStateOf(false) }
     LaunchedEffect(allSyncComplete) {
         if (allSyncComplete) {
+            resumeRequiresStartup = false
             delay(1400)
             successDisplayFinished = true
         } else {
@@ -101,7 +131,7 @@ fun IoCloudApp() {
             TelegramEngine.AuthStage.READY,
             TelegramEngine.AuthStage.INITIALIZING,
             TelegramEngine.AuthStage.ERROR
-        ) && (!allSyncComplete || !successDisplayFinished)
+        ) && (resumeRequiresStartup || !allSyncComplete || !successDisplayFinished)
 
     Box(Modifier.fillMaxSize()) {
         when {
