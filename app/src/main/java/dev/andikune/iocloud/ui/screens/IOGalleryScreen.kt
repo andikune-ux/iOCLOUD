@@ -364,6 +364,7 @@ private fun StorageFileThumbnail(entry: StorageBrowserEntry) {
 @Composable
 private fun InternalStorageBrowser() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val root = remember { Environment.getExternalStorageDirectory() }
     var currentDirectory by rememberSaveable { mutableStateOf(root.absolutePath) }
     var refreshToken by remember { mutableIntStateOf(0) }
@@ -578,7 +579,6 @@ private fun InternalStorageBrowser() {
 @Composable
 fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFolderKey by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
