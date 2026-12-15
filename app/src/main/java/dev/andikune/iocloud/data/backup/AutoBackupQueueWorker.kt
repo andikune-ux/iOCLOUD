@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import java.io.File
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
@@ -75,6 +76,7 @@ class AutoBackupQueueWorker(
                 val record = database.recordsWithStatus(
                     AutoBackupDatabase.STATUS_PENDING,
                     AutoBackupDatabase.STATUS_WAITING,
+                    AutoBackupDatabase.STATUS_PREPARING,
                     AutoBackupDatabase.STATUS_UPLOADING
                 ).firstOrNull() ?: return@withContext Result.success()
 
@@ -109,22 +111,14 @@ class AutoBackupQueueWorker(
                     val history = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == priorTransferId }
                     when (history?.status) {
                         "COMPLETED" -> {
-                            database.updateState(
-                                latest.sourceId,
-                                AutoBackupDatabase.STATUS_COMPLETED,
-                                telegramMessageId = history.cloudFileId?.substringAfterLast(':')?.toLongOrNull()
-                            )
+                            markCompleted(database, latest, history)
                             continue
                         }
                         "RUNNING" -> {
                             waitForTransfer(priorTransferId)
                             val finished = TelegramEngine.state.value.transferHistory.firstOrNull { it.id == priorTransferId }
                             if (finished?.status == "COMPLETED") {
-                                database.updateState(
-                                    latest.sourceId,
-                                    AutoBackupDatabase.STATUS_COMPLETED,
-                                    telegramMessageId = finished.cloudFileId?.substringAfterLast(':')?.toLongOrNull()
-                                )
+                                markCompleted(database, latest, finished)
                                 continue
                             }
                             if (finished?.status == "FAILED") {
@@ -153,11 +147,7 @@ class AutoBackupQueueWorker(
                     val resumed = waitForTransfer(priorTransferId)
                     when (resumed?.status) {
                         "COMPLETED" -> {
-                            database.updateState(
-                                latest.sourceId,
-                                AutoBackupDatabase.STATUS_COMPLETED,
-                                telegramMessageId = resumed.cloudFileId?.substringAfterLast(':')?.toLongOrNull()
-                            )
+                            markCompleted(database, latest, resumed)
                             continue
                         }
                         "FAILED" -> {
@@ -179,11 +169,37 @@ class AutoBackupQueueWorker(
                     append("\\nVersi: ").append(latest.version)
                     append("\\nSHA-256: ").append(latest.sha256)
                 }
+                AutoBackupForegroundService.start(applicationContext, "Menyiapkan ${latest.sourceId}", 0)
+                database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_PREPARING)
+                val existingTemporary = latest.temporaryPath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+                val prepared = if (existingTemporary != null && settings.quality == AutoBackupDatabase.QUALITY_MEDIUM) {
+                    AutoBackupMediaCompressor.PreparedMedia(
+                        AutoBackupMediaCompressor.uriForFile(applicationContext, existingTemporary),
+                        existingTemporary
+                    )
+                } else {
+                    AutoBackupMediaCompressor.prepare(
+                        applicationContext,
+                        uri,
+                        latest.mimeType,
+                        latest.sizeBytes,
+                        settings.quality
+                    )
+                }
+                val uploadRecord = latest.copy(temporaryPath = prepared.temporaryFile?.absolutePath ?: latest.temporaryPath)
+                if (prepared.temporaryFile != null) {
+                    database.updateState(
+                        latest.sourceId,
+                        AutoBackupDatabase.STATUS_PREPARING,
+                        temporaryPath = prepared.temporaryFile.absolutePath
+                    )
+                }
                 database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_UPLOADING)
-                AutoBackupForegroundService.start(applicationContext, "Mengunggah ${latest.sourceId}", 0)
-                val transferId = TelegramEngine.uploadAutoBackupFile(uri, caption)
+                AutoBackupForegroundService.update(applicationContext, "Mengunggah ${latest.sourceId}", 0)
+                val transferId = TelegramEngine.uploadAutoBackupFile(prepared.uri, caption)
                 if (transferId.isNullOrBlank()) {
                     database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
+                    AutoBackupForegroundService.finish(applicationContext)
                     return@withContext Result.retry()
                 }
                 database.updateState(
@@ -194,12 +210,8 @@ class AutoBackupQueueWorker(
 
                 val result = waitForTransfer(transferId)
                 when (result?.status) {
-                    "COMPLETED" -> database.updateState(
-                        latest.sourceId,
-                        AutoBackupDatabase.STATUS_COMPLETED,
-                        telegramMessageId = result.cloudFileId?.substringAfterLast(':')?.toLongOrNull()
-                    )
-                    "FAILED", "CANCELLED" -> failAttempt(database, latest)
+                    "COMPLETED" -> markCompleted(database, uploadRecord, result)
+                    "FAILED", "CANCELLED" -> failAttempt(database, uploadRecord)
                     else -> {
                         database.updateState(latest.sourceId, AutoBackupDatabase.STATUS_WAITING)
                         return@withContext Result.retry()
@@ -217,6 +229,7 @@ class AutoBackupQueueWorker(
                 database.recordsWithStatus(
                     AutoBackupDatabase.STATUS_PENDING,
                     AutoBackupDatabase.STATUS_WAITING,
+                    AutoBackupDatabase.STATUS_PREPARING,
                     AutoBackupDatabase.STATUS_UPLOADING
                 ).isNotEmpty()
             }.getOrDefault(true)
@@ -238,6 +251,33 @@ class AutoBackupQueueWorker(
             delay(POLL_INTERVAL_MS)
         }
         return TelegramEngine.state.value.transferHistory.firstOrNull { it.id == historyId }
+    }
+
+    private fun markCompleted(
+        database: AutoBackupDatabase,
+        uploadedRecord: AutoBackupDatabase.Record,
+        transfer: TelegramEngine.TransferHistoryItem
+    ) {
+        val current = database.getRecord(uploadedRecord.sourceId) ?: uploadedRecord
+        uploadedRecord.temporaryPath?.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
+        val sameVersion = current.sha256 == uploadedRecord.sha256 &&
+            current.version == uploadedRecord.version
+        if (sameVersion) {
+            database.updateState(
+                uploadedRecord.sourceId,
+                AutoBackupDatabase.STATUS_COMPLETED,
+                telegramMessageId = transfer.cloudFileId?.substringAfterLast(':')?.toLongOrNull(),
+                temporaryPath = "",
+                transferHistoryId = ""
+            )
+        } else {
+            database.updateState(
+                uploadedRecord.sourceId,
+                AutoBackupDatabase.STATUS_PENDING,
+                temporaryPath = "",
+                transferHistoryId = ""
+            )
+        }
     }
 
     private fun failAttempt(database: AutoBackupDatabase, record: AutoBackupDatabase.Record) {
