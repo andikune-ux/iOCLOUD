@@ -18,6 +18,12 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.UUID
 
 /** Telegram session plus one verified storage channel. No unrelated chat media is enumerated. */
@@ -136,7 +142,7 @@ object TelegramEngine {
     private val metadataRetryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val transferNoticeQueue = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
     private val pendingPreviewTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
-    @Volatile private var activeVideoSource: TelegramVideoMediaDataSource? = null
+    private val videoRangePermits = Array(16) { Semaphore(1) }
 
 
     @Synchronized
@@ -371,7 +377,6 @@ object TelegramEngine {
             return
         }
         if (update is TdApi.UpdateFile) {
-            activeVideoSource?.update(update.file)
             handleUploadFileUpdate(update.file)
             handleDownloadFileUpdate(update.file)
             handleProfilePhotoFile(update.file)
@@ -1524,24 +1529,88 @@ object TelegramEngine {
         }
     }
 
-    fun createVideoMediaDataSource(fileId: Int, sizeBytes: Long): android.media.MediaDataSource {
-        activeVideoSource?.close()
-        val activeClient = client ?: throw IllegalStateException("Telegram belum tersambung.")
-        lateinit var source: TelegramVideoMediaDataSource
-        source = TelegramVideoMediaDataSource(
-            fileId = fileId,
-            fileSize = sizeBytes.coerceAtLeast(1L),
-            requestRange = { offset, limit ->
-                activeClient.send(TdApi.DownloadFile(fileId, 16, offset, limit, false)) { result ->
-                    val file = result as? TdApi.File
-                    if (file != null) source.update(file)
-                    else source.fail((result as? TdApi.Error)?.message ?: "Telegram gagal menyediakan bagian video.")
+    /** Blocking TDLib helpers used only by the Media3 streaming upstream. */
+    fun getFileBlocking(fileId: Int): TdApi.File =
+        sendVideoRequestBlocking(TdApi.GetFile(fileId))
+
+    fun readFileRangeBlocking(fileId: Int, offset: Long, limit: Long): ByteArray {
+        require(fileId > 0 && offset >= 0L && limit > 0L) { "Rentang file Telegram tidak valid." }
+        val permit = videoRangePermits[(fileId and Int.MAX_VALUE) % videoRangePermits.size]
+        try {
+            permit.acquire()
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("Pembacaan video Telegram dibatalkan sebelum dimulai.", interrupted)
+        }
+        try {
+            val current = getFileBlocking(fileId)
+            val local = current.local
+            val path = local.path.takeIf { it.isNotBlank() }?.let(::File)
+            if (local.isDownloadingCompleted && path?.isFile == true &&
+                (current.size <= 0L || path.length() >= current.size)
+            ) {
+                if (offset >= path.length()) return ByteArray(0)
+                return RandomAccessFile(path, "r").use { input ->
+                    input.seek(offset)
+                    val count = minOf(limit, path.length() - offset, Int.MAX_VALUE.toLong()).toInt()
+                    ByteArray(count).also(input::readFully)
                 }
-            },
-            cancelRange = { activeClient.send(TdApi.CancelDownloadFile(fileId, false)) { } }
-        )
-        activeVideoSource = source
-        return source
+            }
+            val requested = sendVideoRequestBlocking(
+                TdApi.DownloadFile(fileId, 32, offset, limit, true)
+            )
+            val resultLocal = requested.local
+            val resultPath = resultLocal.path.takeIf { it.isNotBlank() }?.let(::File)
+                ?: throw IOException("TDLib belum menyediakan lokasi sementara video.")
+            if (!resultPath.isFile) throw IOException("File sementara video Telegram tidak ditemukan.")
+            val available = TelegramFileRangeMath.availablePrefix(
+                resultLocal.downloadedPrefixSize,
+                resultPath.length(),
+                resultLocal.isDownloadingCompleted
+            )
+            return TelegramFileRangeMath.readAvailableRange(
+                path = resultPath,
+                offset = offset,
+                downloadOffset = resultLocal.downloadOffset,
+                availablePrefix = available,
+                limit = limit,
+                downloadCompleted = resultLocal.isDownloadingCompleted
+            )
+        } finally {
+            permit.release()
+        }
+    }
+
+    private fun <T : TdApi.Object> sendVideoRequestBlocking(
+        request: TdApi.Function<T>,
+        timeoutSeconds: Long = 60L
+    ): T {
+        val activeClient = client ?: throw IOException("Sesi Telegram belum siap untuk streaming.")
+        val generation = clientGeneration
+        val latch = CountDownLatch(1)
+        val response = AtomicReference<TdApi.Object?>()
+        activeClient.send(request) { result ->
+            response.set(result)
+            latch.countDown()
+        }
+        val completed = try {
+            latch.await(timeoutSeconds, TimeUnit.SECONDS)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("Permintaan rentang video Telegram dibatalkan.", interrupted)
+        }
+        if (!completed) throw IOException("TDLib melewati batas waktu saat membaca rentang video.")
+        if (generation != clientGeneration || client !== activeClient) {
+            throw IOException("Sesi Telegram berubah saat streaming berlangsung.")
+        }
+        return when (val result = response.get()) {
+            is TdApi.Error -> throw IOException("TDLib ${result.code}: ${result.message}")
+            null -> throw IOException("TDLib tidak mengembalikan respons untuk rentang video.")
+            else -> {
+                @Suppress("UNCHECKED_CAST")
+                (result as? T) ?: throw IOException("Jenis respons TDLib tidak sesuai untuk streaming.")
+            }
+        }
     }
 
     private fun completePreview(file: TdApi.File) {
@@ -1772,8 +1841,6 @@ object TelegramEngine {
         }
         val path = mutableState.value.previewImagePath
         if (!path.isNullOrBlank()) runCatching { File(path).delete() }
-        activeVideoSource?.close()
-        activeVideoSource = null
         mutableState.value = mutableState.value.copy(
             previewImagePath = null, previewVideoFileId = null, previewVideoSizeBytes = 0L,
             previewMimeType = "", previewFileName = "", previewMessage = "",
