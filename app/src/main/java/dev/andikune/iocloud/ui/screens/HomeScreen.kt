@@ -107,7 +107,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFE8DEFF))
+            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFDCCBFF))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
@@ -381,6 +381,21 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     }
 }
 
+private fun homeClayColorForMime(mimeType: String): androidx.compose.ui.graphics.Color = when {
+    mimeType.startsWith("image/") -> androidx.compose.ui.graphics.Color(0xFFFFD0E3)
+    mimeType.startsWith("video/") -> androidx.compose.ui.graphics.Color(0xFFBFE8FF)
+    mimeType.startsWith("audio/") -> androidx.compose.ui.graphics.Color(0xFFFFE6A8)
+    else -> androidx.compose.ui.graphics.Color(0xFFCFF3E3)
+}
+
+private fun homeClayColorForCategory(label: String): androidx.compose.ui.graphics.Color = when (label) {
+    "Video" -> androidx.compose.ui.graphics.Color(0xFFBFE8FF)
+    "Foto" -> androidx.compose.ui.graphics.Color(0xFFFFD0E3)
+    "Dokumen" -> androidx.compose.ui.graphics.Color(0xFFDCCBFF)
+    "Audio" -> androidx.compose.ui.graphics.Color(0xFFFFE6A8)
+    else -> androidx.compose.ui.graphics.Color(0xFFCFF3E3)
+}
+
 @Composable
 private fun RecentUploadTile(
     file: CloudFileRecord,
@@ -402,7 +417,7 @@ private fun RecentUploadTile(
         else -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     Card(
-        modifier = modifier.then(Modifier.aspectRatio(1f)).claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(26.dp)).clayPress(onClick),
+        modifier = modifier.then(Modifier.aspectRatio(1f)).claySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(26.dp)).clayPress(onClick),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -456,7 +471,7 @@ private fun CategoryCard(
         thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
     }
     Card(
-        modifier = modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(24.dp)).clayPress(onClick),
+        modifier = modifier.claySurface(homeClayColorForCategory(label), RoundedCornerShape(24.dp)).clayPress(onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -474,7 +489,7 @@ private fun CategoryCard(
                 )
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().height(68.dp).claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(16.dp), 7.dp),
+                    modifier = Modifier.fillMaxWidth().height(68.dp).claySurface(homeClayColorForCategory(label), RoundedCornerShape(16.dp), 7.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = androidx.compose.ui.graphics.Color.Transparent,
                     shadowElevation = 0.dp
