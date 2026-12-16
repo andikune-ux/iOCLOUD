@@ -2,6 +2,7 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
+import dev.andikune.iocloud.ui.components.clayPress
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 
@@ -392,7 +393,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 
 @Composable
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(Modifier.fillMaxWidth().claySurface(Color(0xFFDCEBFF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+    Card(Modifier.fillMaxWidth().claySurface(Color(0xFFE6F6FF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
@@ -434,7 +435,7 @@ private fun FileRow(
         else -> Icons.Outlined.Description
     }
     Card(
-        Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier).claySurface(if (selected) Color(0xFFC8DEFF) else Color(0xFFDCEBFF), RoundedCornerShape(26.dp)),
+        Modifier.fillMaxWidth().claySurface(if (selected) Color(0xFFD4ECFA) else Color(0xFFE6F6FF), RoundedCornerShape(26.dp)).then(if (selectionMode && !inTrash) Modifier.clayPress { onSelect(!selected) } else Modifier),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {

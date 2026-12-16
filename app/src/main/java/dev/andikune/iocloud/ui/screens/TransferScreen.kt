@@ -2,6 +2,7 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
+import dev.andikune.iocloud.ui.components.clayPress
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.BackHandler
@@ -115,7 +116,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
         val activeUpload = activeUploads.firstOrNull()
 
         Card(
-            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE2D2), RoundedCornerShape(30.dp)),
+            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFEADB), RoundedCornerShape(30.dp)),
             shape = RoundedCornerShape(30.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -185,7 +186,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             } else {
                 telegram.transferHistory.forEach { item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE9DD), RoundedCornerShape(24.dp)),
+                        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFF3EC), RoundedCornerShape(24.dp)),
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {

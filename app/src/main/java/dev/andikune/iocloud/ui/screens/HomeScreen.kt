@@ -2,6 +2,7 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
+import dev.andikune.iocloud.ui.components.clayPress
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
@@ -268,7 +269,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 else -> "Aktif · menunggu media baru"
             }
             Card(
-                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFE8DFFF), RoundedCornerShape(28.dp)),
+                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -324,7 +325,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
             if (recentFiles.isEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFE8DFFF), RoundedCornerShape(30.dp)),
+                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(30.dp)),
                     shape = RoundedCornerShape(30.dp),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -401,8 +402,7 @@ private fun RecentUploadTile(
         else -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     Card(
-        onClick = onClick,
-        modifier = modifier.then(Modifier.aspectRatio(1f)).claySurface(androidx.compose.ui.graphics.Color(0xFFE5D9FF), RoundedCornerShape(26.dp)),
+        modifier = modifier.then(Modifier.aspectRatio(1f)).claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(26.dp)).clayPress(onClick),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -457,7 +457,7 @@ private fun CategoryCard(
     }
     Card(
         onClick = onClick,
-        modifier = modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFECE4FF), RoundedCornerShape(24.dp)),
+        modifier = modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(24.dp)).clayPress(onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
