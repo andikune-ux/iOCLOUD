@@ -145,6 +145,7 @@ fun Modifier.claySurface(
  * Raised clay finish for compact controls. The two edge strokes create a visible
  * soft bevel around the complete perimeter, not just a flat pastel fill.
  */
+@Composable
 fun Modifier.clayButton(
     baseColor: Color = Color(0xFFB8A6FF),
     shape: Shape = RoundedCornerShape(18.dp),
