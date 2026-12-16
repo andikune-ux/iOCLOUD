@@ -59,11 +59,11 @@ fun Modifier.claySurface(
     baseColor: Color,
     shape: Shape = RoundedCornerShape(28.dp),
     elevation: Dp = 15.dp,
-    shadowColor: Color = Color(0xFF6446C8)
+    shadowColor: Color = lerp(baseColor, Color.Black, 0.15f)
 ): Modifier {
     val darkMode = isSystemInDarkTheme()
     val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
-    val upper = if (darkMode) lerp(fill, Color.White, 0.16f) else lerp(fill, Color.White, 0.24f)
+    val upper = if (darkMode) lerp(fill, Color(0xFFFFFFFF), 0.16f) else lerp(fill, Color(0xFFFFFFFF), 0.24f)
     val lower = if (darkMode) Color(0xFF171321) else lerp(fill, shadowColor, 0.18f)
     val castShadow = if (darkMode) Color.Black.copy(alpha = 0.58f)
         else shadowColor.copy(alpha = 0.35f)
@@ -88,8 +88,8 @@ fun Modifier.claySurface(
             }
             val topHighlight = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (darkMode) 0.16f else 0.56f),
-                    Color.White.copy(alpha = if (darkMode) 0.04f else 0.12f),
+                    Color(0xFFFFFFFF).copy(alpha = if (darkMode) 0.16f else 0.56f),
+                    Color(0xFFFFFFFF).copy(alpha = if (darkMode) 0.04f else 0.12f),
                     Color.Transparent
                 ),
                 start = Offset(0f, 0f),
@@ -168,12 +168,12 @@ fun Modifier.clayPress(onClick: () -> Unit): Modifier {
 @Composable
 fun Modifier.clayBackdrop(tint: Color): Modifier {
     val dark = isSystemInDarkTheme()
-    val top = if (dark) Color(0xFF292634) else Color(0xFFF8F4FF)
-    val bottom = if (dark) Color(0xFF211F2B) else Color(0xFFEFE9FF)
+    val top = if (dark) Color(0xFF292634) else Color(0xFFF7F5FB)
+    val bottom = if (dark) Color(0xFF211F2B) else Color(0xFFF7F5FB)
     val candyColors = listOf(
-        Color(0xFFFF7EB6),
+        Color(0xFFF5B8D0),
         Color(0xFF4CC3FF),
-        Color(0xFF6FD94C),
+        Color(0xFF7DD4A8),
         Color(0xFFFFBF3D),
         Color(0xFF8F7BFF)
     )
@@ -192,7 +192,7 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = if (dark) listOf(Color(0xFF6A607D), Color(0xFF40394E), Color(0xFF302B3B))
-                        else listOf(lerp(candy, Color.White, 0.16f), candy, lerp(candy, Color.Black, 0.16f)),
+                        else listOf(lerp(candy, Color(0xFFFFFFFF), 0.16f), candy, lerp(candy, Color.Black, 0.16f)),
                         center = center - Offset(r * 0.32f, r * 0.38f),
                         radius = r * 1.42f
                     ),
@@ -200,14 +200,14 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                     center = center
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = if (dark) 0.16f else 0.30f),
+                    color = Color(0xFFFFFFFF).copy(alpha = if (dark) 0.16f else 0.30f),
                     radius = r * 0.94f,
                     center = center,
                     style = Stroke(width = 1.25.dp.toPx())
                 )
                 drawOval(
                     brush = Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.34f), Color.White.copy(alpha = 0.01f)),
+                        listOf(Color(0xFFFFFFFF).copy(alpha = if (dark) 0.14f else 0.34f), Color(0xFFFFFFFF).copy(alpha = 0.01f)),
                         start = center - Offset(r * 0.58f, r * 0.62f),
                         end = center + Offset(r * 0.10f, r * 0.08f)
                     ),
