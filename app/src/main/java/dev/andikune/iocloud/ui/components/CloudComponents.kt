@@ -142,6 +142,39 @@ fun Modifier.claySurface(
 }
 
 /**
+ * Raised clay finish for compact controls. The two edge strokes create a visible
+ * soft bevel around the complete perimeter, not just a flat pastel fill.
+ */
+fun Modifier.clayButton(
+    baseColor: Color = Color(0xFFB8A6FF),
+    shape: Shape = RoundedCornerShape(18.dp),
+    elevation: Dp = 9.dp
+): Modifier = this
+    .claySurface(baseColor, shape, elevation)
+    .drawWithCache {
+        val stroke = 1.25.dp.toPx()
+        val inset = 1.5.dp.toPx()
+        val radius = 18.dp.toPx().coerceAtMost(size.minDimension / 2f)
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.72f),
+                topLeft = Offset(inset, inset),
+                size = Size((size.width - inset * 2).coerceAtLeast(0f), (size.height - inset * 2).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
+                style = Stroke(width = stroke)
+            )
+            drawRoundRect(
+                color = Color(0xFF5D5278).copy(alpha = 0.24f),
+                topLeft = Offset(stroke, stroke),
+                size = Size((size.width - stroke * 2).coerceAtLeast(0f), (size.height - stroke * 2).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius((radius - stroke).coerceAtLeast(0f)),
+                style = Stroke(width = 0.8.dp.toPx())
+            )
+        }
+    }
+
+/**
  * Springy tactile press feedback for interactive clay surfaces.
  */
 @Composable
