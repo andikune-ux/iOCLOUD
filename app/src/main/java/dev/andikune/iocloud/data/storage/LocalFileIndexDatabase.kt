@@ -6,7 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /**
- * Durable local index. The old SharedPreferences JSON is imported once by LocalFileIndex.
+ * Cache-backed local index. File/folder metadata is recoverable from the verified
+ * Telegram channel; the old SharedPreferences JSON is imported once by LocalFileIndex.
  * No external database dependency is required, preserving Android API 23 support.
  */
 internal class LocalFileIndexDatabase(context: Context) :
