@@ -217,7 +217,7 @@ object TelegramEngine {
         }
         apiHash = credentials.apiHash
         val databaseRoot = File(app.filesDir, "iocloud/telegram/database")
-        val fileRoot = File(app.filesDir, "iocloud/telegram/files")
+        val fileRoot = File(app.cacheDir, "iocloud/telegram/files")
         val hadDatabase = databaseRoot.listFiles()?.isNotEmpty() == true
         try {
             check(databaseRoot.exists() || databaseRoot.mkdirs()) { "Folder database Telegram gagal dibuat." }
@@ -564,7 +564,7 @@ object TelegramEngine {
             mutableState.value = mutableState.value.copy(accountName = name, profilePhotoPath = null, profilePhotoId = photoId)
             return
         }
-        val cacheDirectory = File(context.filesDir, "iocloud/profile-cache")
+        val cacheDirectory = File(context.cacheDir, "iocloud/profile-cache")
         val cachedPhoto = File(cacheDirectory, "telegram_${user.id}_${photoId}.jpg")
         if (cachedPhoto.isFile && cachedPhoto.length() > 0L) {
             mutableState.value = mutableState.value.copy(
