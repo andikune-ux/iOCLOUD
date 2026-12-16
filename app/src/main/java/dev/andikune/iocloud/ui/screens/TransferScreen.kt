@@ -141,18 +141,10 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 val latestUploadStatus = telegram.transferHistory.firstOrNull { it.direction == "UPLOAD" }?.status
                 val latestDownloadStatus = telegram.transferHistory.firstOrNull { it.direction == "DOWNLOAD" }?.status
-                fun displayTransferStatus(active: Boolean, latestStatus: String?): String = when {
-                    active -> "Berjalan"
-                    latestStatus == "COMPLETED" -> "Selesai"
-                    latestStatus == "FAILED" -> "Gagal · Coba lagi"
-                    latestStatus == "CANCELLED" -> "Dibatalkan · Coba lagi"
-                    latestStatus == "PAUSED" -> "Dijeda · Lanjutkan"
-                    else -> "Tidak aktif"
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TransferTypeCard("Upload", displayTransferStatus(uploading, latestUploadStatus),
+                    TransferTypeCard("Upload", latestUploadStatus,
                         Icons.Outlined.CloudUpload, uploading, selectedDirection == "UPLOAD", Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f)) { selectedDirection = "UPLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
-                    TransferTypeCard("Download", displayTransferStatus(downloading, latestDownloadStatus),
+                    TransferTypeCard("Download", latestDownloadStatus,
                         Icons.Outlined.CloudDownload, downloading, selectedDirection == "DOWNLOAD", Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f)) { selectedDirection = "DOWNLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
                 }
                 if (uploading) {
@@ -350,7 +342,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
 @Composable
 private fun TransferTypeCard(
     title: String,
-    status: String,
+    status: String?,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean,
     selected: Boolean,
@@ -372,7 +364,32 @@ private fun TransferTypeCard(
                     Icon(icon, null, Modifier.size(19.dp), tint = textColor)
                     Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = textColor)
                 }
-                Text(status, style = MaterialTheme.typography.labelSmall, color = textColor)
+                Icon(
+                    imageVector = when {
+                        active -> Icons.Outlined.Sync
+                        status == "COMPLETED" -> Icons.Outlined.CheckCircle
+                        status == "FAILED" -> Icons.Outlined.ErrorOutline
+                        status == "CANCELLED" -> Icons.Outlined.Cancel
+                        status == "PAUSED" -> Icons.Outlined.PauseCircleOutline
+                        else -> Icons.Outlined.HelpOutline
+                    },
+                    contentDescription = when {
+                        active -> "Transfer berjalan"
+                        status == "COMPLETED" -> "Transfer selesai"
+                        status == "FAILED" -> "Transfer gagal"
+                        status == "CANCELLED" -> "Transfer dibatalkan"
+                        status == "PAUSED" -> "Transfer dijeda"
+                        else -> "Tidak ada aktivitas transfer"
+                    },
+                    modifier = Modifier.size(17.dp),
+                    tint = when (status) {
+                        "COMPLETED" -> MaterialTheme.colorScheme.primary
+                        "FAILED" -> MaterialTheme.colorScheme.error
+                        "CANCELLED" -> Color(0xFFCC8742)
+                        "PAUSED" -> Color(0xFF8A6BC1)
+                        else -> textColor
+                    }
+                )
             }
             if (active) Canvas(Modifier.matchParentSize()) {
                 val perimeter = 2f * (size.width + size.height)
