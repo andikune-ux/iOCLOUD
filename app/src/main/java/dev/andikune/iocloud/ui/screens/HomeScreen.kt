@@ -181,7 +181,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), CircleShape, 8.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
+                Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), CircleShape, 8.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                     if (profileBitmap != null) {
                         Image(
                             bitmap = profileBitmap,
@@ -269,7 +269,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 else -> "Aktif · menunggu media baru"
             }
             Card(
-                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(28.dp)),
+                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -281,13 +281,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         "Auto Backup iOGaleri",
                         fontSize = 12.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = androidx.compose.ui.graphics.Color(0xFF426B94),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
                         maxLines = 1
                     )
                     Text(
                         backupStatus,
                         fontSize = 9.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFF5B7898),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
                         maxLines = 1
                     )
                     if (autoBackupCurrent != null) {
@@ -296,7 +296,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                             if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
                             else "$mediaLabel · " + if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file untuk dicadangkan",
                             fontSize = 8.sp,
-                            color = androidx.compose.ui.graphics.Color(0xFF426B94),
+                            color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -305,7 +305,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     Text(
                         "Antrean $pending · Berhasil $completed · Gagal $failed · Manual ${TelegramEngine.activeManualTransferCount()}",
                         fontSize = 9.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFFDCEBFA),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
                         maxLines = 1,
                         softWrap = false,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -325,7 +325,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
             if (recentFiles.isEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(30.dp)),
+                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), RoundedCornerShape(30.dp)),
                     shape = RoundedCornerShape(30.dp),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -334,7 +334,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
+                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                             Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         Text("Belum ada file terbaru", style = MaterialTheme.typography.titleSmall)
