@@ -25,6 +25,22 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      - name: Pastikan build masih berasal dari main terbaru
+        id: preflight
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$CURRENT_MAIN_SHA" = "$HEAD_SHA" ]; then
+            echo "is_current=true" >> "$GITHUB_OUTPUT"
+            echo "Build cocok dengan main terbaru."
+          else
+            echo "is_current=false" >> "$GITHUB_OUTPUT"
+            echo "Build lama dilewati; feed dan rilis tidak akan diubah."
+          fi
+
       - name: Download signed APK from successful CI run
         uses: actions/download-artifact@v4
         with:
@@ -35,6 +51,7 @@ jobs:
           path: release-assets
 
       - name: Publish signed release and checksum
+        if: steps.preflight.outputs.is_current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
@@ -59,6 +76,7 @@ jobs:
           gh release create "$TAG" "${APKS[@]}" "release-assets/SHA256SUMS.txt#SHA256SUMS.txt" --target "$HEAD_SHA" --title "iOCLOUD ${VERSION} (Build #${RUN_NUMBER})" --latest --notes "$NOTES"
 
       - name: Publish public updater fallback feed
+        if: steps.preflight.outputs.is_current == 'true'
         env:
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           REPOSITORY: ${{ github.repository }}
@@ -68,6 +86,8 @@ jobs:
           VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
           export VERSION
           TAG="v${VERSION}-build.${RUN_NUMBER}"
+          # Feed hanya boleh menunjuk ke rilis publik yang sudah berhasil dibuat.
+          gh release view "$TAG" >/dev/null
           python3 - <<'PY'
           import hashlib, json, os
           from pathlib import Path
