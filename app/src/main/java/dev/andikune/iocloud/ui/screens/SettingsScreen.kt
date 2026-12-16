@@ -191,7 +191,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 .fillMaxSize()
                 .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFBFA0EE))
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Text("Pengaturan", style = MaterialTheme.typography.headlineMedium)
