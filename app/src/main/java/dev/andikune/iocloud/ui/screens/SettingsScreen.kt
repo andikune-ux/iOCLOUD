@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
 
@@ -171,7 +172,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 )
             },
             confirmButton = {
-                TextButton(
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), 
                     onClick = {
                         showLogoutConfirmation = false
                         TelegramEngine.logout()
@@ -179,7 +180,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 ) { Text("Logout") }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutConfirmation = false }) { Text("Batal") }
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { showLogoutConfirmation = false }) { Text("Batal") }
             }
         )
     }
@@ -283,7 +284,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    IconButton(
+                                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
                                         onClick = { showLogoutConfirmation = true },
                                         enabled = !telegramState.isBusy
                                     ) {
@@ -321,7 +322,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             .onFailure { status = it.message ?: "Nomor telepon tidak valid." }
                                         phone = ""
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)).fillMaxWidth(),
                                     enabled = phone.isNotBlank() && !telegramState.isBusy
                                 ) { Text("Kirim kode verifikasi") }
                             }
@@ -347,7 +348,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             .onFailure { status = it.message ?: "Kode tidak valid." }
                                         code = ""
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).fillMaxWidth(),
                                     enabled = code.length >= 3 && !telegramState.isBusy
                                 ) { Text("Verifikasi kode") }
                             }
@@ -373,7 +374,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             .onFailure { status = it.message ?: "Password 2FA tidak valid." }
                                         password = ""
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)).fillMaxWidth(),
                                     enabled = password.isNotBlank() && !telegramState.isBusy
                                 ) { Text("Verifikasi dan hubungkan") }
                             }
@@ -391,10 +392,10 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                 )
                                 Button(
                                     onClick = { TelegramEngine.connect(context) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)).fillMaxWidth(),
                                     enabled = !telegramState.isBusy
                                 ) { Text("Hubungkan kembali") }
-                                TextButton(
+                                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), 
                                     onClick = {
                                         val saved = runCatching { store.load() }.getOrNull()
                                         apiId = saved?.apiId.orEmpty()
@@ -435,11 +436,11 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                             "Konfigurasi tersimpan. Memulai koneksi Telegram…"
                                         }.getOrElse { it.message ?: "Gagal menyimpan kredensial." }
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)).fillMaxWidth(),
                                     enabled = apiId.isNotBlank() && apiHash.length == 32
                                 ) { Text("Simpan dan lanjutkan") }
                                 if (hasSavedCredentials) {
-                                    TextButton(onClick = { showApiEditor = false }) { Text("Batal") }
+                                    TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = { showApiEditor = false }) { Text("Batal") }
                                 }
                             }
                         }
@@ -530,14 +531,14 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     }
                     Text("Kualitas foto dan video", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
+                        TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), 
                             enabled = autoBackupSettings.enabled,
                             onClick = {
                                 persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_ORIGINAL))
                                 AutoBackupQueueScheduler.enqueue(context)
                             }
                         ) { Text(if (autoBackupSettings.quality == AutoBackupDatabase.QUALITY_ORIGINAL) "✓ Asli" else "Asli") }
-                        TextButton(
+                        TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
                             enabled = autoBackupSettings.enabled,
                             onClick = {
                                 persistAutoBackupSettings(autoBackupSettings.copy(quality = AutoBackupDatabase.QUALITY_MEDIUM))
@@ -608,7 +609,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 }
-                                TextButton(
+                                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), 
                                     enabled = autoBackupSettings.enabled && !autoBackupSettings.stoppedByUser,
                                     onClick = {
                                         val database = AutoBackupDatabase(context)
@@ -638,7 +639,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                     }
                     if (autoBackupSettings.stoppedByUser) {
                         Text("Dihentikan manual. Tidak akan berjalan kembali sebelum dilanjutkan secara manual.", style = MaterialTheme.typography.bodySmall)
-                        TextButton(
+                        TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), 
                             onClick = {
                                 val resumed = autoBackupSettings.copy(enabled = true, stoppedByUser = false)
                                 persistAutoBackupSettings(resumed)
