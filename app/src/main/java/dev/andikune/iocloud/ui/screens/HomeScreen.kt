@@ -270,7 +270,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 else -> "Aktif · menunggu media baru"
             }
             Card(
-                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(28.dp)),
+                modifier = Modifier.fillMaxWidth().homeClaySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -326,7 +326,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
             if (recentFiles.isEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(30.dp)),
+                    modifier = Modifier.fillMaxWidth().homeClaySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(30.dp)),
                     shape = RoundedCornerShape(30.dp),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -335,7 +335,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
+                        Surface(modifier = Modifier.homeClaySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                             Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         Text("Belum ada file terbaru", style = MaterialTheme.typography.titleSmall)
@@ -437,7 +437,7 @@ private fun RecentUploadTile(
         else -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     Card(
-        modifier = modifier.then(Modifier.aspectRatio(1f)).claySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(26.dp)).clayPress(onClick),
+        modifier = modifier.then(Modifier.aspectRatio(1f)).homeClaySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(26.dp)).clayPress(onClick),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -448,7 +448,7 @@ private fun RecentUploadTile(
             Surface(
                 modifier = Modifier
                     .size(54.dp)
-                    .claySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(17.dp), 8.dp),
+                    .homeClaySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(17.dp), 8.dp),
                 shape = RoundedCornerShape(17.dp),
                 color = androidx.compose.ui.graphics.Color.Transparent,
                 shadowElevation = 0.dp
@@ -502,7 +502,7 @@ private fun CategoryCard(
         thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
     }
     Card(
-        modifier = modifier.claySurface(homeClayColorForCategory(label), RoundedCornerShape(24.dp)).clayPress(onClick),
+        modifier = modifier.homeClaySurface(homeClayColorForCategory(label), RoundedCornerShape(24.dp)).clayPress(onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -513,9 +513,8 @@ private fun CategoryCard(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .claySurface(homeClayColorForCategory(label), RoundedCornerShape(16.dp), 7.dp),
+                    .size(52.dp)
+                    .homeClaySurface(homeClayColorForCategory(label), RoundedCornerShape(18.dp), 7.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = androidx.compose.ui.graphics.Color.Transparent,
                 shadowElevation = 0.dp
