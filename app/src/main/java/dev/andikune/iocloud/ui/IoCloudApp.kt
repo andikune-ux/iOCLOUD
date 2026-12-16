@@ -168,7 +168,7 @@ fun IoCloudApp() {
                     bottomBar = {
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                                .claySurface(Color(0xFFFFFCFF), RoundedCornerShape(30.dp), 10.dp)
+                                .claySurface(Color(0xFFFFFFFF), RoundedCornerShape(30.dp), 10.dp)
                                 .clip(RoundedCornerShape(30.dp)),
                             containerColor = Color.Transparent,
                             tonalElevation = 0.dp
