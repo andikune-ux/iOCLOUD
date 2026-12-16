@@ -312,7 +312,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 if (showTrash) "Sampah kosong" else if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
                 if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.")
         } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 104.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visibleFiles, key = { it.id }) { file ->
                     FileRow(file, showTrash,
                         selectionMode = selectionMode,
@@ -331,7 +331,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         }
     }
     Column(
-        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 116.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
