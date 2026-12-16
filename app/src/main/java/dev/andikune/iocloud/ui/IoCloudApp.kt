@@ -165,6 +165,7 @@ fun IoCloudApp() {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
+                        // Panel navigasi clay mengambang.
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
                                 .shadow(14.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)),
