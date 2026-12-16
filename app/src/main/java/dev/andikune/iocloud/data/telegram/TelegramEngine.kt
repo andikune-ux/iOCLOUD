@@ -1572,9 +1572,19 @@ object TelegramEngine {
 
     private fun trimThumbnailCache(directory: File?, maxFiles: Int = 80) {
         if (directory == null || !directory.isDirectory) return
+        // Ambil timestamp sekali sebelum sorting. Membaca lastModified() dari
+        // comparator secara berulang dapat menghasilkan urutan yang berubah bila
+        // thumbnail lain sedang ditulis pada saat yang sama (TimSort contract crash).
         val files = directory.listFiles()
+            ?.asSequence()
             ?.filter { it.isFile }
-            ?.sortedByDescending { it.lastModified() }
+            ?.map { file -> file to file.lastModified() }
+            ?.toList()
+            ?.sortedWith(
+                compareByDescending<Pair<File, Long>> { it.second }
+                    .thenBy { it.first.name }
+            )
+            ?.map { it.first }
             ?: return
         val evicted = files.drop(maxFiles)
         evicted.forEach { it.delete() }
