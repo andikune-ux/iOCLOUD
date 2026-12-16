@@ -193,8 +193,8 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                         val linkedFile = item.cloudFileId?.let { id -> telegram.channelFiles.firstOrNull { it.id == id } }
-                        LaunchedEffect(linkedFile?.id, linkedFile?.thumbnailFileId) {
-                            linkedFile?.takeIf { it.thumbnailFileId != null }?.let { TelegramEngine.requestThumbnail(it.id) }
+                        LaunchedEffect(linkedFile?.id, linkedFile?.thumbnailFileId, telegram.channelConnected) {
+                            linkedFile?.let { TelegramEngine.requestThumbnail(it.id) }
                         }
                         val historyThumbnailPath = linkedFile?.let { telegram.thumbnailPaths[it.id] }
                         val historyThumbnail = remember(historyThumbnailPath, item.localPath, item.fileName) {
