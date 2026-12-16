@@ -236,9 +236,9 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                             .claySurface(surfaceColor, RoundedCornerShape(18.dp), elevation = 8.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = surfaceColor,
+                            containerColor = Color.Transparent,
                             labelColor = Color(0xFF2E2A3F),
-                            selectedContainerColor = surfaceColor,
+                            selectedContainerColor = Color.Transparent,
                             selectedLabelColor = Color(0xFF2E2A3F)
                         ),
                         border = BorderStroke(
