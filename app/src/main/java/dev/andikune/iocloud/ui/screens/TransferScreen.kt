@@ -369,10 +369,16 @@ private fun TransferActivity(
     totalBytes: Long = 0L,
     fileCount: Int = 0
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth().then(if (active) Modifier.height(66.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("$title · ${progress.coerceIn(0, 100)}%", style = MaterialTheme.typography.labelMedium)
-            if (fileCount > 0) Text("$fileCount file", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (fileCount > 0) Text("$fileCount file", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${progress.coerceIn(0, 100)}%", style = MaterialTheme.typography.labelMedium)
+            }
         }
         val sizeLine = if (totalBytes > 0L) "${formatTransferBytes(downloadedBytes)} / ${formatTransferBytes(totalBytes)}" else if (downloadedBytes > 0L) formatTransferBytes(downloadedBytes) else "Ukuran menunggu data"
         val speedLine = if (speed > 0L) "${formatTransferBytes(speed)}/s" else "Menghitung kecepatan…"
@@ -382,7 +388,7 @@ private fun TransferActivity(
         Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             Box(Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f).height(3.dp).background(accent, RoundedCornerShape(50)))
         }
-        if (message.isNotBlank() && active) Text(message, style = MaterialTheme.typography.labelSmall,
+        Text(message.ifBlank { "Transfer sedang berjalan…" }, style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
