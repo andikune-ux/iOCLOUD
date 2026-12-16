@@ -52,7 +52,7 @@ private data class UpdateHistoryItem(
 )
 
 private object UpdateManager {
-    private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases?per_page=100"
+    private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases/latest"
     private const val FEED="https://raw.githubusercontent.com/andikune-ux/iOCLOUD/update-feed/latest.json"
     private const val PREFIX="v0.1.5-build."
     fun installedAbi(c:Context):String? {
@@ -91,30 +91,33 @@ private object UpdateManager {
                 response
             } finally { connection.disconnect() }
         }
-        val releases=try {
-            JSONArray(request(API,"application/vnd.github+json"))
+        val release=try {
+            JSONObject(request(API,"application/vnd.github+json"))
         } catch(apiFailure:Exception) {
             val apiMessage=apiFailure.message ?: apiFailure.javaClass.simpleName
             try {
-                val feed=JSONObject(request(FEED,"application/json"))
-                JSONArray().put(feed)
+                JSONObject(request(FEED,"application/json"))
             } catch(feedFailure:Exception) {
                 val feedMessage=feedFailure.message ?: feedFailure.javaClass.simpleName
                 error("Sumber rilis utama gagal: $apiMessage. Sumber cadangan juga gagal: $feedMessage")
             }
         }
-        val candidates=(0 until releases.length()).mapNotNull{releases.optJSONObject(it)}
-            .filter{!it.optBoolean("draft",true) && !it.optBoolean("prerelease",false)}
-            .mapNotNull{r->val tag=r.optString("tag_name"); if(!tag.startsWith(PREFIX)) null else tag.removePrefix(PREFIX).toIntOrNull()?.let{Triple(it,tag,r)}}.sortedByDescending{it.first}
+        check(!release.optBoolean("draft",true) && !release.optBoolean("prerelease",false)) {
+            "Rilis terbaru belum dipublikasikan secara stabil."
+        }
+        val tag=release.optString("tag_name")
+        val latestBuild=tag.takeIf{it.startsWith(PREFIX)}
+            ?.removePrefix(PREFIX)?.toIntOrNull()
+            ?: error("Tag rilis tidak valid: $tag")
         val installed=pkg(c)
         val current=if(Build.VERSION.SDK_INT>=28)installed.longVersionCode else {@Suppress("DEPRECATION") installed.versionCode.toLong()}
-        val latest=candidates.firstOrNull{it.first>current} ?: return@withContext null
-        val assets=latest.third.optJSONArray("assets") ?: JSONArray()
+        if(latestBuild<=current) return@withContext null
+        val assets=release.optJSONArray("assets") ?: JSONArray()
         val exact="app-"+abi+"-release.apk"
         val asset=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}.firstOrNull{it.optString("name")==exact} ?: error("Rilis tidak menyediakan $exact.")
         val uri=Uri.parse(asset.optString("browser_download_url")); val hash=asset.optString("digest")
         check(uri.scheme=="https" && uri.host=="github.com" && uri.path.orEmpty().startsWith("/andikune-ux/iOCLOUD/releases/download/") && hash.matches(Regex("^sha256:[0-9a-fA-F]{64}$"))){"URL/checksum rilis tidak valid."}
-        UpdateRelease(latest.first,abi,uri.toString(),hash.removePrefix("sha256:").lowercase(),asset.optLong("size",-1),latest.third.optString("name",latest.second),latest.third.optString("body"))
+        UpdateRelease(latestBuild,abi,uri.toString(),hash.removePrefix("sha256:").lowercase(),asset.optLong("size",-1),release.optString("name",tag),release.optString("body"))
     }
     @Suppress("DEPRECATION")
     private fun pkg(c:Context):PackageInfo {
