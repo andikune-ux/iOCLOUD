@@ -19,20 +19,20 @@ private val CloudDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFD0C8DD), outline = Color(0xFF625A70)
 )
 private val CloudLightColors = lightColorScheme(
-    primary = Color(0xFF7A62FF), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCCFFF), onPrimaryContainer = Color(0xFF3A2E5C),
-    secondary = Color(0xFF6FD94C), secondaryContainer = Color(0xFFE3FFD6),
-    tertiary = Color(0xFFFF7EB6), background = Color(0xFFEFE9FF),
-    surface = Color(0xFFFFFCFF), surfaceVariant = Color(0xFFE8DEFF),
-    onBackground = Color(0xFF3A2E5C), onSurface = Color(0xFF3A2E5C),
-    onSurfaceVariant = Color(0xFF6B5F8F), outline = Color(0xFFD4C8F0)
+    primary = Color(0xFFFF7A6B), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFB8A6FF), onPrimaryContainer = Color(0xFF2E2A3F),
+    secondary = Color(0xFF7DD4A8), secondaryContainer = Color(0xFF7DD4A8),
+    tertiary = Color(0xFFF5B8D0), background = Color(0xFFF7F5FB),
+    surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8DEFF),
+    onBackground = Color(0xFF2E2A3F), onSurface = Color(0xFF2E2A3F),
+    onSurfaceVariant = Color(0xFF6B6580), outline = Color(0xFFD4C8F0)
 )
 // Rounded geometry keeps default controls soft and pill-like.
 // Light pastel mode is the default visual direction for the redesign.
 private val ClayShapes = Shapes(
-    small = RoundedCornerShape(50.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(30.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(28.dp)
 )
 @Composable
 fun IoCloudTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
