@@ -62,9 +62,9 @@ fun Modifier.claySurface(
 ): Modifier {
     val darkMode = isSystemInDarkTheme()
     val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
-    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF493B67), 0.38f)
-    val upper = if (darkMode) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.White, 0.48f)
-    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.62f) else lerp(fill, Color(0xFF69518F), 0.58f).copy(alpha = 0.48f)
+    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color.Black, 0.20f)
+    val upper = if (darkMode) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.White, 0.22f)
+    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.62f) else lerp(fill, Color.Black, 0.34f).copy(alpha = 0.52f)
     val innerHi = Color.White.copy(alpha = if (darkMode) 0.34f else 0.98f)
     val innerLo = (if (darkMode) Color.Black else shadowInk).copy(alpha = if (darkMode) 0.54f else 0.46f)
     val shapeKey = remember(shape) { shape }
@@ -96,8 +96,8 @@ fun Modifier.claySurface(
                 end = lightEnd
             )
             val face = Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (darkMode) 0.16f else 0.52f),
-                0.34f to Color.White.copy(alpha = if (darkMode) 0.06f else 0.16f),
+                0f to Color.White.copy(alpha = if (darkMode) 0.10f else 0.18f),
+                0.34f to Color.White.copy(alpha = if (darkMode) 0.03f else 0.05f),
                 0.58f to Color.Transparent,
                 1f to Color.Black.copy(alpha = if (darkMode) 0.10f else 0.07f),
                 start = Offset.Zero,
@@ -145,8 +145,8 @@ fun Modifier.claySurface(
                 drawRoundRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (darkMode) 0.13f else 0.58f),
-                            Color.White.copy(alpha = if (darkMode) 0.04f else 0.17f),
+                            Color.White.copy(alpha = if (darkMode) 0.08f else 0.18f),
+                            Color.White.copy(alpha = if (darkMode) 0.02f else 0.06f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.22f, h * 0.08f),
@@ -160,7 +160,7 @@ fun Modifier.claySurface(
 
                 // A broad top-left highlight and a distinct lower inner bevel make the volume readable.
                 drawRoundRect(
-                    color = Color.White.copy(alpha = if (darkMode) 0.18f else 0.76f),
+                    color = Color.White.copy(alpha = if (darkMode) 0.12f else 0.28f),
                     topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
                     size = Size(w - 4.dp.toPx(), (faceHeight - 4.dp.toPx()).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius((r - 2.dp.toPx()).coerceAtLeast(0f)),
@@ -219,9 +219,9 @@ fun Modifier.clayPress(onClick: () -> Unit): Modifier {
 @Composable
 fun Modifier.clayBackdrop(tint: Color): Modifier {
     val dark = isSystemInDarkTheme()
-    val top = if (dark) Color(0xFF292634) else Color(0xFFFFFAFF)
-    val bottom = if (dark) Color(0xFF211F2B) else Color(0xFFF1E9FF)
-    val bubbleColor = if (dark) tint.copy(alpha = 0.26f) else tint.copy(alpha = 0.82f)
+    val top = if (dark) Color(0xFF292634) else androidx.compose.ui.graphics.lerp(tint, Color.White, 0.24f)
+    val bottom = if (dark) Color(0xFF211F2B) else androidx.compose.ui.graphics.lerp(tint, Color.White, 0.42f)
+    val bubbleColor = if (dark) tint.copy(alpha = 0.26f) else tint.copy(alpha = 0.92f)
     return this.background(Brush.verticalGradient(listOf(top, bubbleColor, bottom))).drawBehind {
         if (size.width > 0f && size.height > 0f) {
             val radius = size.minDimension * 0.17f
@@ -231,18 +231,18 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                 Offset(size.width * 0.91f, size.height * 0.90f) to radius * 0.48f
             )
             val candyColors = listOf(
-                Color(0xFFFFB9D6), Color(0xFFFFD77D), Color(0xFF9BE8CD),
-                Color(0xFF9EDBFF), Color(0xFFC5A8FF)
+                Color(0xFFF18DBB), Color(0xFFF5D477), Color(0xFF83D7B4),
+                Color(0xFF83C9F1), Color(0xFFA77AF2)
             )
             bubbles.forEachIndexed { index, (center, r) ->
                 val candy = candyColors[index % candyColors.size]
                 val sphereTint = if (dark) tint else candy
-                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else androidx.compose.ui.graphics.lerp(candy, Color(0xFF765A9F), 0.32f).copy(alpha = 0.30f)
+                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else androidx.compose.ui.graphics.lerp(candy, Color.Black, 0.28f).copy(alpha = 0.34f)
                 drawCircle(shadow, r * 1.04f, center + Offset(r * 0.05f, r * 0.16f))
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = if (dark) listOf(Color(0xFF6A607D), Color(0xFF40394E), Color(0xFF302B3B))
-                        else listOf(Color.White, androidx.compose.ui.graphics.lerp(sphereTint, Color.White, 0.12f), androidx.compose.ui.graphics.lerp(sphereTint, Color.Black, 0.10f)),
+                        else listOf(androidx.compose.ui.graphics.lerp(sphereTint, Color.White, 0.16f), sphereTint, androidx.compose.ui.graphics.lerp(sphereTint, Color.Black, 0.16f)),
                         center = center - Offset(r * 0.32f, r * 0.38f),
                         radius = r * 1.42f
                     ),
@@ -250,14 +250,14 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                     center = center
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = if (dark) 0.24f else 0.82f),
+                    color = Color.White.copy(alpha = if (dark) 0.16f else 0.30f),
                     radius = r * 0.94f,
                     center = center,
                     style = Stroke(width = 1.25.dp.toPx())
                 )
                 drawOval(
                     brush = Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = if (dark) 0.24f else 0.96f), Color.White.copy(alpha = 0.02f)),
+                        listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.34f), Color.White.copy(alpha = 0.01f)),
                         start = center - Offset(r * 0.58f, r * 0.62f),
                         end = center + Offset(r * 0.10f, r * 0.08f)
                     ),
