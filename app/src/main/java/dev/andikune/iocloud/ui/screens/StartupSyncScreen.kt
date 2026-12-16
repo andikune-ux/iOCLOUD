@@ -140,8 +140,8 @@ fun StartupSyncScreen(
 
             AnimatedVisibility(visible = allComplete) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 26.dp)) {
-                    Box(Modifier.size(86.dp).background(Color(0xFF22C875), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Check, contentDescription = "Selesai", tint = Color.White, modifier = Modifier.size(60.dp))
+                    Box(Modifier.size(86.dp).background(Color(0xFF7DD4A8), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Check, contentDescription = "Selesai", tint = Color(0xFFFFFFFF), modifier = Modifier.size(60.dp))
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(if (state.isBackgroundHistorySync) "Sinkronisasi awal siap digunakan" else "Sinkronisasi keseluruhan berhasil", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
@@ -177,7 +177,7 @@ private fun SyncStage(
     ) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
             Surface(
-                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f).claySurface(Color(0xFFE7D6FF), CircleShape, 11.dp),
+                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f).claySurface(Color(0xFFB8A6FF), CircleShape, 11.dp),
                 shape = CircleShape,
                 color = Color.Transparent,
                 shadowElevation = 0.dp
@@ -193,14 +193,14 @@ private fun SyncStage(
                 )
             }
             if (complete) {
-                Box(Modifier.align(Alignment.BottomEnd).size(23.dp).background(Color(0xFF1677F2), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Check, contentDescription = "Berhasil", tint = Color.White, modifier = Modifier.size(16.dp))
+                Box(Modifier.align(Alignment.BottomEnd).size(23.dp).background(Color(0xFF9EC9F0), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Check, contentDescription = "Berhasil", tint = Color(0xFFFFFFFF), modifier = Modifier.size(16.dp))
                 }
             }
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-            Text(subtitle, fontSize = 12.sp, color = if (complete) Color(0xFF1C9A61) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(subtitle, fontSize = 12.sp, color = if (complete) Color(0xFF7DD4A8) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
