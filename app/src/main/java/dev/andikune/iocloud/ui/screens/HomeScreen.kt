@@ -107,7 +107,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFDCCBFF))
+            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFA77AF2))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
@@ -382,10 +382,10 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
 }
 
 private fun homeClayColorForMime(mimeType: String): androidx.compose.ui.graphics.Color = when {
-    mimeType.startsWith("image/") -> androidx.compose.ui.graphics.Color(0xFFFFD0E3)
-    mimeType.startsWith("video/") -> androidx.compose.ui.graphics.Color(0xFFBFE8FF)
-    mimeType.startsWith("audio/") -> androidx.compose.ui.graphics.Color(0xFFFFE6A8)
-    else -> androidx.compose.ui.graphics.Color(0xFFCFF3E3)
+    mimeType.startsWith("image/") -> androidx.compose.ui.graphics.Color(0xFFF18DBB)
+    mimeType.startsWith("video/") -> androidx.compose.ui.graphics.Color(0xFF83C9F1)
+    mimeType.startsWith("audio/") -> androidx.compose.ui.graphics.Color(0xFFF5D477)
+    else -> androidx.compose.ui.graphics.Color(0xFF83D7B4)
 }
 
 private fun homeClayColorForCategory(label: String): androidx.compose.ui.graphics.Color = when (label) {
