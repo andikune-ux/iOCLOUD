@@ -637,11 +637,11 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     }
     val gridState = rememberLazyGridState()
 
-    Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFD9F5E8))) {
+    Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFC9F4DF))) {
         TabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color(0xFFD9F5E8), indicator = {}, divider = {}) {
             listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
                 Tab(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp).clip(RoundedCornerShape(50.dp)).background(if (selectedTab == index) androidx.compose.ui.graphics.Color(0xFFFFFDFF) else androidx.compose.ui.graphics.Color.Transparent),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp).clip(RoundedCornerShape(50.dp)).background(if (selectedTab == index) androidx.compose.ui.graphics.Color(0xFFDCCBFF) else androidx.compose.ui.graphics.Color.Transparent),
                     selected = selectedTab == index,
                     onClick = {
                         selectedTab = index
@@ -813,7 +813,7 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 @Composable
 private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFE2F7E8), RoundedCornerShape(30.dp)).clayPress(onClick),
+        modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFBDF2D9), RoundedCornerShape(30.dp)).clayPress(onClick),
         shape = RoundedCornerShape(30.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -841,7 +841,7 @@ private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
 @Composable
 private fun PermissionPrompt(onGrant: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFDDF5E9), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+        Card(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFD5F4E7), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
