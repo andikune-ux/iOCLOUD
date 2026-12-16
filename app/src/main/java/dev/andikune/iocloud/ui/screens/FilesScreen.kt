@@ -393,9 +393,9 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 
 @Composable
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(Modifier.fillMaxWidth().claySurface(Color(0xFF9AD7F6), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+    Card(Modifier.fillMaxWidth().claySurface(Color(0xFFD6F5FF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(modifier = Modifier.claySurface(Color(0xFFE6F6FF), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
+            Surface(modifier = Modifier.claySurface(Color(0xFFD6F5FF), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -435,7 +435,7 @@ private fun FileRow(
         else -> Icons.Outlined.Description
     }
     Card(
-        Modifier.fillMaxWidth().claySurface(if (selected) Color(0xFF70BCEB) else Color(0xFFE6F6FF), RoundedCornerShape(26.dp)).then(if (selectionMode && !inTrash) Modifier.clayPress { onSelect(!selected) } else Modifier),
+        Modifier.fillMaxWidth().claySurface(if (selected) Color(0xFFA8E0FF) else Color(0xFFD6F5FF), RoundedCornerShape(26.dp)).then(if (selectionMode && !inTrash) Modifier.clayPress { onSelect(!selected) } else Modifier),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -444,7 +444,7 @@ private fun FileRow(
                 if (selectionMode && !inTrash) {
                     Checkbox(checked = selected, onCheckedChange = onSelect)
                 }
-                Surface(modifier = Modifier.claySurface(Color(0xFFE6F6FF), RoundedCornerShape(12.dp), 6.dp), shape = RoundedCornerShape(12.dp), color = Color.Transparent, shadowElevation = 0.dp) {
+                Surface(modifier = Modifier.claySurface(Color(0xFFD6F5FF), RoundedCornerShape(12.dp), 6.dp), shape = RoundedCornerShape(12.dp), color = Color.Transparent, shadowElevation = 0.dp) {
                     if (thumbnailBitmap != null) {
                         Image(
                             bitmap = thumbnailBitmap,
@@ -540,7 +540,7 @@ fun MediaPreviewDialog(
 ) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.claySurface(Color(0xFFA77AF2), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+        Card(modifier = Modifier.claySurface(Color(0xFFE7D6FF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
