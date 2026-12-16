@@ -27,6 +27,7 @@ private val CloudLightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
 )
 // Rounded geometry keeps default controls soft and pill-like.
+// Light pastel mode is the default visual direction for the redesign.
 private val ClayShapes = Shapes(
     small = RoundedCornerShape(50.dp),
     medium = RoundedCornerShape(22.dp),
