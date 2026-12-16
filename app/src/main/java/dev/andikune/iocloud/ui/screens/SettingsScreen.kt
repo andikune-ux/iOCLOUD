@@ -465,7 +465,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
             }
 
 
-            Card(modifier = Modifier.claySurface(Color(0xFFD6F5FF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+            Card(modifier = Modifier.claySurface(Color(0xFF9EC9F0), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -654,7 +654,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                 }
             }
 
-            Card(modifier = Modifier.claySurface(Color(0xFFFFF1C9), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+            Card(modifier = Modifier.claySurface(Color(0xFFF5D77A), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -670,7 +670,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
 
             AppUpdateSection()
 
-            Card(modifier = Modifier.claySurface(Color(0xFFE7D6FF), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+            Card(modifier = Modifier.claySurface(Color(0xFFB8A6FF), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -734,7 +734,7 @@ private fun AuthStep(
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFE7D6FF), RoundedCornerShape(22.dp), 8.dp),
+        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFB8A6FF), RoundedCornerShape(22.dp), 8.dp),
         shape = RoundedCornerShape(22.dp),
         color = Color.Transparent,
         shadowElevation = 0.dp
