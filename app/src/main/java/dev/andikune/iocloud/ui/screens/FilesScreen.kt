@@ -283,22 +283,52 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 }
             }
         }
-        if (telegram.isUploadingFile) {
-            Text(telegram.uploadProgress.toString() + "%", style = MaterialTheme.typography.labelMedium)
-        }
-        if (telegram.downloadMessage.isNotBlank()) {
-            Text(telegram.downloadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (telegram.isDownloadingFile) {
-                LinearProgressIndicator(progress = telegram.downloadProgress / 100f, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        if (telegram.uploadMessage.isNotBlank()) {
-            Text(telegram.uploadMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (telegram.isUploadingFile) {
-                LinearProgressIndicator(
-                    progress = telegram.uploadProgress / 100f,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        if (telegram.isDownloadingFile || telegram.isUploadingFile) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (telegram.isDownloadingFile) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().height(54.dp).claySurface(Color(0xFFD85B91), RoundedCornerShape(16.dp)),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.Start) {
+                            Text(
+                                telegram.downloadMessage.ifBlank { "Download · ${telegram.downloadProgress}%" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF493044),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            LinearProgressIndicator(
+                                progress = telegram.downloadProgress.coerceIn(0, 100) / 100f,
+                                modifier = Modifier.fillMaxWidth().height(4.dp)
+                            )
+                        }
+                    }
+                }
+                if (telegram.isUploadingFile) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().height(54.dp).claySurface(Color(0xFF9EC9F0), RoundedCornerShape(16.dp)),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.Start) {
+                            Text(
+                                telegram.uploadMessage.ifBlank { "Upload · ${telegram.uploadProgress}%" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF34465A),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            LinearProgressIndicator(
+                                progress = telegram.uploadProgress.coerceIn(0, 100) / 100f,
+                                modifier = Modifier.fillMaxWidth().height(4.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
         if (searchPanelOpen) {
@@ -591,7 +621,7 @@ private fun FileRow(
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Text(file.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val mediaDetails = buildList {
                         add(formatBytes(file.sizeBytes))
                         if (file.durationSeconds != null) add(formatDuration(file.durationSeconds))
