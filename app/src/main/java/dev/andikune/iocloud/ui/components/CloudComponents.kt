@@ -128,14 +128,7 @@ fun Modifier.claySurface(
                     size = Size(w, (h - depth).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius(radius)
                 )
-                // Broad white upper bevel and a darker lower bevel make the clay volume legible.
-                drawRoundRect(
-                    color = Color.White.copy(alpha = if (darkMode) 0.12f else 0.78f),
-                    topLeft = Offset(edge * 0.45f, edge * 0.45f),
-                    size = Size((w - edge * 0.9f).coerceAtLeast(0f), (h - depth - edge * 0.9f).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius((radius - edge * 0.45f).coerceAtLeast(0f)),
-                    style = Stroke(width = 1.7.dp.toPx())
-                )
+                // Keep the darker inner bevel; remove the white outline for a softer matte clay finish.
                 drawRoundRect(
                     color = lower.copy(alpha = if (darkMode) 0.44f else 0.22f),
                     topLeft = Offset(edge, edge),
