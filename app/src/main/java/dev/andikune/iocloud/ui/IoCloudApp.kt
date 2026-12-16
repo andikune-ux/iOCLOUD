@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui
 
+import dev.andikune.iocloud.ui.components.clayButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,7 +177,7 @@ fun IoCloudApp() {
                             destinations.forEach { destination ->
                                 val selected = currentRoute == destination.route ||
                                     (destination.route == "files" && currentRoute?.startsWith("files/") == true)
-                                NavigationBarItem(
+                                NavigationBarItem(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
                                     selected = selected,
                                     onClick = {
                                         if (destination.route == "iogallery") {
