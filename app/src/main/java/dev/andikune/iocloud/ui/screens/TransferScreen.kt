@@ -15,6 +15,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,7 +89,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     var selectionMode by remember { mutableStateOf(false) }
     var selectedHistoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingDeleteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val deletableHistory = telegram.transferHistory.filter { it.status != "RUNNING" }
+    var selectedDirection by remember { mutableStateOf("UPLOAD") }
+    val visibleHistory = telegram.transferHistory.filter { it.direction == selectedDirection }
+    val deletableHistory = visibleHistory.filter { it.status != "RUNNING" }
     BackHandler(enabled = selectionMode) {
         selectionMode = false
         selectedHistoryIds = emptySet()
@@ -131,9 +134,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, selectedDirection == "UPLOAD", Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f)) { selectTransferDirection("UPLOAD") }
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f))
+                        Icons.Outlined.CloudDownload, downloading, selectedDirection == "DOWNLOAD", Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f)) { selectTransferDirection("DOWNLOAD") }
                 }
                 if (uploading) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
@@ -179,10 +182,11 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                     }
                 }
             }
-            if (telegram.transferHistory.isEmpty()) {
-                Text("Belum ada riwayat transfer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (visibleHistory.isEmpty()) {
+                Text(if (selectedDirection == "UPLOAD") "Belum ada riwayat upload." else "Belum ada riwayat download.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                telegram.transferHistory.forEach { item ->
+                visibleHistory.forEach { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFD6E7), RoundedCornerShape(24.dp)),
                         shape = RoundedCornerShape(24.dp),
@@ -316,22 +320,24 @@ private fun TransferTypeCard(
     status: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean,
+    selected: Boolean,
     accent: Color,
     textColor: Color,
     backgroundColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
     val transition = rememberInfiniteTransition(label = "$title-border")
     val rotation by transition.animateFloat(0f, 360f,
         infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
         label = "$title-border-rotation")
-    Card(modifier = modifier.claySurface(backgroundColor, RoundedCornerShape(26.dp)), shape = RoundedCornerShape(26.dp),
+    Card(modifier = modifier.clickable(onClick = onClick).claySurface(backgroundColor, RoundedCornerShape(26.dp)), shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Box {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(icon, null, Modifier.size(19.dp), tint = textColor)
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = textColor)
+                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = textColor)
                 }
                 Text(status, style = MaterialTheme.typography.labelSmall, color = textColor)
             }
