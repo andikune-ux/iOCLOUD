@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.asImageBitmap
@@ -210,11 +211,44 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val categoryStyles = mapOf(
+                    "Semua" to (Color(0xFFB8A6FF) to Color(0xFF8068D8)),
+                    "Foto" to (Color(0xFFF5B8D0) to Color(0xFFD978A2)),
+                    "Video" to (Color(0xFF9EC9F0) to Color(0xFF5F96C8)),
+                    "Audio" to (Color(0xFFFFB59E) to Color(0xFFD97860)),
+                    "Dokumen" to (Color(0xFFF5D77A) to Color(0xFFB58D32)),
+                    "Lainnya" to (Color(0xFF7DD4A8) to Color(0xFF439B70))
+                )
                 listOf("Semua", "Foto", "Video", "Audio", "Dokumen", "Lainnya").forEach { category ->
+                    val (surfaceColor, borderColor) = categoryStyles.getValue(category)
                     FilterChip(
                         selected = selectedCategory == category,
                         onClick = { selectedCategory = category },
-                        label = { Text(category) }
+                        label = {
+                            Text(
+                                category,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        modifier = Modifier
+                            .height(44.dp)
+                            .claySurface(surfaceColor, RoundedCornerShape(18.dp), elevation = 8.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = surfaceColor,
+                            labelColor = Color(0xFF2E2A3F),
+                            selectedContainerColor = surfaceColor,
+                            selectedLabelColor = Color(0xFF2E2A3F)
+                        ),
+                        border = BorderStroke(
+                            width = if (selectedCategory == category) 2.dp else 1.dp,
+                            color = borderColor
+                        ),
+                        elevation = FilterChipDefaults.filterChipElevation(
+                            elevation = 0.dp,
+                            pressedElevation = 0.dp,
+                            selectedElevation = 0.dp
+                        )
                     )
                 }
             }
