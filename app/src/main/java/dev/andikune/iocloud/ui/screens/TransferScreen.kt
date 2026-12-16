@@ -197,13 +197,16 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             linkedFile?.takeIf { it.thumbnailFileId != null }?.let { TelegramEngine.requestThumbnail(it.id) }
                         }
                         val historyThumbnailPath = linkedFile?.let { telegram.thumbnailPaths[it.id] }
-                        val historyThumbnail = remember(historyThumbnailPath) {
-                            historyThumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                        val historyThumbnail = remember(historyThumbnailPath, item.localPath, item.fileName) {
+                            val cached = historyThumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                            cached ?: item.localPath?.takeIf { path ->
+                                item.fileName.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif")
+                            }?.let { path -> runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
                         }
                         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (historyThumbnail != null) {
-                                    Image(bitmap = historyThumbnail, contentDescription = "Thumbnail " + item.fileName, modifier = Modifier.size(36.dp), contentScale = ContentScale.Crop)
+                                    Image(bitmap = historyThumbnail, contentDescription = "Thumbnail " + item.fileName, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
                                 } else {
                                     Surface(modifier = Modifier.size(36.dp).claySurface(Color(0xFFF5D77A), RoundedCornerShape(10.dp), 5.dp), shape = RoundedCornerShape(10.dp), color = Color.Transparent, shadowElevation = 0.dp) {
                                         Icon(
@@ -226,24 +229,22 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                             contentDescription = "Pilih riwayat", modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                Text(
-                                    (if (item.direction == "UPLOAD") "Upload" else "Download") + " · " + item.fileName,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    when (item.status) {
-                                        "RUNNING" -> "Berjalan"
-                                        "COMPLETED" -> "Selesai"
-                                        "CANCELLED" -> "Dibatalkan"
-                                        "PAUSED" -> "Dijeda"
-                                        else -> "Gagal"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                    if (item.status == "COMPLETED") {
+                                        Icon(Icons.Outlined.CheckCircle, contentDescription = "100% selesai", tint = MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        Text(
+                                            when (item.status) {
+                                                "RUNNING" -> "Berjalan"
+                                                "CANCELLED" -> "Dibatalkan"
+                                                "PAUSED" -> "Dijeda"
+                                                else -> "Gagal"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 if (!selectionMode && item.status != "RUNNING") {
                                     IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).size(32.dp), onClick = { pendingDeleteIds = setOf(item.id) }) {
                                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus riwayat ini", modifier = Modifier.size(17.dp))
@@ -253,19 +254,17 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             if (item.status == "RUNNING") {
                                 LinearProgressIndicator(progress = item.progress.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth())
                             }
-                            if (item.status == "COMPLETED") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Outlined.CheckCircle, contentDescription = "Selesai", tint = MaterialTheme.colorScheme.primary)
-                                    Text("100% · Selesai", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.primary)
-                                }
-                            } else if (item.status == "RUNNING" || item.progress > 0) {
+                            if (item.status != "COMPLETED" && (item.status == "RUNNING" || item.progress > 0)) {
                                 Text(item.progress.toString() + "%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp))
                                 val sizeText = if (item.totalBytes > 0L) formatTransferBytes(item.transferredBytes) + " / " + formatTransferBytes(item.totalBytes) else ""
                                 val speedText = if (item.speedBytesPerSecond > 0L) formatTransferBytes(item.speedBytesPerSecond) + "/s" else ""
                                 val etaText = item.etaSeconds?.let { " · sisa " + formatTransferEta(it) } ?: ""
                                 Text(listOf(sizeText, speedText + etaText).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(item.message, style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(item.fileName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (item.status != "COMPLETED" && item.message.isNotBlank() && !item.message.contains(item.fileName, ignoreCase = true)) {
+                                Text(item.message, style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                             if (item.status == "RUNNING" && item.direction == "UPLOAD") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { TelegramEngine.pauseUpload(item.id) }) { Text("Jeda", fontSize = 11.sp) }
