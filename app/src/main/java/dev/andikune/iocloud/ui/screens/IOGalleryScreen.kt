@@ -25,6 +25,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -634,15 +635,16 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val gridState = rememberLazyGridState()
 
     Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFD9F5E8))) {
-        TabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color(0xFFD9F5E8)) {
+        TabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color(0xFFD9F5E8), indicator = {}, divider = {}) {
             listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
                 Tab(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp).clip(RoundedCornerShape(50.dp)).background(if (selectedTab == index) androidx.compose.ui.graphics.Color(0xFFFFFDFF) else androidx.compose.ui.graphics.Color.Transparent),
                     selected = selectedTab == index,
                     onClick = {
                         selectedTab = index
                         selectedFolderKey = null
                     },
-                    text = { Text(label) }
+                    text = { Text(label, fontSize = 12.sp, fontWeight = if (selectedTab == index) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal) }
                 )
             }
         }

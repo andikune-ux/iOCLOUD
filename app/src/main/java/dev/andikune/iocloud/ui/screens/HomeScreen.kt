@@ -179,7 +179,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, shadowElevation = 7.dp) {
                     if (profileBitmap != null) {
                         Image(
                             bitmap = profileBitmap,

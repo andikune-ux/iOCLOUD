@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -174,7 +175,14 @@ private fun SyncStage(
         horizontalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f)) { icon() }
+            Surface(
+                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shadowElevation = 8.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) { icon() }
+            }
             if (active && !complete) {
                 CircularProgressIndicator(
                     progress = 0.78f,
