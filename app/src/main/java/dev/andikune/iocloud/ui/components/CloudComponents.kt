@@ -128,6 +128,30 @@ fun Modifier.claySurface(
         .clip(shapeKey)
 }
 
+/**
+ * Springy tactile press feedback for interactive clay surfaces.
+ */
+@Composable
+fun Modifier.clayPress(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(stiffness = 850f),
+        label = "clayPress"
+    )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick
+        )
+}
+
 @Composable
 fun Modifier.clayBackdrop(tint: Color): Modifier {
     val dark = isSystemInDarkTheme()
