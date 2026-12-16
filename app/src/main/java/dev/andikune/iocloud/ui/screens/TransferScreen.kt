@@ -2,7 +2,6 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
-import dev.andikune.iocloud.ui.components.clayPress
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.BackHandler

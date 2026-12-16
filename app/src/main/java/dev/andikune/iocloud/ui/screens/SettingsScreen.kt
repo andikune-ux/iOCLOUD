@@ -2,7 +2,6 @@ package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
-import dev.andikune.iocloud.ui.components.clayPress
 
 import android.Manifest
 import android.content.pm.PackageManager

@@ -456,7 +456,6 @@ private fun CategoryCard(
         thumbnailPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
     }
     Card(
-        onClick = onClick,
         modifier = modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(24.dp)).clayPress(onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),

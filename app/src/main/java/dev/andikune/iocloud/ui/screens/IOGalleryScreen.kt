@@ -813,8 +813,7 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 @Composable
 private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     Card(
-        onClick = onClick,
-        modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFDDF5E9), RoundedCornerShape(30.dp)),
+        modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFE2F7E8), RoundedCornerShape(30.dp)).clayPress(onClick),
         shape = RoundedCornerShape(30.dp),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
