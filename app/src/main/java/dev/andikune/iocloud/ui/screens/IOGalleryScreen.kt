@@ -654,13 +654,11 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                 val selected = selectedTab == index
                 val tabShape = RoundedCornerShape(20.dp)
                 Tab(
-                    modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF))
-                        .weight(1f)
-                        .claySurface(
-                            baseColor = galleryTabColors[index],
-                            shape = tabShape,
-                            elevation = if (selected) 11.dp else 6.dp
-                        ),
+                    modifier = Modifier.clayButton(
+                        baseColor = galleryTabColors[index],
+                        shape = tabShape,
+                        elevation = if (selected) 11.dp else 7.dp
+                    ).weight(1f),
                     selected = selected,
                     onClick = {
                         selectedTab = index
