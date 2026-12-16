@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.clayPress
@@ -128,7 +129,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                         selectionMode = false
                         selectedFileIds = emptySet()
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)).size(36.dp)
                 ) {
                     Icon(
                         if (showTrash) Icons.Outlined.ArrowBack else Icons.Outlined.Delete,
@@ -147,7 +148,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                         }
                     },
                     enabled = !showTrash && visibleFiles.isNotEmpty(),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)).size(36.dp)
                 ) {
                     Icon(Icons.Outlined.SelectAll, contentDescription = if (selectionMode) "Pilih semua file" else "Pilih banyak file", modifier = Modifier.size(20.dp))
                 }
@@ -159,7 +160,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                             selectedFileIds = emptySet()
                             selectionMode = false
                         },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).size(36.dp)
                     ) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Pindahkan file terpilih ke sampah", modifier = Modifier.size(20.dp))
                     }
@@ -177,7 +178,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                             }
                         },
                         enabled = telegram.channelConnected && !telegram.isDownloadingFile,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)).size(36.dp)
                     ) {
                         Icon(Icons.Outlined.Download, contentDescription = "Unduh file terpilih", modifier = Modifier.size(20.dp))
                     }
@@ -185,7 +186,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 IconButton(
                     onClick = { TelegramEngine.refreshChannelFiles() },
                     enabled = telegram.channelConnected && !telegram.isSyncingFiles,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)).size(36.dp)
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = "Sinkronkan terbaru", modifier = Modifier.size(20.dp))
                 }
@@ -193,7 +194,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         }
         if (telegram.hasMoreHistory) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), 
                     onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
                     enabled = telegram.channelConnected && !telegram.isSyncingFiles
                 ) { Text("Lanjutkan riwayat") }
@@ -230,7 +231,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                                 style = MaterialTheme.typography.labelLarge
                             )
                         },
-                        modifier = Modifier
+                        modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF))
                             .height(44.dp)
                             .claySurface(surfaceColor, RoundedCornerShape(18.dp), elevation = 8.dp),
                         shape = RoundedCornerShape(18.dp),
@@ -259,11 +260,11 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     telegram.folders.forEach { folder ->
-                        FilterChip(selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
-                        IconButton(onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
+                        FilterChip(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), selected = selectedFolderId == folder.id, onClick = { selectedFolderId = folder.id }, label = { Text(folder.name) })
+                        IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = { editingFolder = folder; folderName = folder.name; folderDialog = true }) {
                             Icon(Icons.Outlined.Edit, contentDescription = "Ubah folder")
                         }
-                        IconButton(onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
+                        IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { TelegramEngine.deleteVirtualFolder(folder.id) }) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Hapus folder")
                         }
                     }
@@ -349,7 +350,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 )
             }
         }
-        FloatingActionButton(
+        FloatingActionButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
             onClick = { showFileActions = !showFileActions },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -386,14 +387,14 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = {
                     TelegramEngine.renameFile(file.id, renameFileName)
                     pendingRename = null
                 }, enabled = renameFileName.trim().isNotEmpty() && renameFileName.trim() != file.fileName) {
                     Text("Simpan")
                 }
             },
-            dismissButton = { TextButton(onClick = { pendingRename = null }) { Text("Batal") } }
+            dismissButton = { TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = { pendingRename = null }) { Text("Batal") } }
         )
     }
     if (folderDialog) {
@@ -402,14 +403,14 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             title = { DeveloperSelectableText(text = if (editingFolder == null) "Buat folder" else "Ubah nama folder", enabled = developerModeEnabled, style = MaterialTheme.typography.titleLarge) },
             text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true, label = { Text("Nama folder") }) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = {
                     val current = editingFolder
                     if (current == null) TelegramEngine.createVirtualFolder(folderName)
                     else TelegramEngine.renameVirtualFolder(current.id, folderName)
                     folderDialog = false
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Batal") } }
+            dismissButton = { TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = { folderDialog = false }) { Text("Batal") } }
         )
     }
     pendingDelete?.let { file ->
@@ -418,9 +419,9 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             title = { DeveloperSelectableText(text = "Hapus permanen?", enabled = developerModeEnabled, style = MaterialTheme.typography.titleLarge) },
             text = { DeveloperSelectableText(text = file.fileName + " akan dihapus dari channel Telegram iOCLOUD dan tidak dapat dipulihkan.", enabled = developerModeEnabled, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                TextButton(onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { TelegramEngine.permanentlyDeleteFile(file.id); pendingDelete = null }) { Text("Hapus permanen") }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
+            dismissButton = { TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = { pendingDelete = null }) { Text("Batal") } }
         )
     }
 }
@@ -531,25 +532,25 @@ private fun FileRow(
                 if (selectionMode && !inTrash) {
                     Text(if (selected) "Dipilih" else "Ketuk untuk memilih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (inTrash) {
-                    IconButton(onClick = onRestore, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onRestore, modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)).size(36.dp)) {
                         Icon(Icons.Outlined.Restore, contentDescription = "Pulihkan")
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).size(36.dp)) {
                         Icon(Icons.Outlined.DeleteForever, contentDescription = "Hapus permanen")
                     }
                 } else {
                     if (file.mimeType.startsWith("image/") || file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/")) {
-                        IconButton(onClick = onPreview, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = onPreview, modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)).size(36.dp)) {
                             Icon(Icons.Outlined.PlayCircleOutline, contentDescription = "Putar / Pratinjau")
                         }
                     }
-                    IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDownload, modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)).size(36.dp)) {
                         Icon(Icons.Outlined.Download, contentDescription = "Unduh")
                     }
-                    IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onRename, modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)).size(36.dp)) {
                         Icon(Icons.Outlined.Edit, contentDescription = "Ubah nama")
                     }
-                    IconButton(onClick = onTrash, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onTrash, modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)).size(36.dp)) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Ke sampah")
                     }
                 }
@@ -798,7 +799,7 @@ fun MediaPreviewDialog(
                             Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(38.dp))
                             Text(when { playbackError -> "Audio tidak dapat diputar."; ready -> "Audio siap diputar"; else -> "Menyiapkan audio…" })
                         }
-                        Button(
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), 
                             onClick = {
                                 runCatching {
                                     if (playing) player.pause() else player.start()
@@ -813,7 +814,7 @@ fun MediaPreviewDialog(
                     }
                     else -> Text("Format media ini belum didukung untuk pratinjau.")
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).align(Alignment.End)) {
                     Text("Tutup")
                 }
             }
