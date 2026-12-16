@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
 
@@ -152,7 +153,7 @@ fun StartupSyncScreen(
                 Spacer(Modifier.height(18.dp))
                 Text(state.message.ifBlank { state.channelMessage }, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = onRetry) {
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = onRetry) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null)
                     Text(" Coba hubungkan kembali")
                 }
