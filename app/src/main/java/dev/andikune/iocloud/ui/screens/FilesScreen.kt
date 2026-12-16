@@ -267,11 +267,11 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!telegram.channelConnected) {
-            EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.")
+            EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.", elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
         } else if (visibleFiles.isEmpty()) {
             EmptyFilesCard(if (showTrash) Icons.Outlined.Delete else Icons.Outlined.FolderOpen,
                 if (showTrash) "Sampah kosong" else if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
-                if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.")
+                if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.", elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visibleFiles, key = { it.id }) { file ->
@@ -390,8 +390,8 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 }
 
 @Composable
-private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+private fun EmptyFilesCard(icon: ImageVector, title: String, message: String, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
@@ -436,7 +436,7 @@ private fun FileRow(
         Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-    ) {
+    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (selectionMode && !inTrash) {
@@ -538,7 +538,7 @@ fun MediaPreviewDialog(
 ) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(20.dp)) {
+        Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)

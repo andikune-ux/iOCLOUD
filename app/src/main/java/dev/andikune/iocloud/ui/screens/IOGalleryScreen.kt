@@ -722,7 +722,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(folders, key = { it.key }) { folder ->
-                            FolderCard(folder) { selectedFolderKey = folder.key }
+                            FolderCard(folder, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { selectedFolderKey = folder.key }
                         }
                     }
                 }
@@ -806,12 +806,12 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
+private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             MediaGridThumbnail(
                 LocalMediaItem(folder.thumbnailUri, folder.name, if (folder.thumbnailIsVideo) "video/*" else "image/*", 0L, folder.key, folder.name, folder.thumbnailIsVideo),
@@ -836,7 +836,7 @@ private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
 @Composable
 private fun PermissionPrompt(onGrant: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

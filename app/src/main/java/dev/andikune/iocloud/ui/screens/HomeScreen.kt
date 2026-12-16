@@ -269,8 +269,8 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF174A83))
-            ) {
+                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFDCEEFF))
+            , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -279,13 +279,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         "Auto Backup iOGaleri",
                         fontSize = 12.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = androidx.compose.ui.graphics.Color(0xFF426B94),
                         maxLines = 1
                     )
                     Text(
                         backupStatus,
                         fontSize = 9.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFFDCEBFA),
+                        color = androidx.compose.ui.graphics.Color(0xFF5B7898),
                         maxLines = 1
                     )
                     if (autoBackupCurrent != null) {
@@ -294,7 +294,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                             if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
                             else "$mediaLabel · " + if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file untuk dicadangkan",
                             fontSize = 8.sp,
-                            color = androidx.compose.ui.graphics.Color.White,
+                            color = androidx.compose.ui.graphics.Color(0xFF426B94),
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -326,7 +326,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -365,13 +365,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Video") }
-                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Foto") }
-                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Dokumen") }
+                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Video") }
+                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Foto") }
+                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Dokumen") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Audio") }
-                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Lainnya") }
+                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Audio") }
+                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Lainnya") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
@@ -404,7 +404,7 @@ private fun RecentUploadTile(
         modifier = modifier.then(Modifier.aspectRatio(1f)),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
+    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -437,7 +437,7 @@ private fun CategoryCard(
     onRequestThumbnail: (String) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
-) {
+, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
     var thumbnailIndex by remember(label) { mutableIntStateOf(0) }
     LaunchedEffect(label, files.map { it.id }) {
         thumbnailIndex = 0
@@ -459,7 +459,7 @@ private fun CategoryCard(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -117,7 +117,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
+        , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -131,9 +131,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFEAEA), Modifier.weight(1f))
+                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFEAEA), Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
                 }
                 if (uploading || hasUploadStatus) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
@@ -187,7 +187,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
+                    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                         val linkedFile = item.cloudFileId?.let { id -> telegram.channelFiles.firstOrNull { it.id == id } }
                         LaunchedEffect(linkedFile?.id, linkedFile?.thumbnailFileId) {
                             linkedFile?.takeIf { it.thumbnailFileId != null }?.let { TelegramEngine.requestThumbnail(it.id) }
@@ -319,13 +319,13 @@ private fun TransferTypeCard(
     accent: Color,
     backgroundColor: Color,
     modifier: Modifier = Modifier
-) {
+, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
     val transition = rememberInfiniteTransition(label = "$title-border")
     val rotation by transition.animateFloat(0f, 360f,
         infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
         label = "$title-border-rotation")
     Card(modifier = modifier, shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = backgroundColor)) {
+        colors = CardDefaults.cardColors(containerColor = backgroundColor), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Box {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
