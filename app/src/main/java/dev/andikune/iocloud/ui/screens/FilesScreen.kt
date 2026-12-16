@@ -1,4 +1,6 @@
 package dev.andikune.iocloud.ui.screens
+
+import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 
@@ -106,7 +108,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
     }
 
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFDCEEFF))) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp))
     { 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

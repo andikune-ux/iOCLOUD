@@ -1,4 +1,6 @@
 package dev.andikune.iocloud.ui.screens
+
+import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.BackHandler
@@ -95,7 +97,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     // Keep text selection enabled so transfer status and file details can be copied.
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFFFE5D7)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     )
     { 

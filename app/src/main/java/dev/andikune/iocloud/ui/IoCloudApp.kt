@@ -3,6 +3,10 @@ package dev.andikune.iocloud.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
@@ -161,8 +165,10 @@ fun IoCloudApp() {
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                                .shadow(14.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)),
+                            containerColor = Color(0xFFFFFCFF),
+                            tonalElevation = 0.dp
                         ) {
                             destinations.forEach { destination ->
                                 val selected = currentRoute == destination.route ||
@@ -202,7 +208,7 @@ fun IoCloudApp() {
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        indicatorColor = Color(0xFFE9DFFF)
                                     )
                                 )
                             }

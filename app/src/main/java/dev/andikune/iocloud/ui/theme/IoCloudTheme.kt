@@ -1,50 +1,42 @@
 package dev.andikune.iocloud.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 private val CloudDarkColors = darkColorScheme(
-    primary = Color(0xFF9BBEFF),
-    onPrimary = Color(0xFF102F59),
-    primaryContainer = Color(0xFF203D64),
-    onPrimaryContainer = Color(0xFFE0ECFF),
-    secondary = Color(0xFFB8C9E2),
-    background = Color(0xFF10141B),
-    surface = Color(0xFF191F28),
-    surfaceVariant = Color(0xFF252E3A),
-    onBackground = Color(0xFFE8EDF5),
-    onSurface = Color(0xFFE8EDF5),
-    onSurfaceVariant = Color(0xFFB2BECE),
-    outline = Color(0xFF465365)
+    primary = Color(0xFFD4C4FF), onPrimary = Color(0xFF342653),
+    primaryContainer = Color(0xFF51416F), onPrimaryContainer = Color(0xFFF0E9FF),
+    secondary = Color(0xFFBDEAD8), background = Color(0xFF211F2B),
+    surface = Color(0xFF2B2837), surfaceVariant = Color(0xFF393447),
+    onBackground = Color(0xFFF5F0FC), onSurface = Color(0xFFF5F0FC),
+    onSurfaceVariant = Color(0xFFD0C8DD), outline = Color(0xFF625A70)
 )
-
 private val CloudLightColors = lightColorScheme(
-    primary = Color(0xFF315F9D),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE1ECFA),
-    onPrimaryContainer = Color(0xFF18385F),
-    secondary = Color(0xFF52677F),
-    background = Color(0xFFF4F6F9),
-    surface = Color.White,
-    surfaceVariant = Color(0xFFE9EEF4),
-    onBackground = Color(0xFF17212B),
-    onSurface = Color(0xFF17212B),
-    onSurfaceVariant = Color(0xFF596777),
-    outline = Color(0xFFD1D9E2)
+    primary = Color(0xFF8065B7), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE9DFFF), onPrimaryContainer = Color(0xFF49366F),
+    secondary = Color(0xFF5B9D83), secondaryContainer = Color(0xFFDDF5E9),
+    tertiary = Color(0xFFD58DAE), background = Color(0xFFF8F5FF),
+    surface = Color(0xFFFFFDFF), surfaceVariant = Color(0xFFF0EAF9),
+    onBackground = Color(0xFF302B3A), onSurface = Color(0xFF302B3A),
+    onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
 )
-
+private val ClayShapes = Shapes(
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(30.dp)
+)
 @Composable
-fun IoCloudTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
+fun IoCloudTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (darkTheme) CloudDarkColors else CloudLightColors,
         typography = androidx.compose.material3.Typography(),
+        shapes = ClayShapes,
         content = content
     )
 }

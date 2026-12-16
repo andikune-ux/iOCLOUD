@@ -1,5 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayBackdrop
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -184,6 +186,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFE8DEFF))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)

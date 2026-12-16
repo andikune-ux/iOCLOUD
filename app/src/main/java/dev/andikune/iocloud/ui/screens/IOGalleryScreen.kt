@@ -1,5 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayBackdrop
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
@@ -631,7 +633,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     }
     val gridState = rememberLazyGridState()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFD9F5E8))) {
         TabRow(selectedTabIndex = selectedTab) {
             listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
                 Tab(

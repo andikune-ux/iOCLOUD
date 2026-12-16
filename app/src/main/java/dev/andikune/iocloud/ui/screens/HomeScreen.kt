@@ -1,4 +1,6 @@
 package dev.andikune.iocloud.ui.screens
+
+import dev.andikune.iocloud.ui.components.clayBackdrop
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
@@ -103,6 +105,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFE8DEFF))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
