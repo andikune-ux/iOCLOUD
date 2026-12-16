@@ -131,9 +131,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF9EC9F0), Color(0xFF9EC9F0), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFFF18DBB), Modifier.weight(1f))
+                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f))
                 }
                 if (uploading) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
@@ -317,6 +317,7 @@ private fun TransferTypeCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean,
     accent: Color,
+    textColor: Color,
     backgroundColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -329,10 +330,10 @@ private fun TransferTypeCard(
         Box {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(icon, null, Modifier.size(19.dp), tint = accent)
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = accent)
+                    Icon(icon, null, Modifier.size(19.dp), tint = textColor)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = textColor)
                 }
-                Text(status, style = MaterialTheme.typography.labelSmall, color = accent)
+                Text(status, style = MaterialTheme.typography.labelSmall, color = textColor)
             }
             if (active) Canvas(Modifier.matchParentSize()) {
                 val perimeter = 2f * (size.width + size.height)
