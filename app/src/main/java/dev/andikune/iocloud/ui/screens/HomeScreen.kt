@@ -325,7 +325,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF))) { Text("Lihat semua") }
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFF7A6B)), onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF))) { Text("Lihat semua") }
             }
             if (recentFiles.isEmpty()) {
                 Card(
