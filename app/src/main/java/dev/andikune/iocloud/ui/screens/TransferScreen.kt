@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
@@ -146,8 +147,8 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                         telegram.downloadProgress, downloading, Color(0xFFD94343), telegram.downloadSpeedBytesPerSecond,
                         telegram.downloadEtaSeconds, telegram.downloadDownloadedBytes, telegram.downloadTotalBytes, if (downloading) 1 else 0)
                 }
-                if (uploading) TextButton(onClick = { TelegramEngine.cancelUpload() }) { Text("Batalkan upload") }
-                if (downloading) TextButton(onClick = { TelegramEngine.cancelDownload() }) { Text("Batalkan download") }
+                if (uploading) TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = { TelegramEngine.cancelUpload() }) { Text("Batalkan upload") }
+                if (downloading) TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = { TelegramEngine.cancelDownload() }) { Text("Batalkan download") }
             }
         }
 
@@ -159,10 +160,10 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             ) {
                 Text("Riwayat transfer", style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { TelegramEngine.refreshTransferHistory() }) {
+                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = { TelegramEngine.refreshTransferHistory() }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Muat ulang riwayat")
                     }
-                    IconButton(onClick = {
+                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = {
                         selectionMode = !selectionMode
                         selectedHistoryIds = emptySet()
                     }) {
@@ -170,11 +171,11 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             contentDescription = if (selectionMode) "Batalkan seleksi" else "Pilih riwayat")
                     }
                     if (selectionMode) {
-                        TextButton(onClick = {
+                        TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = {
                             selectedHistoryIds = if (deletableHistory.isNotEmpty() && selectedHistoryIds.size == deletableHistory.size) emptySet()
                             else deletableHistory.map { it.id }.toSet()
                         }) { Text("Pilih Semua") }
-                        IconButton(enabled = selectedHistoryIds.isNotEmpty(), onClick = { pendingDeleteIds = selectedHistoryIds }) {
+                        IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), enabled = selectedHistoryIds.isNotEmpty(), onClick = { pendingDeleteIds = selectedHistoryIds }) {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus riwayat terpilih")
                         }
                     }
@@ -216,7 +217,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     }
                                 }
                                 if (selectionMode) {
-                                    IconButton(modifier = Modifier.size(32.dp), enabled = item.status != "RUNNING", onClick = {
+                                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)).size(32.dp), enabled = item.status != "RUNNING", onClick = {
                                         selectedHistoryIds = if (item.id in selectedHistoryIds) selectedHistoryIds - item.id else selectedHistoryIds + item.id
                                     }) {
                                         Icon(if (item.id in selectedHistoryIds) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
@@ -242,7 +243,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (!selectionMode && item.status != "RUNNING") {
-                                    IconButton(modifier = Modifier.size(32.dp), onClick = { pendingDeleteIds = setOf(item.id) }) {
+                                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).size(32.dp), onClick = { pendingDeleteIds = setOf(item.id) }) {
                                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus riwayat ini", modifier = Modifier.size(17.dp))
                                     }
                                 }
@@ -265,12 +266,12 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             Text(item.message, style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (item.status == "RUNNING" && item.direction == "UPLOAD") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TextButton(onClick = { TelegramEngine.pauseUpload(item.id) }) { Text("Jeda", fontSize = 11.sp) }
-                                    TextButton(onClick = { TelegramEngine.cancelUpload(item.id) }) { Text("Batalkan", fontSize = 11.sp) }
+                                    TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { TelegramEngine.pauseUpload(item.id) }) { Text("Jeda", fontSize = 11.sp) }
+                                    TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = { TelegramEngine.cancelUpload(item.id) }) { Text("Batalkan", fontSize = 11.sp) }
                                 }
                             }
                             if (item.status == "FAILED" || item.status == "CANCELLED" || item.status == "PAUSED") {
-                                TextButton(onClick = {
+                                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = {
                                     if (item.direction == "UPLOAD") {
                                         if (!TelegramEngine.retryUpload(item.id)) retryUploadPicker.launch(arrayOf("*/*"))
                                     } else TelegramEngine.retryDownload(item.id)
@@ -290,14 +291,14 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             text = { Text(if (pendingDeleteIds.size == 1) "Catatan riwayat ini akan dihapus. File asli dan file di Telegram tetap aman."
                 else "${pendingDeleteIds.size} catatan riwayat akan dihapus. File asli dan file di Telegram tetap aman.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = {
                     TelegramEngine.removeTransferHistory(pendingDeleteIds)
                     selectedHistoryIds = selectedHistoryIds - pendingDeleteIds
                     pendingDeleteIds = emptySet()
                     if (selectedHistoryIds.isEmpty()) selectionMode = false
                 }) { Text("Hapus") }
             },
-            dismissButton = { TextButton(onClick = { pendingDeleteIds = emptySet() }) { Text("Batal") } }
+            dismissButton = { TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = { pendingDeleteIds = emptySet() }) { Text("Batal") } }
         )
     }
     val transferNoticeTitle = telegram.transferNoticeTitle
@@ -306,7 +307,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             onDismissRequest = { TelegramEngine.dismissTransferNotice() },
             title = { Text(transferNoticeTitle) },
             text = { Text(telegram.transferNoticeMessage) },
-            confirmButton = { TextButton(onClick = { TelegramEngine.dismissTransferNotice() }) { Text("Mengerti") } }
+            confirmButton = { TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = { TelegramEngine.dismissTransferNotice() }) { Text("Mengerti") } }
         )
     }
 }
