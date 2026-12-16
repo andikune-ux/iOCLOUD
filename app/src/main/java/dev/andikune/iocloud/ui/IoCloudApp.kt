@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.drawPath
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -173,9 +176,64 @@ fun IoCloudApp() {
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
-                                // Badan clay 3D bingkai dipulihkan; warna alas disamakan dengan latar halaman
-                                // agar panel putih tambahan tidak terlihat sebagai lapisan terpisah.
-                                .claySurface(Color(0xFFF7F5FB), RoundedCornerShape(30.dp), 10.dp)
+                                // Bingkai clay berongga: badan 3D hanya pada tepi, bagian tengah transparan.
+                                .shadow(9.dp, RoundedCornerShape(30.dp), clip = false)
+                                .drawWithCache {
+                                    val w = size.width
+                                    val h = size.height
+                                    val radius = 30.dp.toPx()
+                                    val frame = 6.dp.toPx()
+                                    val depth = 4.dp.toPx()
+                                    val outer = androidx.compose.ui.graphics.Path().apply {
+                                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                                        addRoundRect(
+                                            androidx.compose.ui.geometry.RoundRect(
+                                                androidx.compose.ui.geometry.Rect(0f, depth, w, h),
+                                                androidx.compose.ui.geometry.CornerRadius(radius)
+                                            )
+                                        )
+                                        addRoundRect(
+                                            androidx.compose.ui.geometry.RoundRect(
+                                                androidx.compose.ui.geometry.Rect(frame, depth + frame, w - frame, h - frame),
+                                                androidx.compose.ui.geometry.CornerRadius((radius - frame).coerceAtLeast(0f))
+                                            )
+                                        )
+                                    }
+                                    val face = androidx.compose.ui.graphics.Path().apply {
+                                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                                        addRoundRect(
+                                            androidx.compose.ui.geometry.RoundRect(
+                                                androidx.compose.ui.geometry.Rect(0f, 0f, w, h - depth),
+                                                androidx.compose.ui.geometry.CornerRadius(radius)
+                                            )
+                                        )
+                                        addRoundRect(
+                                            androidx.compose.ui.geometry.RoundRect(
+                                                androidx.compose.ui.geometry.Rect(frame, frame, w - frame, h - depth - frame),
+                                                androidx.compose.ui.geometry.CornerRadius((radius - frame).coerceAtLeast(0f))
+                                            )
+                                        )
+                                    }
+                                    val sideBrush = Brush.verticalGradient(
+                                        listOf(Color(0xFFB8B0C9), Color(0xFFE2DDEC)),
+                                        startY = depth,
+                                        endY = h
+                                    )
+                                    val faceBrush = Brush.verticalGradient(
+                                        listOf(Color(0xFFFFFFFF), Color(0xFFE8E2F1), Color(0xFFCFC6DF)),
+                                        startY = 0f,
+                                        endY = h
+                                    )
+                                    onDrawBehind {
+                                        drawPath(outer, sideBrush)
+                                        drawPath(face, faceBrush)
+                                        drawPath(
+                                            face,
+                                            Color.White.copy(alpha = 0.48f),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                                        )
+                                    }
+                                }
                                 .clip(RoundedCornerShape(30.dp)),
                             containerColor = Color.Transparent,
                             tonalElevation = 0.dp,
