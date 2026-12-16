@@ -193,19 +193,8 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 }
             }
         }
-        if (telegram.hasMoreHistory) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), 
-                    onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
-                    enabled = telegram.channelConnected && !telegram.isSyncingFiles
-                ) { Text("Lanjutkan riwayat") }
-            }
-        }
         if (!telegram.networkConnected && telegram.stage == TelegramEngine.AuthStage.READY) {
             Text(telegram.networkMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        if (telegram.hasMoreHistory) {
-            Text("Masih ada riwayat lama yang belum diperiksa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!showTrash) {
             Row(
@@ -292,9 +281,14 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             }
         }
         OutlinedTextField(
-            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            placeholder = { Text("Cari file") }, shape = RoundedCornerShape(16.dp)
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            textStyle = MaterialTheme.typography.bodySmall,
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            placeholder = { Text("Cari file", style = MaterialTheme.typography.bodySmall) },
+            shape = RoundedCornerShape(14.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(if (showTrash) "Sampah" else "Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
@@ -330,13 +324,23 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             }
         }
     }
-    Column(
+    Row(
         modifier = Modifier.align(Alignment.BottomEnd).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 116.dp),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom
     ) {
-        if (showFileActions) {
-            if (!showTrash) {
+        if (telegram.hasMoreHistory) {
+            TextButton(
+                modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)),
+                onClick = { TelegramEngine.refreshChannelFiles(continueHistory = true) },
+                enabled = telegram.channelConnected && !telegram.isSyncingFiles
+            ) { Text("Lanjutkan riwayat", maxLines = 1) }
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (showFileActions && !showTrash) {
                 ExtendedFloatingActionButton(
                     modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)),
                     text = { Text("Upload file") },
@@ -352,25 +356,25 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                     contentColor = Color(0xFF2E2A3F)
                 )
             }
-        }
-        Box(
-            modifier = Modifier
-                .size(58.dp)
-                .clayButton(
-                    baseColor = if (showFileActions) Color(0xFFF5B8D0) else Color(0xFFB8A6FF),
-                    shape = CircleShape,
-                    elevation = 15.dp
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clayButton(
+                        baseColor = if (showFileActions) Color(0xFFF5B8D0) else Color(0xFFB8A6FF),
+                        shape = CircleShape,
+                        elevation = 15.dp
+                    )
+                    .clip(CircleShape)
+                    .clickable { showFileActions = !showFileActions },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add,
+                    contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder",
+                    tint = Color(0xFF342B4A),
+                    modifier = Modifier.size(29.dp)
                 )
-                .clip(CircleShape)
-                .clickable { showFileActions = !showFileActions },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add,
-                contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder",
-                tint = Color(0xFF342B4A),
-                modifier = Modifier.size(29.dp)
-            )
+            }
         }
     }
     }
