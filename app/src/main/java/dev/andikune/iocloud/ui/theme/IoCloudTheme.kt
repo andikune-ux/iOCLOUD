@@ -19,13 +19,13 @@ private val CloudDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFD0C8DD), outline = Color(0xFF625A70)
 )
 private val CloudLightColors = lightColorScheme(
-    primary = Color(0xFF7541C9), onPrimary = Color.White,
-    primaryContainer = Color(0xFFC5A0F4), onPrimaryContainer = Color(0xFF38205E),
-    secondary = Color(0xFF238B68), secondaryContainer = Color(0xFF9DDFC0),
-    tertiary = Color(0xFFC94E83), background = Color(0xFFF5E2F0),
-    surface = Color(0xFFF8EAF4), surfaceVariant = Color(0xFFDCC2F5),
-    onBackground = Color(0xFF302B3A), onSurface = Color(0xFF302B3A),
-    onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
+    primary = Color(0xFF7A62FF), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCCFFF), onPrimaryContainer = Color(0xFF3A2E5C),
+    secondary = Color(0xFF6FD94C), secondaryContainer = Color(0xFFE3FFD6),
+    tertiary = Color(0xFFFF7EB6), background = Color(0xFFEFE9FF),
+    surface = Color(0xFFFFFCFF), surfaceVariant = Color(0xFFE8DEFF),
+    onBackground = Color(0xFF3A2E5C), onSurface = Color(0xFF3A2E5C),
+    onSurfaceVariant = Color(0xFF6B5F8F), outline = Color(0xFFD4C8F0)
 )
 // Rounded geometry keeps default controls soft and pill-like.
 // Light pastel mode is the default visual direction for the redesign.

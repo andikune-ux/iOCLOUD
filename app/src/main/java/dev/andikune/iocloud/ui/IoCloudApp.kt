@@ -45,6 +45,7 @@ import dev.andikune.iocloud.data.telegram.TelegramEngine
 import dev.andikune.iocloud.data.telegram.TelegramConnectionService
 import dev.andikune.iocloud.data.storage.TrashCleanupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
+import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.screens.FilesScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.IOGalleryScreen
@@ -167,8 +168,9 @@ fun IoCloudApp() {
                     bottomBar = {
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                                .shadow(14.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)),
-                            containerColor = Color(0xFFFFFCFF),
+                                .claySurface(Color(0xFFFFFCFF), RoundedCornerShape(30.dp), 10.dp)
+                                .clip(RoundedCornerShape(30.dp)),
+                            containerColor = Color.Transparent,
                             tonalElevation = 0.dp
                         ) {
                             destinations.forEach { destination ->
@@ -209,7 +211,7 @@ fun IoCloudApp() {
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = Color(0xFFE9DFFF)
+                                        indicatorColor = Color(0xFFFFD6E7)
                                     )
                                 )
                             }
