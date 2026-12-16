@@ -12,12 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
@@ -179,34 +173,10 @@ fun IoCloudApp() {
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
-                                // Bingkai luar tetap terlihat, tetapi tanpa panel putih di belakang tombol.
-                                .shadow(9.dp, RoundedCornerShape(30.dp), clip = false)
-                                .drawWithCache {
-                                    val frameShape = RoundedCornerShape(30.dp)
-                                    val radius = 30.dp.toPx()
-                                    val stroke = 3.dp.toPx()
-                                    val topBevel = Brush.linearGradient(
-                                        colors = listOf(Color(0xFFFFFFFF).copy(alpha = 0.88f), Color(0xFFB7AFC8).copy(alpha = 0.52f)),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(size.width, size.height)
-                                    )
-                                    onDrawBehind {
-                                        drawRoundRect(
-                                            brush = topBevel,
-                                            topLeft = Offset(stroke / 2f, stroke / 2f),
-                                            size = Size(size.width - stroke, size.height - stroke),
-                                            cornerRadius = CornerRadius(radius),
-                                            style = Stroke(width = stroke)
-                                        )
-                                        drawRoundRect(
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            topLeft = Offset(stroke * 0.75f, stroke * 0.75f),
-                                            size = Size(size.width - stroke * 1.5f, size.height - stroke * 1.5f),
-                                            cornerRadius = CornerRadius(radius),
-                                            style = Stroke(width = 1.dp.toPx())
-                                        )
-                                    }
-                                },
+                                // Badan clay 3D bingkai dipulihkan; warna alas disamakan dengan latar halaman
+                                // agar panel putih tambahan tidak terlihat sebagai lapisan terpisah.
+                                .claySurface(Color(0xFFF7F5FB), RoundedCornerShape(30.dp), 10.dp)
+                                .clip(RoundedCornerShape(30.dp)),
                             containerColor = Color.Transparent,
                             tonalElevation = 0.dp,
                             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
