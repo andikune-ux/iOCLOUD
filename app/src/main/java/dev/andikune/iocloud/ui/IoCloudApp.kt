@@ -2,6 +2,12 @@ package dev.andikune.iocloud.ui
 
 import dev.andikune.iocloud.ui.components.clayButton
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,8 +24,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -168,53 +172,73 @@ fun IoCloudApp() {
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         NavigationBar(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .claySurface(Color(0xFFFFFFFF), RoundedCornerShape(30.dp), 10.dp)
                                 .clip(RoundedCornerShape(30.dp)),
                             containerColor = Color.Transparent,
-                            tonalElevation = 0.dp
+                            tonalElevation = 0.dp,
+                            windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
                         ) {
-                            destinations.forEach { destination ->
-                                val selected = currentRoute == destination.route ||
-                                    (destination.route == "files" && currentRoute?.startsWith("files/") == true)
-                                NavigationBarItem(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
-                                    selected = selected,
-                                    onClick = {
-                                        if (destination.route == "iogallery") {
-                                            navController.navigate("iogallery") {
-                                                popUpTo("iogallery") { inclusive = false; saveState = false }
-                                                launchSingleTop = true
-                                                restoreState = false
-                                            }
-                                        } else {
-                                            navController.navigate(destination.route) {
-                                                popUpTo("iogallery") {
-                                                    inclusive = false
-                                                    saveState = false
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                destinations.forEach { destination ->
+                                    val selected = currentRoute == destination.route ||
+                                        (destination.route == "files" && currentRoute?.startsWith("files/") == true)
+                                    val clayColor = when (destination.route) {
+                                        "iogallery" -> Color(0xFFF5B8D0)
+                                        "home" -> Color(0xFFF5D77A)
+                                        "files" -> Color(0xFFB8A6FF)
+                                        "transfer" -> Color(0xFF9EC9F0)
+                                        else -> Color(0xFF7DD4A8)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(vertical = if (selected) 0.dp else 3.dp)
+                                            .clayButton(
+                                                baseColor = if (selected) clayColor else Color(0xFFF4F1F8),
+                                                shape = RoundedCornerShape(19.dp),
+                                                elevation = if (selected) 12.dp else 3.dp
+                                            )
+                                            .clip(RoundedCornerShape(19.dp))
+                                            .clickable {
+                                                navController.navigate(destination.route) {
+                                                    popUpTo("iogallery") {
+                                                        inclusive = false
+                                                        saveState = false
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = false
                                                 }
-                                                launchSingleTop = true
-                                                restoreState = false
                                             }
-                                        }
-                                    },
-                                    icon = { Icon(destination.icon, contentDescription = destination.label) },
-                                    label = {
+                                            .padding(horizontal = 1.dp, vertical = if (selected) 7.dp else 5.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            destination.icon,
+                                            contentDescription = destination.label,
+                                            tint = if (selected) Color(0xFF342B4A) else Color(0xFF777184),
+                                            modifier = Modifier.size(if (selected) 23.dp else 21.dp)
+                                        )
                                         androidx.compose.material3.Text(
                                             text = destination.label,
                                             fontSize = 9.sp,
-                                            lineHeight = 10.sp,
-                                            letterSpacing = (-0.2).sp,
+                                            lineHeight = 11.sp,
+                                            letterSpacing = (-0.25).sp,
+                                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold
+                                                else androidx.compose.ui.text.font.FontWeight.Medium,
+                                            color = if (selected) Color(0xFF342B4A) else Color(0xFF777184),
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Clip
                                         )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = Color.Transparent
-                                    )
-                                )
+                                    }
+                                }
                             }
                         }
                     }
