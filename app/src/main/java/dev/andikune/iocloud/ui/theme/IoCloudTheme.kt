@@ -19,11 +19,11 @@ private val CloudDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFD0C8DD), outline = Color(0xFF625A70)
 )
 private val CloudLightColors = lightColorScheme(
-    primary = Color(0xFF8065B7), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE9DFFF), onPrimaryContainer = Color(0xFF49366F),
-    secondary = Color(0xFF5B9D83), secondaryContainer = Color(0xFFDDF5E9),
-    tertiary = Color(0xFFD58DAE), background = Color(0xFFF8F5FF),
-    surface = Color(0xFFFFFDFF), surfaceVariant = Color(0xFFF0EAF9),
+    primary = Color(0xFF7950D8), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCCBFF), onPrimaryContainer = Color(0xFF49366F),
+    secondary = Color(0xFF399D79), secondaryContainer = Color(0xFFC9F4DF),
+    tertiary = Color(0xFFD95F9A), background = Color(0xFFFFF7FF),
+    surface = Color(0xFFFFFDFF), surfaceVariant = Color(0xFFEDE3FF),
     onBackground = Color(0xFF302B3A), onSurface = Color(0xFF302B3A),
     onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
 )
