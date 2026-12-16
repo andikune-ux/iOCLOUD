@@ -322,7 +322,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                     placeholder = { Text("Cari file", style = MaterialTheme.typography.bodySmall) },
                     shape = RoundedCornerShape(16.dp)
                 )
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clayButton(
@@ -331,37 +331,53 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                             elevation = 5.dp
                         )
                         .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        if (telegram.isSyncingFiles) Icons.Outlined.Sync else Icons.Outlined.CloudDone,
-                        contentDescription = null,
-                        tint = Color(0xFF66558C),
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = if (telegram.isSyncingFiles) {
-                            telegram.syncMessage
-                        } else if (telegram.channelConnected) {
-                            "Pemeriksaan channel selesai. ${telegram.channelFiles.size} file terindeks."
-                        } else {
-                            "Channel penyimpanan belum terhubung."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF51466A)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            if (showTrash) "Sampah" else "Ruang penyimpanan",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color(0xFF51466A)
+                        )
+                        val storedFileCount = telegram.channelFiles.count { file ->
+                            if (showTrash) file.deletedAt != null else file.deletedAt == null
+                        }
+                        Text(
+                            "$storedFileCount file",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF66558C)
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            if (telegram.isSyncingFiles) Icons.Outlined.Sync else Icons.Outlined.CloudDone,
+                            contentDescription = null,
+                            tint = Color(0xFF66558C),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = when {
+                                !telegram.channelConnected -> "Channel penyimpanan belum terhubung."
+                                telegram.isSyncingFiles && telegram.syncMessage.isNotBlank() -> telegram.syncMessage
+                                telegram.syncProcessedMessages > 0 -> {
+                                    "Pemeriksaan selesai: ${telegram.syncProcessedMessages} pesan diperiksa · ${telegram.channelFiles.size} file terindeks."
+                                }
+                                telegram.syncMessage.isNotBlank() -> telegram.syncMessage
+                                else -> "Menunggu pemeriksaan channel."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF51466A)
+                        )
+                    }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (showTrash) "Sampah" else "Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
-            Text(visibleFiles.size.toString() + " file", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if ((telegram.isSyncingFiles || (telegram.channelConnected && telegram.syncMessage.isNotBlank())) &&
-            !telegram.syncMessage.startsWith("Pemindaian awal selesai.", ignoreCase = true)
-        ) {
-            Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!telegram.channelConnected) {
             EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.")
