@@ -452,7 +452,7 @@ private fun InternalStorageBrowser() {
                     } else {
                         legacyPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
                     }
-                }) { Text("Berikan izin") }
+                }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Berikan izin") }
             }
         }
         return
@@ -880,7 +880,7 @@ private fun PermissionPrompt(onGrant: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = onGrant) { Text("Izinkan akses") }
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = onGrant, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Izinkan akses") }
             }
         }
     }
@@ -892,7 +892,7 @@ private fun EmptyGallery(onRefresh: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Belum ada foto atau video", style = MaterialTheme.typography.titleMedium)
-            Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = onRefresh) {
+            Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = onRefresh, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
                 Spacer(Modifier.size(6.dp))
                 Text("Muat ulang")
