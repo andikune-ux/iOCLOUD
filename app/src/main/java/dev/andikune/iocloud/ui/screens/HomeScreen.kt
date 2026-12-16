@@ -265,36 +265,45 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF174A83))
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Auto Backup iOGaleri", style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = onOpenSettings) { Text("Kelola") }
-                    }
-                    Text(backupStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Auto Backup iOGaleri",
+                        fontSize = 12.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        maxLines = 1
+                    )
+                    Text(
+                        backupStatus,
+                        fontSize = 9.sp,
+                        color = androidx.compose.ui.graphics.Color(0xFFDCEBFA),
+                        maxLines = 1
+                    )
                     if (autoBackupCurrent != null) {
                         val mediaLabel = if (autoBackupCurrent?.sourceId?.startsWith("video:") == true) "Video" else "Foto"
                         Text(
                             if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
                             else "$mediaLabel · " + if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file untuk dicadangkan",
-                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 8.sp,
+                            color = androidx.compose.ui.graphics.Color.White,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         "Antrean $pending · Berhasil $completed · Gagal $failed · Manual ${TelegramEngine.activeManualTransferCount()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 9.sp,
+                        color = androidx.compose.ui.graphics.Color(0xFFDCEBFA),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
