@@ -324,8 +324,8 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             if (recentFiles.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF0E9FF))
                 , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -402,8 +402,8 @@ private fun RecentUploadTile(
     Card(
         onClick = onClick,
         modifier = modifier.then(Modifier.aspectRatio(1f)),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF2ECFF))
     , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Box(
             modifier = Modifier.fillMaxSize(),

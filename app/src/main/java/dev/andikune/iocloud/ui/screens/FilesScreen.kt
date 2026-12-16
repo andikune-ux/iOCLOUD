@@ -391,7 +391,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 
 @Composable
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEDF5FF)), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
@@ -434,8 +434,8 @@ private fun FileRow(
     }
     Card(
         Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFDCEBFF) else Color(0xFFFCFDFF))
     , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {

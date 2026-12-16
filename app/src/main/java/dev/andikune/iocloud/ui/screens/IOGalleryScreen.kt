@@ -809,8 +809,8 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFEAF9F1))
     , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             MediaGridThumbnail(
@@ -836,7 +836,7 @@ private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
 @Composable
 private fun PermissionPrompt(onGrant: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF0FBF5)), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

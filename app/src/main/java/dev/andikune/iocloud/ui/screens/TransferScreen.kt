@@ -115,8 +115,8 @@ fun TransferScreen(developerModeEnabled: Boolean) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E7))
         , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -131,9 +131,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFFFE8D9), Modifier.weight(1f))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFEAEA), Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
+                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFF0E3), Modifier.weight(1f))
                 }
                 if (uploading || hasUploadStatus) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
@@ -324,7 +324,7 @@ private fun TransferTypeCard(
     val rotation by transition.animateFloat(0f, 360f,
         infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
         label = "$title-border-rotation")
-    Card(modifier = modifier, shape = RoundedCornerShape(15.dp),
+    Card(modifier = modifier, shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = backgroundColor), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Box {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
