@@ -26,6 +26,7 @@ private val CloudLightColors = lightColorScheme(
     onBackground = Color(0xFF302B3A), onSurface = Color(0xFF302B3A),
     onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
 )
+// Rounded geometry keeps default controls soft and pill-like.
 private val ClayShapes = Shapes(
     small = RoundedCornerShape(50.dp),
     medium = RoundedCornerShape(22.dp),
