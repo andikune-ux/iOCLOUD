@@ -506,7 +506,7 @@ private fun InternalStorageBrowser() {
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 0.dp, top = 4.dp, end = 0.dp, bottom = 104.dp)
             ) {
                 lazyItems(entries, key = { it.file.absolutePath }) { entry ->
                     Row(
@@ -694,7 +694,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                             columns = GridCells.Fixed(3),
                             state = gridState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 104.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -728,7 +728,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(3),
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 104.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -746,7 +746,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 104.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
