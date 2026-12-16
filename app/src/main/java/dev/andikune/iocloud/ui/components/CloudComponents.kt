@@ -1,7 +1,7 @@
 package dev.andikune.iocloud.ui.components
 
+import android.graphics.Paint
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,19 +13,25 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.min
 
 @Composable
 fun SectionTitle(title: String, subtitle: String? = null) {
@@ -36,74 +42,85 @@ fun SectionTitle(title: String, subtitle: String? = null) {
 }
 
 /**
- * Claymorphism material recipe:
- * 1) hue-tinted outer shadow makes the object float,
- * 2) a vertical light-to-dark body gradient gives it rounded volume,
- * 3) top specular highlight and lower inset shade sculpt the surface.
- *
- * The content is drawn between the base material and the subtle bevel overlays,
- * so text and thumbnails remain readable.
+ * Clay material adapted from native Jetpack Compose clay implementations:
+ * Skia's rounded-rect shadow gives the card a coloured floating cast shadow;
+ * stacked translucent edge strokes create the soft inner light and lower shade.
  */
+@Composable
 fun Modifier.claySurface(
     baseColor: Color,
     shape: Shape = RoundedCornerShape(30.dp),
     elevation: Dp = 15.dp
 ): Modifier {
-    val topColor = Color(
-        red = (baseColor.red + (1f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
-        green = (baseColor.green + (1f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
-        blue = (baseColor.blue + (1f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
-        alpha = baseColor.alpha
-    )
-    val bottomColor = Color(
-        red = (baseColor.red * 0.88f).coerceIn(0f, 1f),
-        green = (baseColor.green * 0.88f).coerceIn(0f, 1f),
-        blue = (baseColor.blue * 0.88f).coerceIn(0f, 1f),
-        alpha = baseColor.alpha
-    )
-    val shadowColor = Color(
-        red = (baseColor.red * 0.58f).coerceIn(0f, 1f),
-        green = (baseColor.green * 0.58f).coerceIn(0f, 1f),
-        blue = (baseColor.blue * 0.58f).coerceIn(0f, 1f),
-        alpha = 0.34f
-    )
+    val darkMode = isSystemInDarkTheme()
+    val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
+    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF493B67), 0.30f)
+    val upper = if (darkMode) lerp(fill, Color.White, 0.14f) else lerp(fill, Color.White, 0.30f)
+    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.58f) else lerp(fill, Color(0xFF6C568E), 0.48f).copy(alpha = 0.38f)
+    val innerHi = Color.White.copy(alpha = if (darkMode) 0.28f else 0.88f)
+    val innerLo = (if (darkMode) Color.Black else shadowInk).copy(alpha = if (darkMode) 0.48f else 0.34f)
+    val shapeKey = remember(shape) { shape }
+
     return this
-        .shadow(elevation, shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor)
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(topColor, baseColor, bottomColor)))
-        .drawWithContent {
-            drawContent()
-            val radius = CornerRadius(30.dp.toPx())
-            // Bright upper bevel: the surface catches light from above.
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.055f), Color.Transparent),
-                    startY = 0f,
-                    endY = size.height * 0.38f
-                ),
-                cornerRadius = radius
+        .drawWithCache {
+            val w = size.width
+            val h = size.height
+            val r = 30.dp.toPx().coerceAtMost(min(w, h) / 2f)
+            val dp = density
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fill.toArgb()
+                setShadowLayer(
+                    elevation.toPx() * 1.65f,
+                    elevation.toPx() * 0.52f,
+                    elevation.toPx() * 0.72f,
+                    shadowInk.toArgb()
+                )
+            }
+            val k = 2f * w * h / (w * w + h * h).coerceAtLeast(1f)
+            val lightEnd = Offset(h * k, w * k)
+            val edges = Brush.linearGradient(
+                0f to innerHi,
+                0.42f to innerHi.copy(alpha = 0f),
+                0.58f to innerLo.copy(alpha = 0f),
+                1f to innerLo,
+                start = Offset.Zero,
+                end = lightEnd
             )
-            // Dark lower bevel: this is the inset depth missing from a flat Material card.
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, shadowColor.copy(alpha = 0.025f), shadowColor.copy(alpha = 0.20f)),
-                    startY = size.height * 0.56f,
-                    endY = size.height
-                ),
-                cornerRadius = radius
+            val face = Brush.linearGradient(
+                0f to Color.White.copy(alpha = if (darkMode) 0.10f else 0.30f),
+                0.52f to Color.Transparent,
+                start = Offset.Zero,
+                end = Offset(w * 0.72f, h * 0.92f)
             )
-            // Thin molded rim makes the highlight visible without a hard border.
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.72f), bottomColor.copy(alpha = 0.52f))
-                ),
-                cornerRadius = radius,
-                style = Stroke(width = 1.15.dp.toPx())
-            )
+            val innerWidths = floatArrayOf(2.5f, 0.86f, 7f, 0.42f, 14f, 0.22f, 23f, 0.11f)
+            onDrawBehind {
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawRoundRect(0f, 0f, w, h, r, r, shadowPaint)
+                }
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(upper, fill, lower), start = Offset.Zero, end = Offset(w * 0.65f, h)),
+                    cornerRadius = CornerRadius(r)
+                )
+                drawRoundRect(face, cornerRadius = CornerRadius(r))
+                var i = 0
+                while (i < innerWidths.size) {
+                    val stroke = (innerWidths[i] * dp).coerceAtMost(min(w, h) / 3f)
+                    val half = stroke / 2f
+                    drawRoundRect(
+                        brush = edges,
+                        topLeft = Offset(half, half),
+                        size = Size(w - stroke, h - stroke),
+                        cornerRadius = CornerRadius((r - half).coerceAtLeast(0f)),
+                        alpha = innerWidths[i + 1],
+                        style = Stroke(stroke)
+                    )
+                    i += 2
+                }
+            }
         }
+        .clip(shapeKey)
 }
 
-/** Soft pastel scene with softly lit, floating clay bubbles behind the content. */
 @Composable
 fun Modifier.clayBackdrop(tint: Color): Modifier {
     val dark = isSystemInDarkTheme()
