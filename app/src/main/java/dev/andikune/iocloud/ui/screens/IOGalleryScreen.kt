@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.clayBackdrop
 import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.clayPress
@@ -439,7 +440,7 @@ private fun InternalStorageBrowser() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Button(onClick = {
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val intent = Intent(
                             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -464,7 +465,7 @@ private fun InternalStorageBrowser() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (currentFile.canonicalPath != root.canonicalPath) {
-                IconButton(onClick = {
+                IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick = {
                     currentDirectory = currentFile.parentFile?.absolutePath ?: root.absolutePath
                 }) {
                     Icon(Icons.Outlined.ArrowBack, contentDescription = "Kembali ke folder sebelumnya")
@@ -485,7 +486,7 @@ private fun InternalStorageBrowser() {
                     maxLines = 1
                 )
             }
-            IconButton(onClick = { refreshToken++ }) {
+            IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { refreshToken++ }) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Muat ulang folder")
             }
         }
@@ -653,7 +654,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                 val selected = selectedTab == index
                 val tabShape = RoundedCornerShape(20.dp)
                 Tab(
-                    modifier = Modifier
+                    modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF))
                         .weight(1f)
                         .claySurface(
                             baseColor = galleryTabColors[index],
@@ -879,7 +880,7 @@ private fun PermissionPrompt(onGrant: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = onGrant) { Text("Izinkan akses") }
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = onGrant) { Text("Izinkan akses") }
             }
         }
     }
@@ -891,7 +892,7 @@ private fun EmptyGallery(onRefresh: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Belum ada foto atau video", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onRefresh) {
+            Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick = onRefresh) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
                 Spacer(Modifier.size(6.dp))
                 Text("Muat ulang")
