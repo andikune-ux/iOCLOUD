@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -322,7 +323,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(onClick = onOpenFiles, shape = RoundedCornerShape(50.dp)) { Text("Lihat semua") }
+                Button(onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFF7A6B), contentColor = androidx.compose.ui.graphics.Color.White)) { Text("Lihat semua") }
             }
             if (recentFiles.isEmpty()) {
                 Card(
