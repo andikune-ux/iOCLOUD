@@ -177,7 +177,7 @@ private fun SyncStage(
     ) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
             Surface(
-                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f).claySurface(Color(0xFFF4EFFF), CircleShape, 11.dp),
+                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f).claySurface(Color(0xFFE7D6FF), CircleShape, 11.dp),
                 shape = CircleShape,
                 color = Color.Transparent,
                 shadowElevation = 0.dp
