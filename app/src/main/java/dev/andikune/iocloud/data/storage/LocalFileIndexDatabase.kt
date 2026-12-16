@@ -258,7 +258,12 @@ internal class LocalFileIndexDatabase(context: Context) :
                     SQLiteDatabase.OPEN_READWRITE
                 )
                 try {
-                    source.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                    val checkpointed = source.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                        cursor.moveToFirst() &&
+                            cursor.getInt(0) == 0 &&
+                            cursor.getInt(2) >= cursor.getInt(1)
+                    }
+                    check(checkpointed) { "Database indeks masih memiliki transaksi yang belum aman dipindahkan." }
                 } finally {
                     source.close()
                 }
