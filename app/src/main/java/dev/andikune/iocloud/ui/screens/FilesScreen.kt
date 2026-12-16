@@ -335,6 +335,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         if (showFileActions) {
             if (!showTrash) {
                 ExtendedFloatingActionButton(
+                    modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)),
                     text = { Text("Upload file") },
                     icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
                     onClick = {
@@ -344,8 +345,8 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                             uploadPicker.launch(arrayOf("*/*"))
                         }
                     },
-                    containerColor = if (telegram.channelConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (telegram.channelConnected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = Color.Transparent,
+                    contentColor = Color(0xFF2E2A3F)
                 )
             }
         }
