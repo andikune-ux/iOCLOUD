@@ -58,14 +58,15 @@ fun SectionTitle(title: String, subtitle: String? = null) {
 fun Modifier.claySurface(
     baseColor: Color,
     shape: Shape = RoundedCornerShape(28.dp),
-    elevation: Dp = 15.dp
+    elevation: Dp = 15.dp,
+    shadowColor: Color = Color(0xFF6446C8)
 ): Modifier {
     val darkMode = isSystemInDarkTheme()
     val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
     val upper = if (darkMode) lerp(fill, Color.White, 0.16f) else lerp(fill, Color.White, 0.24f)
-    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF463078), 0.18f)
+    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, shadowColor, 0.18f)
     val castShadow = if (darkMode) Color.Black.copy(alpha = 0.58f)
-        else Color(0xFF6446C8).copy(alpha = 0.24f)
+        else shadowColor.copy(alpha = 0.35f)
     val shapeKey = remember(shape) { shape }
 
     return this
