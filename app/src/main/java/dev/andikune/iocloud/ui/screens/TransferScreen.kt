@@ -84,8 +84,6 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     }
     val uploading = telegram.isUploadingFile
     val downloading = telegram.isDownloadingFile
-    val hasUploadStatus = telegram.uploadMessage.isNotBlank()
-    val hasDownloadStatus = telegram.downloadMessage.isNotBlank()
     val activeCount = (if (uploading) 1 else 0) + (if (downloading) 1 else 0)
     var selectionMode by remember { mutableStateOf(false) }
     var selectedHistoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -137,12 +135,12 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
                         Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFFF18DBB), Modifier.weight(1f))
                 }
-                if (uploading || hasUploadStatus) {
+                if (uploading) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
                         Color(0xFF9EC9F0), activeUpload?.speedBytesPerSecond ?: 0L, activeUpload?.etaSeconds,
                         activeUpload?.transferredBytes ?: 0L, activeUpload?.totalBytes ?: 0L, activeUploads.size)
                 }
-                if (downloading || hasDownloadStatus) {
+                if (downloading) {
                     TransferActivity(telegram.downloadFileName.ifBlank { "Download" }, telegram.downloadMessage.ifBlank { "Menyiapkan download…" },
                         telegram.downloadProgress, downloading, Color(0xFFD94343), telegram.downloadSpeedBytesPerSecond,
                         telegram.downloadEtaSeconds, telegram.downloadDownloadedBytes, telegram.downloadTotalBytes, if (downloading) 1 else 0)
