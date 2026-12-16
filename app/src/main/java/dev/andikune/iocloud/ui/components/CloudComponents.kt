@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,14 +62,15 @@ fun Modifier.claySurface(
 ): Modifier {
     val darkMode = isSystemInDarkTheme()
     val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
-    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF493B67), 0.30f)
-    val upper = if (darkMode) lerp(fill, Color.White, 0.14f) else lerp(fill, Color.White, 0.30f)
-    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.58f) else lerp(fill, Color(0xFF6C568E), 0.48f).copy(alpha = 0.38f)
-    val innerHi = Color.White.copy(alpha = if (darkMode) 0.28f else 0.88f)
-    val innerLo = (if (darkMode) Color.Black else shadowInk).copy(alpha = if (darkMode) 0.48f else 0.34f)
+    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF493B67), 0.38f)
+    val upper = if (darkMode) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.White, 0.48f)
+    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.62f) else lerp(fill, Color(0xFF69518F), 0.58f).copy(alpha = 0.48f)
+    val innerHi = Color.White.copy(alpha = if (darkMode) 0.34f else 0.98f)
+    val innerLo = (if (darkMode) Color.Black else shadowInk).copy(alpha = if (darkMode) 0.54f else 0.46f)
     val shapeKey = remember(shape) { shape }
 
     return this
+        .shadow(elevation * 1.35f, shapeKey, clip = false)
         .drawWithCache {
             val w = size.width
             val h = size.height
@@ -78,8 +80,8 @@ fun Modifier.claySurface(
                 color = fill.toArgb()
                 setShadowLayer(
                     elevation.toPx() * 1.65f,
-                    elevation.toPx() * 0.52f,
-                    elevation.toPx() * 0.72f,
+                    elevation.toPx() * 0.62f,
+                    elevation.toPx() * 0.88f,
                     shadowInk.toArgb()
                 )
             }
@@ -94,12 +96,14 @@ fun Modifier.claySurface(
                 end = lightEnd
             )
             val face = Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (darkMode) 0.10f else 0.30f),
-                0.52f to Color.Transparent,
+                0f to Color.White.copy(alpha = if (darkMode) 0.16f else 0.52f),
+                0.34f to Color.White.copy(alpha = if (darkMode) 0.06f else 0.16f),
+                0.58f to Color.Transparent,
+                1f to Color.Black.copy(alpha = if (darkMode) 0.10f else 0.07f),
                 start = Offset.Zero,
                 end = Offset(w * 0.72f, h * 0.92f)
             )
-            val innerWidths = floatArrayOf(2.5f, 0.86f, 7f, 0.42f, 14f, 0.22f, 23f, 0.11f)
+            val innerWidths = floatArrayOf(2.5f, 1.0f, 5f, 0.62f, 10f, 0.34f, 17f, 0.18f, 24f, 0.10f)
             onDrawBehind {
                 drawIntoCanvas { canvas ->
                     canvas.nativeCanvas.drawRoundRect(0f, 0f, w, h, r, r, shadowPaint)
@@ -125,7 +129,6 @@ fun Modifier.claySurface(
                 }
             }
         }
-        .clip(shapeKey)
 }
 
 /**
@@ -155,9 +158,9 @@ fun Modifier.clayPress(onClick: () -> Unit): Modifier {
 @Composable
 fun Modifier.clayBackdrop(tint: Color): Modifier {
     val dark = isSystemInDarkTheme()
-    val top = if (dark) Color(0xFF292634) else Color(0xFFFDFBFF)
-    val bottom = if (dark) Color(0xFF211F2B) else Color(0xFFF5F1FC)
-    val bubbleColor = if (dark) tint.copy(alpha = 0.22f) else tint.copy(alpha = 0.68f)
+    val top = if (dark) Color(0xFF292634) else Color(0xFFFFFAFF)
+    val bottom = if (dark) Color(0xFF211F2B) else Color(0xFFF1E9FF)
+    val bubbleColor = if (dark) tint.copy(alpha = 0.26f) else tint.copy(alpha = 0.82f)
     return this.background(Brush.verticalGradient(listOf(top, bubbleColor, bottom))).drawBehind {
         if (size.width > 0f && size.height > 0f) {
             val radius = size.minDimension * 0.17f
@@ -167,7 +170,7 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                 Offset(size.width * 0.91f, size.height * 0.90f) to radius * 0.48f
             )
             bubbles.forEach { (center, r) ->
-                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else Color(0xFF9582B7).copy(alpha = 0.15f)
+                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else Color(0xFF8870B8).copy(alpha = 0.24f)
                 drawCircle(shadow, r * 1.04f, center + Offset(r * 0.05f, r * 0.16f))
                 drawCircle(
                     brush = Brush.radialGradient(
