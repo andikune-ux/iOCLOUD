@@ -283,13 +283,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         "Auto Backup iOGaleri",
                         fontSize = 12.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B6580),
                         maxLines = 1
                     )
                     Text(
                         backupStatus,
                         fontSize = 9.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B6580),
                         maxLines = 1
                     )
                     if (autoBackupCurrent != null) {
@@ -298,7 +298,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                             if (transfer != null) "$mediaLabel · ${transfer.fileName} · ${transfer.progress}%"
                             else "$mediaLabel · " + if (TelegramEngine.activeManualTransferCount() > 0) "Menunggu transfer manual" else "Menyiapkan file untuk dicadangkan",
                             fontSize = 8.sp,
-                            color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
+                            color = androidx.compose.ui.graphics.Color(0xFF6B6580),
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -307,7 +307,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     Text(
                         "Antrean $pending · Berhasil $completed · Gagal $failed · Manual ${TelegramEngine.activeManualTransferCount()}",
                         fontSize = 9.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFF6B5F8F),
+                        color = androidx.compose.ui.graphics.Color(0xFF6B6580),
                         maxLines = 1,
                         softWrap = false,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -323,7 +323,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFF7A6B), contentColor = androidx.compose.ui.graphics.Color.White)) { Text("Lihat semua") }
+                Button(onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFF7A6B), contentColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF))) { Text("Lihat semua") }
             }
             if (recentFiles.isEmpty()) {
                 Card(
