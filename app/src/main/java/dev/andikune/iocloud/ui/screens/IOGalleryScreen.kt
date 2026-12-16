@@ -637,17 +637,42 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     }
     val gridState = rememberLazyGridState()
 
-    Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFF7DD4A8))) {
-        TabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color(0xFF7DD4A8), indicator = {}, divider = {}) {
+    Column(Modifier.fillMaxSize().clayBackdrop(Color(0xFF7DD4A8))) {
+        // Tiga navigasi memakai palet pastel iOGaleri, masing-masing berupa tombol clay timbul.
+        val galleryTabColors = listOf(
+            Color(0xFFB8A6FF), // lavender — Semua
+            Color(0xFFFFB59E), // peach — Folder
+            Color(0xFF9EC9F0)  // baby blue — File
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
+                val selected = selectedTab == index
+                val tabShape = RoundedCornerShape(20.dp)
                 Tab(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp).clip(RoundedCornerShape(50.dp)).background(if (selectedTab == index) androidx.compose.ui.graphics.Color(0xFFB8A6FF) else androidx.compose.ui.graphics.Color.Transparent),
-                    selected = selectedTab == index,
+                    modifier = Modifier
+                        .weight(1f)
+                        .claySurface(
+                            baseColor = galleryTabColors[index],
+                            shape = tabShape,
+                            elevation = if (selected) 11.dp else 6.dp
+                        ),
+                    selected = selected,
                     onClick = {
                         selectedTab = index
                         selectedFolderKey = null
                     },
-                    text = { Text(label, fontSize = 12.sp, fontWeight = if (selectedTab == index) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal) }
+                    text = {
+                        Text(
+                            label,
+                            color = Color(0xFF2E2A3F),
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                        )
+                    }
                 )
             }
         }
