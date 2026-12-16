@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
+import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 
 import androidx.activity.compose.BackHandler
@@ -114,10 +115,10 @@ fun TransferScreen(developerModeEnabled: Boolean) {
         val activeUpload = activeUploads.firstOrNull()
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E7))
-        , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE2D2), RoundedCornerShape(30.dp)),
+            shape = RoundedCornerShape(30.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -184,10 +185,10 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             } else {
                 telegram.transferHistory.forEach { item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+                        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE9DD), RoundedCornerShape(24.dp)),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                         val linkedFile = item.cloudFileId?.let { id -> telegram.channelFiles.firstOrNull { it.id == id } }
                         LaunchedEffect(linkedFile?.id, linkedFile?.thumbnailFileId) {
                             linkedFile?.takeIf { it.thumbnailFileId != null }?.let { TelegramEngine.requestThumbnail(it.id) }
@@ -324,8 +325,8 @@ private fun TransferTypeCard(
     val rotation by transition.animateFloat(0f, 360f,
         infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
         label = "$title-border-rotation")
-    Card(modifier = modifier, shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = backgroundColor), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+    Card(modifier = modifier.claySurface(backgroundColor, RoundedCornerShape(26.dp)), shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Box {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

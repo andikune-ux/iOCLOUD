@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
+import dev.andikune.iocloud.ui.components.claySurface
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
@@ -176,10 +177,10 @@ private fun SyncStage(
     ) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
             Surface(
-                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f),
+                modifier = Modifier.size(62.dp).offset(x = if (complete) (-5).dp else 0.dp).alpha(if (active || complete) 1f else 0.28f).claySurface(Color(0xFFE8DFFF), CircleShape, 11.dp),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shadowElevation = 8.dp
+                color = Color.Transparent,
+                shadowElevation = 0.dp
             ) {
                 Box(contentAlignment = Alignment.Center) { icon() }
             }

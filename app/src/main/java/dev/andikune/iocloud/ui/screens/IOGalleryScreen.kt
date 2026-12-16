@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
+import dev.andikune.iocloud.ui.components.claySurface
 
 import android.Manifest
 import android.content.ContentUris
@@ -812,9 +813,10 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFEAF9F1))
-    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+        modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFDDF5E9), RoundedCornerShape(30.dp)),
+        shape = RoundedCornerShape(30.dp),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             MediaGridThumbnail(
                 LocalMediaItem(folder.thumbnailUri, folder.name, if (folder.thumbnailIsVideo) "video/*" else "image/*", 0L, folder.key, folder.name, folder.thumbnailIsVideo),
@@ -839,7 +841,7 @@ private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
 @Composable
 private fun PermissionPrompt(onGrant: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFF0FBF5)), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
+        Card(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFDDF5E9), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

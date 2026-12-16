@@ -1,6 +1,7 @@
 package dev.andikune.iocloud.ui.screens
 
 import dev.andikune.iocloud.ui.components.clayBackdrop
+import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.DeveloperSelectionContainer
 import dev.andikune.iocloud.ui.components.DeveloperSelectableText
 
@@ -391,7 +392,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 
 @Composable
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEDF5FF)), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+    Card(Modifier.fillMaxWidth().claySurface(Color(0xFFDCEBFF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
@@ -433,10 +434,10 @@ private fun FileRow(
         else -> Icons.Outlined.Description
     }
     Card(
-        Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFDCEBFF) else Color(0xFFFCFDFF))
-    , elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+        Modifier.fillMaxWidth().then(if (selectionMode && !inTrash) Modifier.clickable { onSelect(!selected) } else Modifier).claySurface(if (selected) Color(0xFFC8DEFF) else Color(0xFFDCEBFF), RoundedCornerShape(26.dp)),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (selectionMode && !inTrash) {
@@ -538,7 +539,7 @@ fun MediaPreviewDialog(
 ) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0E8FF)), elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)) {
+        Card(modifier = Modifier.claySurface(Color(0xFFE8DFFF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
