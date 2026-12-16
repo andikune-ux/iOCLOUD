@@ -134,9 +134,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, selectedDirection == "UPLOAD", Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f)) { selectTransferDirection("UPLOAD") }
+                        Icons.Outlined.CloudUpload, uploading, selectedDirection == "UPLOAD", Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f)) { selectedDirection = "UPLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, selectedDirection == "DOWNLOAD", Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f)) { selectTransferDirection("DOWNLOAD") }
+                        Icons.Outlined.CloudDownload, downloading, selectedDirection == "DOWNLOAD", Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f)) { selectedDirection = "DOWNLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
                 }
                 if (uploading) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
