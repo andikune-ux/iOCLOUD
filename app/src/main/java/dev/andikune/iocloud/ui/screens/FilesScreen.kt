@@ -352,12 +352,24 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 )
             }
         }
-        FloatingActionButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
-            onClick = { showFileActions = !showFileActions },
-            containerColor = Color.Transparent,
-            contentColor = Color(0xFF2E2A3F)
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clayButton(
+                    baseColor = if (showFileActions) Color(0xFFF5B8D0) else Color(0xFFB8A6FF),
+                    shape = CircleShape,
+                    elevation = 15.dp
+                )
+                .clip(CircleShape)
+                .clickable { showFileActions = !showFileActions },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder")
+            Icon(
+                if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add,
+                contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder",
+                tint = Color(0xFF342B4A),
+                modifier = Modifier.size(29.dp)
+            )
         }
     }
     }
