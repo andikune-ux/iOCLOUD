@@ -425,20 +425,31 @@ private fun RecentUploadTile(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = file.fileName,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(
-                    icon,
-                    contentDescription = file.fileName,
-                    modifier = Modifier.size(34.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+            Surface(
+                modifier = Modifier
+                    .size(54.dp)
+                    .claySurface(homeClayColorForMime(file.mimeType), RoundedCornerShape(17.dp), 8.dp),
+                shape = RoundedCornerShape(17.dp),
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                shadowElevation = 0.dp
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = file.fileName,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(17.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = file.fileName,
+                            modifier = Modifier.size(27.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
         }
     }
@@ -480,20 +491,23 @@ private fun CategoryCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = selectedFile?.fileName,
-                    modifier = Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().height(68.dp).claySurface(homeClayColorForCategory(label), RoundedCornerShape(16.dp), 7.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    shadowElevation = 0.dp
-                ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .claySurface(homeClayColorForCategory(label), RoundedCornerShape(16.dp), 7.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                shadowElevation = 0.dp
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = selectedFile?.fileName,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             icon,
