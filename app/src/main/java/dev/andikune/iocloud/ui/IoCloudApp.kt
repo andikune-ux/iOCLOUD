@@ -172,8 +172,9 @@ fun IoCloudApp() {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
+                        Box(Modifier.fillMaxWidth().height(0.dp)) {
                         NavigationBar(
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().requiredHeight(96.dp).offset(y = (-96).dp)
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                                 // Bingkai clay berongga: badan 3D hanya pada tepi, bagian tengah transparan.
                                 .shadow(9.dp, RoundedCornerShape(30.dp), clip = false)
@@ -299,12 +300,13 @@ fun IoCloudApp() {
                                 }
                             }
                         }
+                        }
                     }
                 ) { innerPadding ->
                     NavHost(
                         navController = navController,
                         startDestination = "iogallery",
-                        modifier = Modifier.padding(innerPadding)
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         composable("iogallery") {
                             IOGalleryScreen(developerModeEnabled = developerModeEnabled)
