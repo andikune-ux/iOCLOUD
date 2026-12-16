@@ -429,7 +429,7 @@ private fun RecentUploadTile(
                 Image(
                     bitmap = bitmap,
                     contentDescription = file.fileName,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
@@ -484,7 +484,7 @@ private fun CategoryCard(
                 Image(
                     bitmap = bitmap,
                     contentDescription = selectedFile?.fileName,
-                    modifier = Modifier.fillMaxWidth().height(68.dp),
+                    modifier = Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
