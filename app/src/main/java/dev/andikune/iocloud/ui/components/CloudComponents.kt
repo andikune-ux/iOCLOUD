@@ -57,16 +57,15 @@ fun SectionTitle(title: String, subtitle: String? = null) {
 @Composable
 fun Modifier.claySurface(
     baseColor: Color,
-    shape: Shape = RoundedCornerShape(30.dp),
+    shape: Shape = RoundedCornerShape(28.dp),
     elevation: Dp = 15.dp
 ): Modifier {
     val darkMode = isSystemInDarkTheme()
     val fill = if (darkMode) lerp(baseColor, Color(0xFF302B3B), 0.62f) else baseColor
-    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color.Black, 0.20f)
-    val upper = if (darkMode) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.White, 0.22f)
-    val shadowInk = if (darkMode) Color.Black.copy(alpha = 0.62f) else lerp(fill, Color.Black, 0.34f).copy(alpha = 0.52f)
-    val innerHi = Color.White.copy(alpha = if (darkMode) 0.34f else 0.98f)
-    val innerLo = (if (darkMode) Color.Black else shadowInk).copy(alpha = if (darkMode) 0.54f else 0.46f)
+    val upper = if (darkMode) lerp(fill, Color.White, 0.16f) else lerp(fill, Color.White, 0.24f)
+    val lower = if (darkMode) Color(0xFF171321) else lerp(fill, Color(0xFF463078), 0.18f)
+    val castShadow = if (darkMode) Color.Black.copy(alpha = 0.58f)
+        else Color(0xFF6446C8).copy(alpha = 0.24f)
     val shapeKey = remember(shape) { shape }
 
     return this
@@ -74,120 +73,76 @@ fun Modifier.claySurface(
         .drawWithCache {
             val w = size.width
             val h = size.height
-            val r = 30.dp.toPx().coerceAtMost(min(w, h) / 2f)
-            val dp = density
+            val radius = 28.dp.toPx().coerceAtMost(min(w, h) / 2f)
+            val edge = 6.dp.toPx()
+            val depth = (elevation.toPx() * 0.34f).coerceIn(4.dp.toPx(), 9.dp.toPx())
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = fill.toArgb()
                 setShadowLayer(
-                    elevation.toPx() * 1.65f,
-                    elevation.toPx() * 0.62f,
-                    elevation.toPx() * 0.88f,
-                    shadowInk.toArgb()
+                    elevation.toPx() * 1.75f,
+                    elevation.toPx() * 0.55f,
+                    elevation.toPx() * 0.90f,
+                    castShadow.toArgb()
                 )
             }
-            val k = 2f * w * h / (w * w + h * h).coerceAtLeast(1f)
-            val lightEnd = Offset(h * k, w * k)
-            val edges = Brush.linearGradient(
-                0f to innerHi,
-                0.42f to innerHi.copy(alpha = 0f),
-                0.58f to innerLo.copy(alpha = 0f),
-                1f to innerLo,
-                start = Offset.Zero,
-                end = lightEnd
+            val topHighlight = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (darkMode) 0.16f else 0.88f),
+                    Color.White.copy(alpha = if (darkMode) 0.04f else 0.18f),
+                    Color.Transparent
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w * 0.72f, h * 0.62f)
             )
-            val face = Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (darkMode) 0.10f else 0.18f),
-                0.34f to Color.White.copy(alpha = if (darkMode) 0.03f else 0.05f),
-                0.58f to Color.Transparent,
-                1f to Color.Black.copy(alpha = if (darkMode) 0.10f else 0.07f),
-                start = Offset.Zero,
-                end = Offset(w * 0.72f, h * 0.92f)
+            val bodyGradient = Brush.verticalGradient(
+                colors = listOf(upper, fill, lerp(fill, lower, 0.18f), lower),
+                startY = 0f,
+                endY = h
             )
-            val innerWidths = floatArrayOf(2.5f, 1.0f, 5f, 0.62f, 10f, 0.34f, 17f, 0.18f, 24f, 0.10f)
             onDrawBehind {
-                // Soft coloured cast shadow underneath the whole clay object.
+                // Coloured cast shadow: the card visibly floats above the lavender canvas.
                 drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawRoundRect(0f, 0f, w, h, r, r, shadowPaint)
+                    canvas.nativeCanvas.drawRoundRect(0f, depth * 0.30f, w, h, radius, radius, shadowPaint)
                 }
-
-                // Darker rounded clay body peeks out below the face, creating real side thickness.
-                val depth = (elevation.toPx() * 0.42f).coerceIn(5.dp.toPx(), 11.dp.toPx())
-                val bodyTop = depth * 0.34f
-                val bodyHeight = (h - bodyTop).coerceAtLeast(0f)
+                // Darker clay body remains visible as a soft lower side wall.
+                drawRoundRect(
+                    brush = bodyGradient,
+                    topLeft = Offset(0f, depth * 0.30f),
+                    size = Size(w, (h - depth * 0.30f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(radius)
+                )
+                // Raised face, with the same dual inset-light / inset-shade construction as the HTML reference.
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(upper, fill, lower, lower),
+                        colors = listOf(upper, fill, lerp(fill, lower, 0.22f)),
                         startY = 0f,
-                        endY = h
-                    ),
-                    topLeft = Offset(0f, bodyTop),
-                    size = Size(w, bodyHeight),
-                    cornerRadius = CornerRadius(r)
-                )
-
-                // Raised face: bright top, saturated middle and shaded lower bevel.
-                val faceHeight = (h - depth).coerceAtLeast(0f)
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            upper,
-                            fill,
-                            lerp(fill, lower, 0.22f),
-                            lower.copy(alpha = 0.88f)
-                        ),
-                        startY = 0f,
-                        endY = faceHeight.coerceAtLeast(1f)
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, faceHeight),
-                    cornerRadius = CornerRadius(r)
-                )
-                drawRoundRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (darkMode) 0.08f else 0.18f),
-                            Color.White.copy(alpha = if (darkMode) 0.02f else 0.06f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.22f, h * 0.08f),
-                        radius = maxOf(w, h) * 0.88f
+                        endY = (h - depth).coerceAtLeast(1f)
                     ),
                     topLeft = Offset.Zero,
-                    size = Size(w, faceHeight),
-                    cornerRadius = CornerRadius(r)
-                )
-                drawRoundRect(face, topLeft = Offset.Zero, size = Size(w, faceHeight), cornerRadius = CornerRadius(r))
-
-                // A broad top-left highlight and a distinct lower inner bevel make the volume readable.
-                drawRoundRect(
-                    color = Color.White.copy(alpha = if (darkMode) 0.12f else 0.28f),
-                    topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
-                    size = Size(w - 4.dp.toPx(), (faceHeight - 4.dp.toPx()).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius((r - 2.dp.toPx()).coerceAtLeast(0f)),
-                    style = Stroke(width = 1.6.dp.toPx())
+                    size = Size(w, (h - depth).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(radius)
                 )
                 drawRoundRect(
-                    color = lower.copy(alpha = if (darkMode) 0.42f else 0.38f),
-                    topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
-                    size = Size(w - 8.dp.toPx(), (faceHeight - 8.dp.toPx()).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius((r - 4.dp.toPx()).coerceAtLeast(0f)),
-                    style = Stroke(width = 3.2.dp.toPx())
+                    brush = topHighlight,
+                    topLeft = Offset.Zero,
+                    size = Size(w, (h - depth).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(radius)
                 )
-
-                var i = 0
-                while (i < innerWidths.size) {
-                    val stroke = (innerWidths[i] * dp).coerceAtMost(min(w, faceHeight) / 3f)
-                    val half = stroke / 2f
-                    drawRoundRect(
-                        brush = edges,
-                        topLeft = Offset(half, half),
-                        size = Size(w - stroke, faceHeight - stroke),
-                        cornerRadius = CornerRadius((r - half).coerceAtLeast(0f)),
-                        alpha = innerWidths[i + 1],
-                        style = Stroke(stroke)
-                    )
-                    i += 2
-                }
+                // Broad white upper bevel and a darker lower bevel make the clay volume legible.
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (darkMode) 0.12f else 0.78f),
+                    topLeft = Offset(edge * 0.45f, edge * 0.45f),
+                    size = Size((w - edge * 0.9f).coerceAtLeast(0f), (h - depth - edge * 0.9f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((radius - edge * 0.45f).coerceAtLeast(0f)),
+                    style = Stroke(width = 1.7.dp.toPx())
+                )
+                drawRoundRect(
+                    color = lower.copy(alpha = if (darkMode) 0.44f else 0.22f),
+                    topLeft = Offset(edge, edge),
+                    size = Size((w - edge * 2f).coerceAtLeast(0f), (h - depth - edge * 2f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((radius - edge).coerceAtLeast(0f)),
+                    style = Stroke(width = 3.dp.toPx())
+                )
             }
         }
 }
