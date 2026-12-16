@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * No external database dependency is required, preserving Android API 23 support.
  */
 internal class LocalFileIndexDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+    SQLiteOpenHelper(context.applicationContext, databasePath(context), null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -208,5 +208,85 @@ internal class LocalFileIndexDatabase(context: Context) :
     companion object {
         private const val DATABASE_NAME = "iocloud_file_index.db"
         private const val DATABASE_VERSION = 3
+
+        /**
+         * The local cloud index is a rebuildable cache: file/folder metadata is
+         * synchronized from the verified iOCLOUD Telegram channel. Move the old
+         * database once, preserving it if migration cannot be verified.
+         */
+        private fun databasePath(context: Context): String {
+            val app = context.applicationContext
+            val legacy = app.getDatabasePath(DATABASE_NAME)
+            val cacheDirectory = java.io.File(app.cacheDir, "iocloud/index")
+            if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
+                return legacy.absolutePath
+            }
+
+            val target = java.io.File(cacheDirectory, DATABASE_NAME)
+            fun isValid(databaseFile: java.io.File): Boolean {
+                if (!databaseFile.isFile || databaseFile.length() == 0L) return false
+                return runCatching {
+                    val database = SQLiteDatabase.openDatabase(
+                        databaseFile.absolutePath,
+                        null,
+                        SQLiteDatabase.OPEN_READONLY
+                    )
+                    try {
+                        database.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                            cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)
+                        }
+                    } finally {
+                        database.close()
+                    }
+                }.getOrDefault(false)
+            }
+
+            if (isValid(target)) {
+                legacy.delete()
+                java.io.File(legacy.path + "-wal").delete()
+                java.io.File(legacy.path + "-shm").delete()
+                return target.absolutePath
+            }
+
+            if (target.exists()) target.delete()
+            if (!legacy.isFile) return target.absolutePath
+
+            val migrated = runCatching {
+                val source = SQLiteDatabase.openDatabase(
+                    legacy.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READWRITE
+                )
+                try {
+                    source.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                } finally {
+                    source.close()
+                }
+
+                val temporary = java.io.File(cacheDirectory, "$DATABASE_NAME.migrating")
+                temporary.delete()
+                java.io.FileInputStream(legacy).use { input ->
+                    java.io.FileOutputStream(temporary).use { output ->
+                        input.copyTo(output)
+                        output.fd.sync()
+                    }
+                }
+                check(temporary.renameTo(target)) { "Database indeks gagal dipindahkan ke cache." }
+                check(isValid(target)) { "Database indeks hasil pemindahan tidak valid." }
+                true
+            }.getOrDefault(false)
+
+            if (migrated) {
+                legacy.delete()
+                java.io.File(legacy.path + "-wal").delete()
+                java.io.File(legacy.path + "-shm").delete()
+                return target.absolutePath
+            }
+
+            target.delete()
+            java.io.File(cacheDirectory, "$DATABASE_NAME.migrating").delete()
+            // Never sacrifice the existing index if cache migration fails.
+            return legacy.absolutePath
+        }
     }
 }
