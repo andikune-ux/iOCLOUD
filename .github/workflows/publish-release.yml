@@ -80,9 +80,15 @@ jobs:
         env:
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$CURRENT_MAIN_SHA" != "$HEAD_SHA" ]; then
+            echo "Main berubah sebelum feed diperbarui; feed lama dipertahankan."
+            exit 0
+          fi
           VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
           export VERSION
           TAG="v${VERSION}-build.${RUN_NUMBER}"
