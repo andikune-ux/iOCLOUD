@@ -239,18 +239,18 @@ internal fun AppUpdateSection(){
                     Text("Varian terpilih: ${r.abi}",style=MaterialTheme.typography.bodySmall)
                     if(downloading){
                         Text(transfer.name,style=MaterialTheme.typography.bodySmall)
-                        LinearProgressIndicator(progress={transfer.progress/100f},modifier=Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress={transfer.progress/100f})
                         Text("${transfer.progress}% • ${formatBytes(transfer.downloaded)} / ${formatBytes(transfer.total)}",style=MaterialTheme.typography.bodySmall)
                         Text("${formatBytes(transfer.speed)}/s"+if(transfer.etaSeconds>=0)" • Sisa ${transfer.etaSeconds} detik" else "",style=MaterialTheme.typography.bodySmall)
                         TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick={UpdateDownloadService.pause(context)}){Text("Jeda unduhan")}
                     } else if(completed){
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.CheckCircle,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("100% • Unduhan selesai dan APK terverifikasi")}
-                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick={runCatching { UpdateManager.install(context,transfer.uri!!) }.onFailure { error=it.message }},modifier=Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text("Pasang pembaruan")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick={runCatching { UpdateManager.install(context,transfer.uri!!) }.onFailure { error=it.message }}, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text("Pasang pembaruan")}
                     } else if(transfer.status=="failed" || transfer.status=="paused"){
                         transfer.error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},modifier=Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)}, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
                     } else {
-                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking,modifier=Modifier.fillMaxWidth(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text("Unduh pembaruan")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))){Text("Unduh pembaruan")}
                     }
                 }
                 TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick={checkNow()},enabled=!checking && !downloading){Text("Periksa lagi")}
@@ -258,7 +258,7 @@ internal fun AppUpdateSection(){
         }
         Card(shape=RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Riwayat Unduhan Aplikasi",style=MaterialTheme.typography.titleMedium)
                     IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick={refreshHistory()}){Icon(Icons.Outlined.SystemUpdate,contentDescription="Muat ulang riwayat")}
                 }
