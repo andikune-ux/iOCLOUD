@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -34,7 +35,7 @@ private val ClayShapes = Shapes(
     large = RoundedCornerShape(30.dp)
 )
 @Composable
-fun IoCloudTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
+fun IoCloudTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (darkTheme) CloudDarkColors else CloudLightColors,
         typography = androidx.compose.material3.Typography(),
