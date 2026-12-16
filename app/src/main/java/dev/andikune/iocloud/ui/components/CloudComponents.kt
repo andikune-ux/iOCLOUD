@@ -230,13 +230,19 @@ fun Modifier.clayBackdrop(tint: Color): Modifier {
                 Offset(size.width * 0.04f, size.height * 0.70f) to radius * 0.76f,
                 Offset(size.width * 0.91f, size.height * 0.90f) to radius * 0.48f
             )
-            bubbles.forEach { (center, r) ->
-                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else Color(0xFF8870B8).copy(alpha = 0.24f)
+            val candyColors = listOf(
+                Color(0xFFFFB9D6), Color(0xFFFFD77D), Color(0xFF9BE8CD),
+                Color(0xFF9EDBFF), Color(0xFFC5A8FF)
+            )
+            bubbles.forEachIndexed { index, (center, r) ->
+                val candy = candyColors[index % candyColors.size]
+                val sphereTint = if (dark) tint else candy
+                val shadow = if (dark) Color.Black.copy(alpha = 0.24f) else androidx.compose.ui.graphics.lerp(candy, Color(0xFF765A9F), 0.32f).copy(alpha = 0.30f)
                 drawCircle(shadow, r * 1.04f, center + Offset(r * 0.05f, r * 0.16f))
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = if (dark) listOf(Color(0xFF6A607D), Color(0xFF40394E), Color(0xFF302B3B))
-                        else listOf(Color.White, tint.copy(alpha = 0.94f), tint.copy(alpha = 0.62f)),
+                        else listOf(Color.White, androidx.compose.ui.graphics.lerp(sphereTint, Color.White, 0.12f), androidx.compose.ui.graphics.lerp(sphereTint, Color.Black, 0.10f)),
                         center = center - Offset(r * 0.32f, r * 0.38f),
                         radius = r * 1.42f
                     ),
