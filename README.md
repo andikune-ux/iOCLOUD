@@ -10,7 +10,10 @@ iOCLOUD adalah aplikasi Android untuk mengelola file pribadi melalui satu channe
 - File disimpan sebagai dokumen/media di channel. Metadata folder, Sampah, dan penghapusan lintas perangkat disimpan sebagai event metadata di channel yang sama.
 - Folder bersifat virtual. File dapat dipindahkan antar-folder tanpa memindahkan berkas di Telegram.
 - Penghapusan ke Sampah bersifat soft-delete. Penghapusan permanen menghapus pesan file dan mengirim tombstone metadata agar perangkat lain ikut menghapus indeksnya.
-- Indeks lokal menyimpan metadata dan status transfer; isi file tetap berada di Telegram.
+- Indeks lokal menyimpan metadata file/folder yang dapat dibangun ulang dari event metadata di channel Telegram.
+- Database indeks lokal ditempatkan di cache privat Android agar ikut terhapus melalui **Hapus cache**; saat cache kosong, daftar file dan folder dipulihkan melalui sinkronisasi channel.
+- Thumbnail, preview, foto profil Telegram, dan berkas unduhan sementara TDLib ditempatkan di cache privat Android.
+- Sesi/login TDLib, kunci enkripsi, kredensial, pengaturan, database Auto Backup, riwayat/antrean transfer, dan file staging upload yang masih diperlukan tetap berada di penyimpanan data aplikasi agar tidak ikut terhapus saat cache dibersihkan.
 - Kredensial Telegram dan kunci database TDLib dilindungi Android Keystore.
 
 ## Fitur
