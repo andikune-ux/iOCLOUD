@@ -212,7 +212,7 @@ fun IoCloudApp() {
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = Color(0xFFFFD6E7)
+                                        indicatorColor = Color.Transparent
                                     )
                                 )
                             }
