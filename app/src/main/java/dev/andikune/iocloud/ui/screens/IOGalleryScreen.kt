@@ -722,7 +722,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(folders, key = { it.key }) { folder ->
-                            FolderCard(folder, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { selectedFolderKey = folder.key }
+                            FolderCard(folder) { selectedFolderKey = folder.key }
                         }
                     }
                 }

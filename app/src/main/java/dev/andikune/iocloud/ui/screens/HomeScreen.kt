@@ -365,13 +365,13 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Kategori file", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Video") }
-                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Foto") }
-                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Dokumen") }
+                CategoryCard("Video", Icons.Outlined.Movie, categoryFiles("Video"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Video") }
+                CategoryCard("Foto", Icons.Outlined.Image, categoryFiles("Foto"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Foto") }
+                CategoryCard("Dokumen", Icons.AutoMirrored.Outlined.InsertDriveFile, categoryFiles("Dokumen"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Dokumen") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Audio") }
-                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) { onOpenCategory("Lainnya") }
+                CategoryCard("Audio", Icons.Outlined.AudioFile, categoryFiles("Audio"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Audio") }
+                CategoryCard("Lainnya", Icons.Outlined.AttachFile, categoryFiles("Lainnya"), telegramState.thumbnailPaths, onRequestThumbnail = TelegramEngine::requestThumbnail, modifier = Modifier.weight(1f)) { onOpenCategory("Lainnya") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }

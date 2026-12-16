@@ -267,7 +267,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             Text(telegram.syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!telegram.channelConnected) {
-            EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.", elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
+            EmptyFilesCard(Icons.Outlined.CloudOff, "Cloud belum terhubung", "Hubungkan Telegram dan pastikan channel khusus iOCLOUD sudah terverifikasi.")
         } else if (visibleFiles.isEmpty()) {
             EmptyFilesCard(if (showTrash) Icons.Outlined.Delete else Icons.Outlined.FolderOpen,
                 if (showTrash) "Sampah kosong" else if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
