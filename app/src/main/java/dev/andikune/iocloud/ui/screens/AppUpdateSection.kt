@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -241,25 +242,25 @@ internal fun AppUpdateSection(){
                         LinearProgressIndicator(progress={transfer.progress/100f},modifier=Modifier.fillMaxWidth())
                         Text("${transfer.progress}% • ${formatBytes(transfer.downloaded)} / ${formatBytes(transfer.total)}",style=MaterialTheme.typography.bodySmall)
                         Text("${formatBytes(transfer.speed)}/s"+if(transfer.etaSeconds>=0)" • Sisa ${transfer.etaSeconds} detik" else "",style=MaterialTheme.typography.bodySmall)
-                        TextButton(onClick={UpdateDownloadService.pause(context)}){Text("Jeda unduhan")}
+                        TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick={UpdateDownloadService.pause(context)}){Text("Jeda unduhan")}
                     } else if(completed){
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.CheckCircle,contentDescription=null,tint=MaterialTheme.colorScheme.primary);Text("100% • Unduhan selesai dan APK terverifikasi")}
-                        Button(onClick={runCatching { UpdateManager.install(context,transfer.uri!!) }.onFailure { error=it.message }},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick={runCatching { UpdateManager.install(context,transfer.uri!!) }.onFailure { error=it.message }},modifier=Modifier.fillMaxWidth()){Text("Pasang pembaruan")}
                     } else if(transfer.status=="failed" || transfer.status=="paused"){
                         transfer.error?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-                        Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},modifier=Modifier.fillMaxWidth()){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},modifier=Modifier.fillMaxWidth()){Text(if(transfer.status=="paused")"Lanjutkan unduhan" else "Coba lagi")}
                     } else {
-                        Button(onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking,modifier=Modifier.fillMaxWidth()){Text("Unduh pembaruan")}
+                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick={UpdateDownloadService.start(context,r.url,"iOCLOUD-${r.abi}-${r.build}.apk",r.hash,r.size,r.build.toLong(),r.abi)},enabled=!checking,modifier=Modifier.fillMaxWidth()){Text("Unduh pembaruan")}
                     }
                 }
-                TextButton(onClick={checkNow()},enabled=!checking && !downloading){Text("Periksa lagi")}
+                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick={checkNow()},enabled=!checking && !downloading){Text("Periksa lagi")}
             }
         }
         Card(shape=RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
                     Text("Riwayat Unduhan Aplikasi",style=MaterialTheme.typography.titleMedium)
-                    IconButton(onClick={refreshHistory()}){Icon(Icons.Outlined.SystemUpdate,contentDescription="Muat ulang riwayat")}
+                    IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick={refreshHistory()}){Icon(Icons.Outlined.SystemUpdate,contentDescription="Muat ulang riwayat")}
                 }
                 if(history.isEmpty()) Text("Belum ada APK di folder iOCLOUD/Pembaruan Aplikasi.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 history.forEach { item ->
@@ -270,8 +271,8 @@ internal fun AppUpdateSection(){
                             Text(item.versionLabel,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${item.status} • ${formatBytes(item.size)} • ${DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(item.modified))}",style=MaterialTheme.typography.labelSmall,color=if(item.status.startsWith("APK valid")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                         }
-                        IconButton(onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}},enabled=item.status=="APK valid untuk iOCLOUD"){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
-                        IconButton(onClick={pendingDelete=item}){Icon(Icons.Outlined.Delete,contentDescription="Hapus ${item.name}",tint=MaterialTheme.colorScheme.error)}
+                        IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), onClick={runCatching{UpdateManager.install(context,item.uri)}.onFailure{error=it.message}},enabled=item.status=="APK valid untuk iOCLOUD"){Icon(Icons.Outlined.Download,contentDescription="Pasang ${item.name}",tint=MaterialTheme.colorScheme.primary)}
+                        IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick={pendingDelete=item}){Icon(Icons.Outlined.Delete,contentDescription="Hapus ${item.name}",tint=MaterialTheme.colorScheme.error)}
                     }
                     if(item!=history.last()) HorizontalDivider()
                 }
@@ -279,7 +280,7 @@ internal fun AppUpdateSection(){
         }
     }
     pendingDelete?.let{item->
-        AlertDialog(onDismissRequest={pendingDelete=null},title={Text("Hapus APK?")},text={Text("File ${item.name} akan dihapus dari folder Pembaruan Aplikasi. Aplikasi yang sedang terpasang tidak akan terpengaruh.")},confirmButton={TextButton(onClick={runCatching{UpdateManager.delete(context,item)}.onSuccess{history=history-item}.onFailure{error=it.message};pendingDelete=null}){Text("Hapus",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={pendingDelete=null}){Text("Batal")}})
+        AlertDialog(onDismissRequest={pendingDelete=null},title={Text("Hapus APK?")},text={Text("File ${item.name} akan dihapus dari folder Pembaruan Aplikasi. Aplikasi yang sedang terpasang tidak akan terpengaruh.")},confirmButton={TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), onClick={runCatching{UpdateManager.delete(context,item)}.onSuccess{history=history-item}.onFailure{error=it.message};pendingDelete=null}){Text("Hapus",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick={pendingDelete=null}){Text("Batal")}})
     }
 }
 
