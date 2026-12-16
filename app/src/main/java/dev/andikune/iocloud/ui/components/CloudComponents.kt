@@ -88,8 +88,8 @@ fun Modifier.claySurface(
             }
             val topHighlight = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (darkMode) 0.16f else 0.88f),
-                    Color.White.copy(alpha = if (darkMode) 0.04f else 0.18f),
+                    Color.White.copy(alpha = if (darkMode) 0.16f else 0.56f),
+                    Color.White.copy(alpha = if (darkMode) 0.04f else 0.12f),
                     Color.Transparent
                 ),
                 start = Offset(0f, 0f),
