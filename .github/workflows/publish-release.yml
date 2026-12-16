@@ -78,6 +78,7 @@ jobs:
       - name: Publish public updater fallback feed
         if: steps.preflight.outputs.is_current == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           REPOSITORY: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
