@@ -153,7 +153,7 @@ fun StartupSyncScreen(
                 Spacer(Modifier.height(18.dp))
                 Text(state.message.ifBlank { state.channelMessage }, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
-                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = onRetry) {
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), onClick = onRetry, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null)
                     Text(" Coba hubungkan kembali")
                 }
