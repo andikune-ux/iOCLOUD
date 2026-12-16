@@ -98,7 +98,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     // Keep text selection enabled so transfer status and file details can be copied.
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
-        modifier = Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFFFF1C9)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFF5D77A)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     )
     { 
@@ -115,7 +115,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
         val activeUpload = activeUploads.firstOrNull()
 
         Card(
-            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFF1C9), RoundedCornerShape(30.dp)),
+            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFF5D77A), RoundedCornerShape(30.dp)),
             shape = RoundedCornerShape(30.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -132,13 +132,13 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFF83C9F1), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF9EC9F0), Color(0xFF9EC9F0), Modifier.weight(1f))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
                         Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFFF18DBB), Modifier.weight(1f))
                 }
                 if (uploading || hasUploadStatus) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
-                        Color(0xFF2878E8), activeUpload?.speedBytesPerSecond ?: 0L, activeUpload?.etaSeconds,
+                        Color(0xFF9EC9F0), activeUpload?.speedBytesPerSecond ?: 0L, activeUpload?.etaSeconds,
                         activeUpload?.transferredBytes ?: 0L, activeUpload?.totalBytes ?: 0L, activeUploads.size)
                 }
                 if (downloading || hasDownloadStatus) {
@@ -202,7 +202,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                 if (historyThumbnail != null) {
                                     Image(bitmap = historyThumbnail, contentDescription = "Thumbnail " + item.fileName, modifier = Modifier.size(36.dp), contentScale = ContentScale.Crop)
                                 } else {
-                                    Surface(modifier = Modifier.size(36.dp).claySurface(Color(0xFFFFF1C9), RoundedCornerShape(10.dp), 5.dp), shape = RoundedCornerShape(10.dp), color = Color.Transparent, shadowElevation = 0.dp) {
+                                    Surface(modifier = Modifier.size(36.dp).claySurface(Color(0xFFF5D77A), RoundedCornerShape(10.dp), 5.dp), shape = RoundedCornerShape(10.dp), color = Color.Transparent, shadowElevation = 0.dp) {
                                         Icon(
                                             when {
                                                 item.fileName.endsWith(".apk", true) -> Icons.Outlined.Android
