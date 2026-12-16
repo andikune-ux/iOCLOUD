@@ -113,7 +113,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Color(0xFFF7F5FB))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 122.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     )
         { 
