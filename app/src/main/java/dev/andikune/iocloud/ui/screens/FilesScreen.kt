@@ -248,7 +248,6 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                         elevation = FilterChipDefaults.filterChipElevation(
                             elevation = 0.dp,
                             pressedElevation = 0.dp,
-                            selectedElevation = 0.dp
                         )
                     )
                 }
