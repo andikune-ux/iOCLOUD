@@ -352,8 +352,8 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         }
         FloatingActionButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
             onClick = { showFileActions = !showFileActions },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFF2E2A3F)
         ) {
             Icon(if (showFileActions) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = if (showFileActions) "Tutup menu aksi" else "Tambah file atau folder")
         }
@@ -807,7 +807,7 @@ fun MediaPreviewDialog(
                                 }
                             },
                             enabled = ready
-                        ) {
+                        , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) {
                             Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
                             Text(if (playing) "Jeda" else "Putar")
                         }
