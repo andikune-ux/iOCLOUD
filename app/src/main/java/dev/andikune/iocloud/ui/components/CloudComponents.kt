@@ -105,22 +105,83 @@ fun Modifier.claySurface(
             )
             val innerWidths = floatArrayOf(2.5f, 1.0f, 5f, 0.62f, 10f, 0.34f, 17f, 0.18f, 24f, 0.10f)
             onDrawBehind {
+                // Soft coloured cast shadow underneath the whole clay object.
                 drawIntoCanvas { canvas ->
                     canvas.nativeCanvas.drawRoundRect(0f, 0f, w, h, r, r, shadowPaint)
                 }
+
+                // Darker rounded clay body peeks out below the face, creating real side thickness.
+                val depth = (elevation.toPx() * 0.42f).coerceIn(5.dp.toPx(), 11.dp.toPx())
+                val bodyTop = depth * 0.34f
+                val bodyHeight = (h - bodyTop).coerceAtLeast(0f)
                 drawRoundRect(
-                    brush = Brush.linearGradient(listOf(upper, fill, lower), start = Offset.Zero, end = Offset(w * 0.65f, h)),
+                    brush = Brush.verticalGradient(
+                        colors = listOf(upper, fill, lower, lower),
+                        startY = 0f,
+                        endY = h
+                    ),
+                    topLeft = Offset(0f, bodyTop),
+                    size = Size(w, bodyHeight),
                     cornerRadius = CornerRadius(r)
                 )
-                drawRoundRect(face, cornerRadius = CornerRadius(r))
+
+                // Raised face: bright top, saturated middle and shaded lower bevel.
+                val faceHeight = (h - depth).coerceAtLeast(0f)
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            upper,
+                            fill,
+                            lerp(fill, lower, 0.22f),
+                            lower.copy(alpha = 0.88f)
+                        ),
+                        startY = 0f,
+                        endY = faceHeight.coerceAtLeast(1f)
+                    ),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w, faceHeight),
+                    cornerRadius = CornerRadius(r)
+                )
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (darkMode) 0.13f else 0.58f),
+                            Color.White.copy(alpha = if (darkMode) 0.04f else 0.17f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.22f, h * 0.08f),
+                        radius = maxOf(w, h) * 0.88f
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(w, faceHeight),
+                    cornerRadius = CornerRadius(r)
+                )
+                drawRoundRect(face, topLeft = Offset.Zero, size = Size(w, faceHeight), cornerRadius = CornerRadius(r))
+
+                // A broad top-left highlight and a distinct lower inner bevel make the volume readable.
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (darkMode) 0.18f else 0.76f),
+                    topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                    size = Size(w - 4.dp.toPx(), (faceHeight - 4.dp.toPx()).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((r - 2.dp.toPx()).coerceAtLeast(0f)),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                drawRoundRect(
+                    color = lower.copy(alpha = if (darkMode) 0.42f else 0.38f),
+                    topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
+                    size = Size(w - 8.dp.toPx(), (faceHeight - 8.dp.toPx()).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((r - 4.dp.toPx()).coerceAtLeast(0f)),
+                    style = Stroke(width = 3.2.dp.toPx())
+                )
+
                 var i = 0
                 while (i < innerWidths.size) {
-                    val stroke = (innerWidths[i] * dp).coerceAtMost(min(w, h) / 3f)
+                    val stroke = (innerWidths[i] * dp).coerceAtMost(min(w, faceHeight) / 3f)
                     val half = stroke / 2f
                     drawRoundRect(
                         brush = edges,
                         topLeft = Offset(half, half),
-                        size = Size(w - stroke, h - stroke),
+                        size = Size(w - stroke, faceHeight - stroke),
                         cornerRadius = CornerRadius((r - half).coerceAtLeast(0f)),
                         alpha = innerWidths[i + 1],
                         style = Stroke(stroke)
