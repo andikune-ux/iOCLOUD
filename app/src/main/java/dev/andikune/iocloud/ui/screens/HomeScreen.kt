@@ -384,6 +384,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
 }
 
 
+@Composable
 private fun Modifier.homeClaySurface(
     baseColor: androidx.compose.ui.graphics.Color,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
