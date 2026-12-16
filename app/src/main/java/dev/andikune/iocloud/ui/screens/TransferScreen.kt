@@ -98,7 +98,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
     // Keep text selection enabled so transfer status and file details can be copied.
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
-        modifier = Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFFFDCC8)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFF2B995)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     )
     { 
@@ -115,13 +115,13 @@ fun TransferScreen(developerModeEnabled: Boolean) {
         val activeUpload = activeUploads.firstOrNull()
 
         Card(
-            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFD6BD), RoundedCornerShape(30.dp)),
+            modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFF2B995), RoundedCornerShape(30.dp)),
             shape = RoundedCornerShape(30.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(modifier = Modifier.claySurface(Color(0xFFFFEADB), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
+                    Surface(modifier = Modifier.claySurface(Color(0xFFF5C9A8), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
                         Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.padding(9.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -132,9 +132,9 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFCDEEFF), Modifier.weight(1f))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFF83C9F1), Modifier.weight(1f))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFFFFD7E8), Modifier.weight(1f))
+                        Icons.Outlined.CloudDownload, downloading, Color(0xFFD85B91), Color(0xFFF18DBB), Modifier.weight(1f))
                 }
                 if (uploading || hasUploadStatus) {
                     TransferActivity("Upload", telegram.uploadMessage.ifBlank { "Menyiapkan upload…" }, telegram.uploadProgress, uploading,
@@ -185,7 +185,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             } else {
                 telegram.transferHistory.forEach { item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE5D3), RoundedCornerShape(24.dp)),
+                        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFF5C9A8), RoundedCornerShape(24.dp)),
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
