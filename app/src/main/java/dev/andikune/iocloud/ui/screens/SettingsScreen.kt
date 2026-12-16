@@ -324,7 +324,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     },
                                     modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)).fillMaxWidth(),
                                     enabled = phone.isNotBlank() && !telegramState.isBusy
-                                ) { Text("Kirim kode verifikasi") }
+                                , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Kirim kode verifikasi") }
                             }
                         }
 
@@ -350,7 +350,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     },
                                     modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).fillMaxWidth(),
                                     enabled = code.length >= 3 && !telegramState.isBusy
-                                ) { Text("Verifikasi kode") }
+                                , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Verifikasi kode") }
                             }
                         }
 
@@ -376,7 +376,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     },
                                     modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)).fillMaxWidth(),
                                     enabled = password.isNotBlank() && !telegramState.isBusy
-                                ) { Text("Verifikasi dan hubungkan") }
+                                , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Verifikasi dan hubungkan") }
                             }
                         }
 
@@ -394,7 +394,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     onClick = { TelegramEngine.connect(context) },
                                     modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)).fillMaxWidth(),
                                     enabled = !telegramState.isBusy
-                                ) { Text("Hubungkan kembali") }
+                                , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Hubungkan kembali") }
                                 TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), 
                                     onClick = {
                                         val saved = runCatching { store.load() }.getOrNull()
@@ -438,7 +438,7 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                     },
                                     modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)).fillMaxWidth(),
                                     enabled = apiId.isNotBlank() && apiHash.length == 32
-                                ) { Text("Simpan dan lanjutkan") }
+                                , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) { Text("Simpan dan lanjutkan") }
                                 if (hasSavedCredentials) {
                                     TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = { showApiEditor = false }) { Text("Batal") }
                                 }
