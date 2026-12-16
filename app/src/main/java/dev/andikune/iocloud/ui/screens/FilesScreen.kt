@@ -231,9 +231,11 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                                 style = MaterialTheme.typography.labelLarge
                             )
                         },
-                        modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF))
-                            .height(44.dp)
-                            .claySurface(surfaceColor, RoundedCornerShape(18.dp), elevation = 8.dp),
+                        modifier = Modifier.clayButton(
+                            baseColor = surfaceColor,
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = 8.dp
+                        ).height(44.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = Color.Transparent,
