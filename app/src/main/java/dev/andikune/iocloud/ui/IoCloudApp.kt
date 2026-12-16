@@ -309,7 +309,7 @@ fun IoCloudApp() {
                     NavHost(
                         navController = navController,
                         startDestination = "iogallery",
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.padding(innerPadding).fillMaxSize()
                     ) {
                         composable("iogallery") {
                             IOGalleryScreen(developerModeEnabled = developerModeEnabled)
