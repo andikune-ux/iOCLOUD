@@ -395,7 +395,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
     Card(Modifier.fillMaxWidth().claySurface(Color(0xFFE6F6FF), RoundedCornerShape(30.dp)), shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = Color.Transparent), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+            Surface(modifier = Modifier.claySurface(Color(0xFFE6F6FF), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
                 Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -444,7 +444,7 @@ private fun FileRow(
                 if (selectionMode && !inTrash) {
                     Checkbox(checked = selected, onCheckedChange = onSelect)
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Surface(modifier = Modifier.claySurface(Color(0xFFE6F6FF), RoundedCornerShape(12.dp), 6.dp), shape = RoundedCornerShape(12.dp), color = Color.Transparent, shadowElevation = 0.dp) {
                     if (thumbnailBitmap != null) {
                         Image(
                             bitmap = thumbnailBitmap,

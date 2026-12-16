@@ -181,7 +181,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, shadowElevation = 7.dp) {
+                Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), CircleShape, 8.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                     if (profileBitmap != null) {
                         Image(
                             bitmap = profileBitmap,
@@ -334,7 +334,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                             Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         Text("Belum ada file terbaru", style = MaterialTheme.typography.titleSmall)
@@ -474,9 +474,10 @@ private fun CategoryCard(
                 )
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().height(68.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    modifier = Modifier.fillMaxWidth().height(68.dp).claySurface(androidx.compose.ui.graphics.Color(0xFFF4EFFF), RoundedCornerShape(16.dp), 7.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    shadowElevation = 0.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

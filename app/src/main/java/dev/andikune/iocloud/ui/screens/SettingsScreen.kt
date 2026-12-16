@@ -226,9 +226,10 @@ fun SettingsScreen(developerModeEnabled: Boolean, onDeveloperModeChanged: (Boole
                                 else -> Color(0xFF2EAD65)
                             }
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color(0xFFFFE4EE)
+                                modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFFFE6EF), RoundedCornerShape(20.dp), 9.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.Transparent,
+                                shadowElevation = 0.dp
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -733,9 +734,10 @@ private fun AuthStep(
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        modifier = Modifier.fillMaxWidth().claySurface(Color(0xFFF4EFFF), RoundedCornerShape(22.dp), 8.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

@@ -121,7 +121,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Surface(modifier = Modifier.claySurface(Color(0xFFFFEADB), CircleShape, 7.dp), shape = CircleShape, color = Color.Transparent, shadowElevation = 0.dp) {
                         Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.padding(9.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -202,7 +202,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                 if (historyThumbnail != null) {
                                     Image(bitmap = historyThumbnail, contentDescription = "Thumbnail " + item.fileName, modifier = Modifier.size(36.dp), contentScale = ContentScale.Crop)
                                 } else {
-                                    Surface(modifier = Modifier.size(36.dp), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                    Surface(modifier = Modifier.size(36.dp).claySurface(Color(0xFFFFF3EC), RoundedCornerShape(10.dp), 5.dp), shape = RoundedCornerShape(10.dp), color = Color.Transparent, shadowElevation = 0.dp) {
                                         Icon(
                                             when {
                                                 item.fileName.endsWith(".apk", true) -> Icons.Outlined.Android
