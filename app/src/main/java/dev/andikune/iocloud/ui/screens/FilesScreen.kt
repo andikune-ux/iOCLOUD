@@ -271,7 +271,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         } else if (visibleFiles.isEmpty()) {
             EmptyFilesCard(if (showTrash) Icons.Outlined.Delete else Icons.Outlined.FolderOpen,
                 if (showTrash) "Sampah kosong" else if (query.isBlank()) "Belum ada file" else "File tidak ditemukan",
-                if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.", elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
+                if (showTrash) "File yang dipindahkan ke Sampah akan muncul di sini." else "Belum ada file yang cocok. Sinkronkan kembali channel iOCLOUD.")
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visibleFiles, key = { it.id }) { file ->

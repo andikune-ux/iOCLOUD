@@ -131,7 +131,7 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
-                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
+                        Icons.Outlined.CloudUpload, uploading, Color(0xFF2878E8), Color(0xFFE7F0FF), Modifier.weight(1f))
                     TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
                         Icons.Outlined.CloudDownload, downloading, Color(0xFFD94343), Color(0xFFFFEAEA), Modifier.weight(1f), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp))
                 }
