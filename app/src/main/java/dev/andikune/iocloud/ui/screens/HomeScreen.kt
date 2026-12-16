@@ -1,10 +1,9 @@
 package dev.andikune.iocloud.ui.screens
 
-import dev.andikune.iocloud.ui.components.clayBackdrop
-import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.components.clayPress
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateFloat
@@ -107,7 +106,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .clayBackdrop(androidx.compose.ui.graphics.Color(0xFFA77AF2))
+            .background(androidx.compose.ui.graphics.Color(0xFFF7F5FB))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
@@ -181,7 +180,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), CircleShape, 8.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
+                Surface(modifier = Modifier.homeClaySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), CircleShape, 8.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                     if (profileBitmap != null) {
                         Image(
                             bitmap = profileBitmap,
@@ -269,7 +268,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 else -> "Aktif · menunggu media baru"
             }
             Card(
-                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), RoundedCornerShape(28.dp)),
+                modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -325,7 +324,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
             if (recentFiles.isEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), RoundedCornerShape(30.dp)),
+                    modifier = Modifier.fillMaxWidth().claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), RoundedCornerShape(30.dp)),
                     shape = RoundedCornerShape(30.dp),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
@@ -334,7 +333,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFD6E7), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
+                        Surface(modifier = Modifier.claySurface(androidx.compose.ui.graphics.Color(0xFFFFB59E), CircleShape, 7.dp), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent, shadowElevation = 0.dp) {
                             Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.padding(12.dp).size(24.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         Text("Belum ada file terbaru", style = MaterialTheme.typography.titleSmall)
@@ -381,19 +380,38 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     }
 }
 
+
+private fun Modifier.homeClaySurface(
+    baseColor: androidx.compose.ui.graphics.Color,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
+    elevation: androidx.compose.ui.unit.Dp = 15.dp
+): Modifier {
+    val hueShadow = androidx.compose.ui.graphics.lerp(
+        baseColor,
+        androidx.compose.ui.graphics.Color.Black,
+        0.15f
+    )
+    return this.claySurface(
+        baseColor = baseColor,
+        shape = shape,
+        elevation = elevation,
+        shadowColor = hueShadow
+    )
+}
+
 private fun homeClayColorForMime(mimeType: String): androidx.compose.ui.graphics.Color = when {
-    mimeType.startsWith("image/") -> androidx.compose.ui.graphics.Color(0xFFF18DBB)
-    mimeType.startsWith("video/") -> androidx.compose.ui.graphics.Color(0xFF83C9F1)
-    mimeType.startsWith("audio/") -> androidx.compose.ui.graphics.Color(0xFFF5D477)
-    else -> androidx.compose.ui.graphics.Color(0xFF83D7B4)
+    mimeType.startsWith("image/") -> androidx.compose.ui.graphics.Color(0xFFF5B8D0)
+    mimeType.startsWith("video/") -> androidx.compose.ui.graphics.Color(0xFF9EC9F0)
+    mimeType.startsWith("audio/") -> androidx.compose.ui.graphics.Color(0xFFF5D77A)
+    else -> androidx.compose.ui.graphics.Color(0xFF7DD4A8)
 }
 
 private fun homeClayColorForCategory(label: String): androidx.compose.ui.graphics.Color = when (label) {
-    "Video" -> androidx.compose.ui.graphics.Color(0xFFBFE8FF)
-    "Foto" -> androidx.compose.ui.graphics.Color(0xFFFFD0E3)
-    "Dokumen" -> androidx.compose.ui.graphics.Color(0xFFDCCBFF)
-    "Audio" -> androidx.compose.ui.graphics.Color(0xFFFFE6A8)
-    else -> androidx.compose.ui.graphics.Color(0xFFCFF3E3)
+    "Video" -> androidx.compose.ui.graphics.Color(0xFF9EC9F0)
+    "Foto" -> androidx.compose.ui.graphics.Color(0xFFF5B8D0)
+    "Dokumen" -> androidx.compose.ui.graphics.Color(0xFFB8A6FF)
+    "Audio" -> androidx.compose.ui.graphics.Color(0xFFF5D77A)
+    else -> androidx.compose.ui.graphics.Color(0xFF7DD4A8)
 }
 
 @Composable
@@ -496,7 +514,7 @@ private fun CategoryCard(
                     .fillMaxWidth()
                     .height(68.dp)
                     .claySurface(homeClayColorForCategory(label), RoundedCornerShape(16.dp), 7.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = androidx.compose.ui.graphics.Color.Transparent,
                 shadowElevation = 0.dp
             ) {
@@ -504,7 +522,7 @@ private fun CategoryCard(
                     Image(
                         bitmap = bitmap,
                         contentDescription = selectedFile?.fileName,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
                         contentScale = ContentScale.Crop
                     )
                 } else {
