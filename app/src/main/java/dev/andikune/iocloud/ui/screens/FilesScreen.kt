@@ -66,6 +66,7 @@ import dev.andikune.iocloud.data.telegram.TelegramVideoCache
 @Composable
 fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua") {
     var query by remember { mutableStateOf("") }
+    var searchPanelOpen by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showFileActions by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -85,14 +86,18 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
         if (uris.isNotEmpty()) TelegramEngine.uploadFiles(uris, pendingUploadFolderId)
         pendingUploadFolderId = null
     }
-    BackHandler(enabled = selectionMode || showTrash) {
-        if (selectionMode) {
-            selectionMode = false
-            selectedFileIds = emptySet()
-        } else {
-            showTrash = false
-            selectedFolderId = null
-            showFileActions = false
+    BackHandler(enabled = searchPanelOpen || selectionMode || showTrash) {
+        when {
+            searchPanelOpen -> searchPanelOpen = false
+            selectionMode -> {
+                selectionMode = false
+                selectedFileIds = emptySet()
+            }
+            showTrash -> {
+                showTrash = false
+                selectedFolderId = null
+                showFileActions = false
+            }
         }
     }
     val visibleFiles = remember(telegram.channelFiles, query, showTrash, selectedFolderId, selectedCategory) {
@@ -123,7 +128,23 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
             }
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
+                    onClick = { searchPanelOpen = !searchPanelOpen },
+                    modifier = Modifier.clayButton(
+                        baseColor = if (searchPanelOpen) Color(0xFFE3D8FF) else Color(0xFFB8A6FF),
+                        shape = CircleShape,
+                        elevation = if (searchPanelOpen) 10.dp else 6.dp
+                    ).size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = if (searchPanelOpen) "Tutup pencarian" else "Buka pencarian",
+                        tint = Color(0xFF493B70),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
                     onClick = {
+                        searchPanelOpen = false
                         showTrash = !showTrash
                         selectedFolderId = null
                         showFileActions = false
@@ -280,16 +301,59 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
                 )
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            textStyle = MaterialTheme.typography.bodySmall,
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            placeholder = { Text("Cari file", style = MaterialTheme.typography.bodySmall) },
-            shape = RoundedCornerShape(14.dp)
-        )
+        if (searchPanelOpen) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    placeholder = { Text("Cari file", style = MaterialTheme.typography.bodySmall) },
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clayButton(
+                            baseColor = Color(0xFFE8E1F5),
+                            shape = RoundedCornerShape(14.dp),
+                            elevation = 5.dp
+                        )
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        if (telegram.isSyncingFiles) Icons.Outlined.Sync else Icons.Outlined.CloudDone,
+                        contentDescription = null,
+                        tint = Color(0xFF66558C),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = if (telegram.isSyncingFiles) {
+                            telegram.syncMessage
+                        } else if (telegram.channelConnected) {
+                            "Pemeriksaan channel selesai. ${telegram.channelFiles.size} file terindeks."
+                        } else {
+                            "Channel penyimpanan belum terhubung."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF51466A)
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(if (showTrash) "Sampah" else "Ruang penyimpanan", style = MaterialTheme.typography.titleMedium)
             Text(visibleFiles.size.toString() + " file", color = MaterialTheme.colorScheme.onSurfaceVariant)
