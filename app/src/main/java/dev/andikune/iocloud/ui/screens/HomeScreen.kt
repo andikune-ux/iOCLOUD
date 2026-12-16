@@ -1,5 +1,6 @@
 package dev.andikune.iocloud.ui.screens
 
+import dev.andikune.iocloud.ui.components.clayButton
 import dev.andikune.iocloud.ui.components.claySurface
 
 import dev.andikune.iocloud.ui.components.clayPress
@@ -127,7 +128,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     Text("Masuk ke akun Telegram melalui Pengaturan untuk menghubungkan akun dan menyinkronkan seluruh file channel iOCLOUD.")
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(
+                    androidx.compose.material3.TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), 
                         onClick = {
                             showTelegramLoginDialog = false
                             onOpenSettings()
@@ -135,7 +136,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     ) { Text("Buka Pengaturan") }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { showTelegramLoginDialog = false }) {
+                    androidx.compose.material3.TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { showTelegramLoginDialog = false }) {
                         Text("Nanti")
                     }
                 }
@@ -228,7 +229,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         maxLines = 1
                     )
                 }
-                IconButton(
+                IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFB8A6FF)), 
                     onClick = {
                         if (telegramState.stage != TelegramEngine.AuthStage.READY) showTelegramLoginDialog = true
                         else if (telegramState.channelConnected && !telegramState.isSyncingFiles) {
@@ -323,7 +324,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFF7A6B), contentColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF))) { Text("Lihat semua") }
+                Button(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = onOpenFiles, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFF7A6B), contentColor = androidx.compose.ui.graphics.Color(0xFFFFFFFF))) { Text("Lihat semua") }
             }
             if (recentFiles.isEmpty()) {
                 Card(
