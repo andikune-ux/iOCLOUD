@@ -32,6 +32,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.PauseCircleOutline
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.VideoFile
@@ -240,21 +247,32 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     }
                                 }
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                    Text(
-                                        when (item.status) {
-                                            "RUNNING" -> "Berjalan"
-                                            "COMPLETED" -> "Selesai"
-                                            "FAILED" -> "Gagal"
-                                            "CANCELLED" -> "Dibatalkan"
-                                            "PAUSED" -> "Dijeda"
+                                    Icon(
+                                        imageVector = when (item.status) {
+                                            "RUNNING" -> Icons.Outlined.Sync
+                                            "COMPLETED" -> Icons.Outlined.CheckCircle
+                                            "FAILED" -> Icons.Outlined.ErrorOutline
+                                            "CANCELLED" -> Icons.Outlined.Cancel
+                                            "PAUSED" -> Icons.Outlined.PauseCircleOutline
+                                            else -> Icons.Outlined.HelpOutline
+                                        },
+                                        contentDescription = when (item.status) {
+                                            "RUNNING" -> "Transfer berjalan"
+                                            "COMPLETED" -> "Transfer selesai"
+                                            "FAILED" -> "Transfer gagal"
+                                            "CANCELLED" -> "Transfer dibatalkan"
+                                            "PAUSED" -> "Transfer dijeda"
                                             else -> "Status tidak diketahui"
                                         },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = when (item.status) {
+                                            "COMPLETED" -> MaterialTheme.colorScheme.primary
+                                            "FAILED" -> MaterialTheme.colorScheme.error
+                                            "CANCELLED" -> Color(0xFFCC8742)
+                                            "PAUSED" -> Color(0xFF8A6BC1)
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(21.dp)
                                     )
-                                    if (item.status == "COMPLETED") {
-                                        Icon(Icons.Outlined.CheckCircle, contentDescription = "Transfer selesai", tint = MaterialTheme.colorScheme.primary)
-                                    }
                                 }
                                 if (!selectionMode && item.status != "RUNNING") {
                                     IconButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)).size(32.dp), onClick = { pendingDeleteIds = setOf(item.id) }) {
@@ -276,18 +294,23 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             if (item.status != "COMPLETED" && item.message.isNotBlank() && !item.message.contains(item.fileName, ignoreCase = true)) {
                                 Text(item.message, style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            if (item.status == "RUNNING" && item.direction == "UPLOAD") {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { TelegramEngine.pauseUpload(item.id) }) { Text("Jeda", fontSize = 11.sp) }
-                                    TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFFFB59E)), onClick = { TelegramEngine.cancelUpload(item.id) }) { Text("Batalkan", fontSize = 11.sp) }
+                            if (item.status == "PAUSED" || item.status == "FAILED" || item.status == "CANCELLED") {
+                                IconButton(
+                                    modifier = Modifier.clayButton(
+                                        baseColor = if (item.status == "PAUSED") Color(0xFFB8A6FF) else Color(0xFF7DD4A8)
+                                    ).size(36.dp),
+                                    onClick = {
+                                        if (item.direction == "UPLOAD") {
+                                            if (!TelegramEngine.retryUpload(item.id)) retryUploadPicker.launch(arrayOf("*/*"))
+                                        } else TelegramEngine.retryDownload(item.id)
+                                    }
+                                ) {
+                                    Icon(
+                                        if (item.status == "PAUSED") Icons.Outlined.PlayArrow else Icons.Outlined.Replay,
+                                        contentDescription = if (item.status == "PAUSED") "Lanjutkan transfer" else "Coba lagi transfer",
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
-                            }
-                            if (item.status == "FAILED" || item.status == "CANCELLED" || item.status == "PAUSED") {
-                                TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFFF5B8D0)), onClick = {
-                                    if (item.direction == "UPLOAD") {
-                                        if (!TelegramEngine.retryUpload(item.id)) retryUploadPicker.launch(arrayOf("*/*"))
-                                    } else TelegramEngine.retryDownload(item.id)
-                                }) { Text(if (item.status == "PAUSED") "Lanjutkan" else "Coba lagi", fontSize = 11.sp) }
                             }
                         }
                     }
