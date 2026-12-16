@@ -132,10 +132,20 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                val latestUploadStatus = telegram.transferHistory.firstOrNull { it.direction == "UPLOAD" }?.status
+                val latestDownloadStatus = telegram.transferHistory.firstOrNull { it.direction == "DOWNLOAD" }?.status
+                fun displayTransferStatus(active: Boolean, latestStatus: String?): String = when {
+                    active -> "Berjalan"
+                    latestStatus == "COMPLETED" -> "Selesai"
+                    latestStatus == "FAILED" -> "Gagal · Coba lagi"
+                    latestStatus == "CANCELLED" -> "Dibatalkan · Coba lagi"
+                    latestStatus == "PAUSED" -> "Dijeda · Lanjutkan"
+                    else -> "Tidak aktif"
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TransferTypeCard("Upload", if (uploading) "Berjalan" else if (telegram.uploadProgress == 100) "Selesai" else "Tidak aktif",
+                    TransferTypeCard("Upload", displayTransferStatus(uploading, latestUploadStatus),
                         Icons.Outlined.CloudUpload, uploading, selectedDirection == "UPLOAD", Color(0xFF9EC9F0), Color(0xFF245A85), Color(0xFF9EC9F0), Modifier.weight(1f)) { selectedDirection = "UPLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
-                    TransferTypeCard("Download", if (downloading) "Berjalan" else if (telegram.downloadProgress == 100) "Selesai" else "Tidak aktif",
+                    TransferTypeCard("Download", displayTransferStatus(downloading, latestDownloadStatus),
                         Icons.Outlined.CloudDownload, downloading, selectedDirection == "DOWNLOAD", Color(0xFFD85B91), Color(0xFF8A234D), Color(0xFFF18DBB), Modifier.weight(1f)) { selectedDirection = "DOWNLOAD"; selectionMode = false; selectedHistoryIds = emptySet() }
                 }
                 if (uploading) {
@@ -230,19 +240,20 @@ fun TransferScreen(developerModeEnabled: Boolean) {
                                     }
                                 }
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                    Text(
+                                        when (item.status) {
+                                            "RUNNING" -> "Berjalan"
+                                            "COMPLETED" -> "Selesai"
+                                            "FAILED" -> "Gagal"
+                                            "CANCELLED" -> "Dibatalkan"
+                                            "PAUSED" -> "Dijeda"
+                                            else -> "Status tidak diketahui"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     if (item.status == "COMPLETED") {
-                                        Icon(Icons.Outlined.CheckCircle, contentDescription = "100% selesai", tint = MaterialTheme.colorScheme.primary)
-                                    } else {
-                                        Text(
-                                            when (item.status) {
-                                                "RUNNING" -> "Berjalan"
-                                                "CANCELLED" -> "Dibatalkan"
-                                                "PAUSED" -> "Dijeda"
-                                                else -> "Gagal"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = if (item.status == "FAILED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Icon(Icons.Outlined.CheckCircle, contentDescription = "Transfer selesai", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                                 if (!selectionMode && item.status != "RUNNING") {
