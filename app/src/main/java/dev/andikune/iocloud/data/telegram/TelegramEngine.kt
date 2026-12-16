@@ -235,6 +235,18 @@ object TelegramEngine {
         }
         databaseDirectory = databaseRoot.absolutePath
         filesDirectory = fileRoot.absolutePath
+
+        // Older versions kept these regenerable files under filesDir. Remove
+        // that legacy cache after switching TDLib's file storage to cacheDir.
+        listOf(
+            File(app.filesDir, "iocloud/telegram/files"),
+            File(app.filesDir, "iocloud/profile-cache")
+        ).forEach { legacyCache ->
+            if (legacyCache.exists() && !legacyCache.deleteRecursively()) {
+                Log.w("TelegramEngine", "Cache lama belum dapat dibersihkan: ${legacyCache.absolutePath}")
+            }
+        }
+
         mutableState.value = mutableState.value.copy(
             stage = AuthStage.INITIALIZING,
             message = "Menginisialisasi TDLib…",
