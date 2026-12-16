@@ -437,7 +437,7 @@ private fun CategoryCard(
     onRequestThumbnail: (String) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
-, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+) {
     var thumbnailIndex by remember(label) { mutableIntStateOf(0) }
     LaunchedEffect(label, files.map { it.id }) {
         thumbnailIndex = 0

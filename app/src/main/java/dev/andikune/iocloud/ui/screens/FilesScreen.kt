@@ -390,7 +390,7 @@ fun FilesScreen(developerModeEnabled: Boolean, initialCategory: String = "Semua"
 }
 
 @Composable
-private fun EmptyFilesCard(icon: ImageVector, title: String, message: String, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+private fun EmptyFilesCard(icon: ImageVector, title: String, message: String) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {

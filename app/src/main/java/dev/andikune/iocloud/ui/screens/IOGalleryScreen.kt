@@ -806,7 +806,7 @@ private fun MediaGridThumbnail(item: LocalMediaItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+private fun FolderCard(folder: LocalMediaFolder, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),

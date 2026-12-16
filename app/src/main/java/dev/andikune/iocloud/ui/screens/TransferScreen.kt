@@ -319,7 +319,7 @@ private fun TransferTypeCard(
     accent: Color,
     backgroundColor: Color,
     modifier: Modifier = Modifier
-, elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+) {
     val transition = rememberInfiniteTransition(label = "$title-border")
     val rotation by transition.animateFloat(0f, 360f,
         infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
