@@ -177,8 +177,8 @@ fun IoCloudApp() {
                     bottomBar = {
                         Box(Modifier.fillMaxWidth().height(0.dp)) {
                         NavigationBar(
-                            modifier = Modifier.fillMaxWidth().requiredHeight(80.dp).offset(y = (-80).dp)
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                            modifier = Modifier.fillMaxWidth().requiredHeight(64.dp).offset(y = (-64).dp)
+                                .padding(horizontal = 10.dp, vertical = 0.dp)
                                 // Bingkai clay berongga: badan 3D hanya pada tepi, bagian tengah transparan.
                                 .shadow(9.dp, RoundedCornerShape(30.dp), clip = false)
                                 .drawWithCache {
