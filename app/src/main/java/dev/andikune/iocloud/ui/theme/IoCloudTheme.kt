@@ -27,7 +27,7 @@ private val CloudLightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF746C80), outline = Color(0xFFDCD4E8)
 )
 private val ClayShapes = Shapes(
-    small = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(50.dp),
     medium = RoundedCornerShape(22.dp),
     large = RoundedCornerShape(30.dp)
 )

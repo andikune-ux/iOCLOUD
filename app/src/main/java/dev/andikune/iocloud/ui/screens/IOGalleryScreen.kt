@@ -634,7 +634,7 @@ fun IOGalleryScreen(developerModeEnabled: Boolean) {
     val gridState = rememberLazyGridState()
 
     Column(Modifier.fillMaxSize().clayBackdrop(androidx.compose.ui.graphics.Color(0xFFD9F5E8))) {
-        TabRow(selectedTabIndex = selectedTab) {
+        TabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color(0xFFD9F5E8)) {
             listOf("Semua", "Folder", "File").forEachIndexed { index, label ->
                 Tab(
                     selected = selectedTab == index,

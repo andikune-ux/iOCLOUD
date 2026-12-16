@@ -538,7 +538,7 @@ fun MediaPreviewDialog(
 ) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
+        Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0E8FF)), elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -319,7 +319,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("File terbaru", style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(onClick = onOpenFiles, shape = RoundedCornerShape(12.dp)) { Text("Lihat semua") }
+                OutlinedButton(onClick = onOpenFiles, shape = RoundedCornerShape(50.dp)) { Text("Lihat semua") }
             }
             if (recentFiles.isEmpty()) {
                 Card(
