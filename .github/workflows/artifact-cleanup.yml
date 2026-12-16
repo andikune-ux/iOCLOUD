@@ -1,10 +1,9 @@
 name: Artifact Cleanup
 
 on:
-  # Clean after every Android CI run, including failed runs.
-  workflow_run:
-    workflows: ["Android CI"]
-    types: [completed]
+  # Cleanup runs only on schedule or manual dispatch.
+  # Do not run on workflow_run: it can race with the release publisher
+  # and delete the APK artifact before publish-release downloads it.
   # Midnight in Indonesia (WIB, UTC+7).
   schedule:
     - cron: "0 17 * * *"
