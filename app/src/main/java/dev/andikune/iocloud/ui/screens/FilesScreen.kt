@@ -14,7 +14,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.util.Size
-import android.media.MediaPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -748,7 +747,7 @@ fun MediaPreviewDialog(
                             Text(if (localUri != null) "Memuat foto…" else "Gambar tidak dapat ditampilkan.")
                         }
                     }
-                    mimeType.startsWith("video/") -> {
+                    mimeType.startsWith("video/") || mimeType.startsWith("audio/") -> {
                         var playbackError by remember(localUri, videoFileId) { mutableStateOf("") }
                         var playerState by remember(localUri, videoFileId) { mutableIntStateOf(Player.STATE_IDLE) }
                         var positionMs by remember(localUri, videoFileId) { mutableLongStateOf(0L) }
@@ -840,16 +839,20 @@ fun MediaPreviewDialog(
                                     }
                                 },
                                 update = { it.player = player },
-                                modifier = Modifier.width(frameWidth).height(resolvedHeight)
+                                modifier = if (mimeType.startsWith("audio/")) Modifier.fillMaxWidth().height(76.dp) else Modifier.width(frameWidth).height(resolvedHeight)
                             )
                         }
                         Text(
                             when {
                                 playbackError.isNotBlank() -> "Pemutaran gagal: $playbackError"
+                                mimeType.startsWith("audio/") && localUri != null && playerState == Player.STATE_READY -> "Audio lokal siap diputar"
+                                mimeType.startsWith("audio/") && playerState == Player.STATE_READY -> "Streaming audio aktif • cache digunakan saat dibuka kembali"
+                                mimeType.startsWith("audio/") && playerState == Player.STATE_BUFFERING -> "Mengambil bagian audio dari Telegram…"
+                                mimeType.startsWith("audio/") -> "Menyiapkan streaming audio Telegram…"
                                 localUri != null && playerState == Player.STATE_READY -> "Video lokal siap diputar"
                                 localUri != null && playerState == Player.STATE_BUFFERING -> "Memuat video lokal…"
                                 localUri != null -> "Menyiapkan video lokal…"
-                                playerState == Player.STATE_READY -> "Streaming aktif • cache digunakan untuk pemutaran berikutnya"
+                                playerState == Player.STATE_READY -> "Streaming video aktif • cache digunakan untuk pemutaran berikutnya"
                                 playerState == Player.STATE_BUFFERING -> "Mengambil bagian video dari Telegram…"
                                 else -> "Menyiapkan streaming Telegram…"
                             },
@@ -903,43 +906,6 @@ fun MediaPreviewDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                    }
-                    mimeType.startsWith("audio/") -> {
-                        var ready by remember(path) { mutableStateOf(false) }
-                        var playing by remember(path) { mutableStateOf(false) }
-                        var playbackError by remember(path) { mutableStateOf(false) }
-                        val player = remember(path) { MediaPlayer() }
-                        DisposableEffect(player, path) {
-                            player.setOnPreparedListener { ready = true }
-                            player.setOnCompletionListener { playing = false }
-                            player.setOnErrorListener { _, _, _ ->
-                                playbackError = true
-                                ready = false
-                                playing = false
-                                true
-                            }
-                            runCatching {
-                                player.setDataSource(path)
-                                player.prepareAsync()
-                            }.onFailure { playbackError = true }
-                            onDispose { runCatching { player.release() } }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(38.dp))
-                            Text(when { playbackError -> "Audio tidak dapat diputar."; ready -> "Audio siap diputar"; else -> "Menyiapkan audio…" })
-                        }
-                        Button(modifier = Modifier.clayButton(baseColor = Color(0xFFF5D77A)), 
-                            onClick = {
-                                runCatching {
-                                    if (playing) player.pause() else player.start()
-                                    playing = !playing
-                                }
-                            },
-                            enabled = ready
-                        , colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF2E2A3F))) {
-                            Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, contentDescription = null)
-                            Text(if (playing) "Jeda" else "Putar")
                         }
                     }
                     else -> Text("Format media ini belum didukung untuk pratinjau.")
