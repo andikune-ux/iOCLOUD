@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     var autoBackupSettings by remember { mutableStateOf(AutoBackupDatabase.Settings()) }
     var autoBackupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var autoBackupCurrent by remember { mutableStateOf<AutoBackupDatabase.Record?>(null) }
+    var isAutoBackupExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(context, telegramState.transferHistory) {
         val database = AutoBackupDatabase(context)
         try {
@@ -253,6 +255,28 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         }
 
         if (autoBackupSettings.enabled || autoBackupCounts.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clayButton(baseColor = Color(0xFFFFB59E)),
+                    onClick = { isAutoBackupExpanded = !isAutoBackupExpanded }
+                ) {
+                    Icon(
+                        Icons.Outlined.KeyboardArrowRight,
+                        contentDescription = if (isAutoBackupExpanded) "Tutup Auto Backup iOGaleri" else "Buka Auto Backup iOGaleri",
+                        modifier = Modifier
+                            .size(25.dp)
+                            .rotate(if (isAutoBackupExpanded) 90f else 0f),
+                        tint = Color(0xFF6B6580)
+                    )
+                }
+            }
+            if (isAutoBackupExpanded) {
             val pending = (autoBackupCounts[AutoBackupDatabase.STATUS_PENDING] ?: 0) +
                 (autoBackupCounts[AutoBackupDatabase.STATUS_WAITING] ?: 0) +
                 (autoBackupCounts[AutoBackupDatabase.STATUS_PREPARING] ?: 0) +
@@ -315,6 +339,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
+            }
             }
         }
 
