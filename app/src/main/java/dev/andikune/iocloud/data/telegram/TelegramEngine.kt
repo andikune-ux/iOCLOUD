@@ -1756,6 +1756,16 @@ object TelegramEngine {
                     )
                     return@send
                 }
+                // Show the already-cached Telegram thumbnail immediately while the
+                // original image is fetched into the persistent preview cache.
+                val thumbnailPath = mutableState.value.thumbnailPaths[record.id]
+                    ?.takeIf { path -> File(path).isFile && File(path).length() > 0L }
+                mutableState.value = mutableState.value.copy(
+                    previewImagePath = thumbnailPath,
+                    previewMimeType = playable.mimeType,
+                    previewFileName = playable.fileName,
+                    previewMessage = if (thumbnailPath != null) "Menampilkan thumbnail sambil memuat gambar asli…" else ""
+                )
                 pendingPreviewFiles[playable.telegramFileId] = target
                 pendingPreviewMetadata[playable.telegramFileId] = playable.mimeType to playable.fileName
                 pendingPreviewTokens[playable.telegramFileId] = requestToken
