@@ -1899,6 +1899,20 @@ object TelegramEngine {
         }
     }
 
+    private fun trimPreviewCache(directory: File, keep: File) {
+        val files = directory.listFiles()?.filter { it.isFile } ?: return
+        var totalBytes = files.sumOf { it.length() }
+        val maxBytes = 512L * 1024L * 1024L
+        files.asSequence()
+            .filter { it != keep }
+            .sortedBy { it.lastModified() }
+            .forEach { cached ->
+                if (totalBytes <= maxBytes) return
+                val length = cached.length()
+                if (cached.delete()) totalBytes = (totalBytes - length).coerceAtLeast(0L)
+            }
+    }
+
     private fun completePreview(file: TdApi.File) {
         val target = pendingPreviewFiles.remove(file.id) ?: return
         val requestToken = pendingPreviewTokens.remove(file.id) ?: previewGeneration
@@ -1907,6 +1921,8 @@ object TelegramEngine {
                 val source = File(file.local?.path.orEmpty())
                 check(source.isFile && source.length() > 0L) { "File media hasil unduhan tidak ditemukan." }
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                target.setLastModified(System.currentTimeMillis())
+                target.parentFile?.let { trimPreviewCache(it, target) }
                 val metadata = pendingPreviewMetadata.remove(file.id)
                 if (requestToken != previewGeneration) {
                     target.delete()
