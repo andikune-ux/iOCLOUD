@@ -1646,7 +1646,7 @@ object TelegramEngine {
         val record = current.channelFiles.firstOrNull { it.id == fileId } ?: return
         if (!current.channelConnected || record.deletedAt != null || !(record.mimeType.startsWith("image/") || record.mimeType.startsWith("video/") || record.mimeType.startsWith("audio/"))) return
         if (current.isDownloadingFile) return
-        if (record.mimeType.startsWith("video/")) {
+        if (record.mimeType.startsWith("video/") || record.mimeType.startsWith("audio/")) {
             val requestToken = ++previewGeneration
             activeClient.send(TdApi.GetChat(chatId)) { chatResult ->
                 val chat = chatResult as? TdApi.Chat
@@ -1663,7 +1663,7 @@ object TelegramEngine {
                     val resolved = message
                         ?.takeIf { it.chatId == chatId && it.id == record.telegramMessageId }
                         ?.let(::toCloudFileRecord)
-                    if (resolved == null || !resolved.mimeType.startsWith("video/")) {
+                    if (resolved == null || !(resolved.mimeType.startsWith("video/") || resolved.mimeType.startsWith("audio/")) || resolved.mimeType.substringBefore('/') != record.mimeType.substringBefore('/')) {
                         val error = messageResult as? TdApi.Error
                         mutableState.value = mutableState.value.copy(
                             previewMessage = error?.let { "Pesan video tidak dapat dibaca (${it.code}): ${it.message}" }
@@ -1703,8 +1703,9 @@ object TelegramEngine {
             mutableState.value = current.copy(previewMessage = "Cache preview tidak dapat dibuat.")
             return
         }
-        val safeName = record.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "media" }
-        val target = File(cacheDir, record.id.hashCode().toString() + "_" + safeName)
+        val safeName = record.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "media" }
+        val cacheKey = "${record.id.hashCode()}_${record.telegramMessageId}_${record.telegramFileId}_${record.sizeBytes}"
+        val target = File(cacheDir, cacheKey + "_" + safeName)
         mutableState.value = current.copy(
             isDownloadingFile = true, downloadProgress = 0,
             downloadMessage = "Menyiapkan pratinjau media…", previewMessage = ""
@@ -1742,6 +1743,17 @@ object TelegramEngine {
                     publishLocalIndex(index, "Referensi file diperbarui dari pesan Telegram.")
                 }.onFailure { error ->
                     finishDownloadFailure(error.message ?: "Referensi file gagal diperbarui.")
+                    return@send
+                }
+                if (target.isFile && target.length() > 0L && playable.sizeBytes > 0L && target.length() == playable.sizeBytes) {
+                    mutableState.value = mutableState.value.copy(
+                        isDownloadingFile = false, downloadProgress = 100,
+                        downloadMessage = "Pratinjau dibuka dari cache.",
+                        previewImagePath = target.absolutePath,
+                        previewMimeType = playable.mimeType,
+                        previewFileName = playable.fileName,
+                        previewMessage = ""
+                    )
                     return@send
                 }
                 pendingPreviewFiles[playable.telegramFileId] = target
@@ -1782,10 +1794,14 @@ object TelegramEngine {
         }
         val actualFile = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video?.video
+            is TdApi.MessageAnimation -> content.animation?.animation
+            is TdApi.MessageVideoNote -> content.videoNote?.video
+            is TdApi.MessageAudio -> content.audio?.audio
+            is TdApi.MessageVoiceNote -> content.voiceNote?.voice
             is TdApi.MessageDocument -> content.document?.document
             else -> null
-        } ?: throw IOException("Pesan Telegram asal sudah tidak berisi video atau dokumen.")
-        if (actualFile.id <= 0) throw IOException("TDLib tidak memberikan ID file video yang valid.")
+        } ?: throw IOException("Pesan Telegram asal sudah tidak berisi media yang dapat diputar.")
+        if (actualFile.id <= 0) throw IOException("TDLib tidak memberikan ID file media yang valid.")
         return actualFile.id
     }
 
@@ -2101,7 +2117,8 @@ object TelegramEngine {
             activeClient?.send(TdApi.CancelDownloadFile(fileId, false)) { }
         }
         val path = mutableState.value.previewImagePath
-        if (!path.isNullOrBlank()) runCatching { File(path).delete() }
+        // Keep completed previews in the bounded app cache for subsequent opens.
+        // Incomplete downloads are still cancelled and removed above.
         mutableState.value = mutableState.value.copy(
             previewImagePath = null, previewVideoFileId = null, previewVideoSizeBytes = 0L,
             previewVideoChatId = null, previewVideoMessageId = null,
