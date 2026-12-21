@@ -129,7 +129,9 @@ class LocalFileIndex(context: Context) {
             val sameFallbackIdentity =
                 candidate.fileName.equals(record.fileName, ignoreCase = true) &&
                     candidate.sizeBytes == record.sizeBytes &&
-                    candidate.mimeType.equals(record.mimeType, ignoreCase = true)
+                    candidate.mimeType.equals(record.mimeType, ignoreCase = true) &&
+                    (candidate.durationSeconds == null || record.durationSeconds == null ||
+                        candidate.durationSeconds == record.durationSeconds)
             sameRemoteMedia || sameFallbackIdentity ||
                 (validBackupIdentity != null &&
                     candidate.backupSourceId == validBackupIdentity &&
