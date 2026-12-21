@@ -103,9 +103,9 @@ class LocalFileIndexTest {
     }
 
     @Test
-    fun exactNameSizeAndMimeFallbackDeduplicatesWhenRemoteIdentityIsMissing() {
+    fun exactNameSizeAndMimeFallbackDeduplicatesDifferentRemoteRepresentations() {
         val index = newIndex()
-        index.upsert(record(remoteUniqueId = ""))
+        index.upsert(record(remoteUniqueId = "tdlib-remote-old"))
         index.upsert(record(remoteUniqueId = "tdlib-remote-new").copy(
             id = "telegram:1:11",
             telegramMessageId = 11L,
