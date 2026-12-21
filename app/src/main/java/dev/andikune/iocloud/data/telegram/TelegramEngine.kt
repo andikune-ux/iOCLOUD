@@ -2213,7 +2213,7 @@ object TelegramEngine {
         }.onFailure { error ->
             releaseUploadFinalization(file.id, token)
             updateTransferHistory(historyId, status = "PAUSED",
-                message = "Pemeriksaan status upload gagal (\${error.javaClass.simpleName}). File lokal dipertahankan.")
+                message = "Pemeriksaan status upload gagal (${error.javaClass.simpleName}). File lokal dipertahankan.")
         }
     }
 
@@ -2236,7 +2236,7 @@ object TelegramEngine {
         }.onFailure { error ->
             releaseUploadFinalization(file.id, token)
             updateTransferHistory(historyId, status = "PAUSED",
-                message = "TDLib gagal mengirim pesan (\${error.javaClass.simpleName}). File lokal dipertahankan; lanjutkan untuk memeriksa status sebelum mencoba ulang.")
+                message = "TDLib gagal mengirim pesan (${error.javaClass.simpleName}). File lokal dipertahankan; lanjutkan untuk memeriksa status sebelum mencoba ulang.")
         }
     }
 
