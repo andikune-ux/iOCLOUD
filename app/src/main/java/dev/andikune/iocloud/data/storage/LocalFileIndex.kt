@@ -122,13 +122,12 @@ class LocalFileIndex(context: Context) {
             val sameRemoteMedia = !record.remoteUniqueId.isNullOrBlank() &&
                 !candidate.remoteUniqueId.isNullOrBlank() &&
                 candidate.remoteUniqueId == record.remoteUniqueId
-            // Older TDLib message representations can omit remote.uniqueId (for example,
-            // the same upload may be exposed once as a document and once as a video).
-            // Fall back only when at least one side lacks that identity and all visible
-            // file attributes match exactly. Different nonblank remote IDs remain distinct.
+            // Telegram can expose the same uploaded media through different message
+            // representations with different remote IDs (for example, document vs video).
+            // Exact filename + byte size + MIME type is the fallback identity; this also
+            // reconciles duplicate rows already present in the local index during history sync.
             val sameFallbackIdentity =
-                (record.remoteUniqueId.isNullOrBlank() || candidate.remoteUniqueId.isNullOrBlank()) &&
-                    candidate.fileName.equals(record.fileName, ignoreCase = true) &&
+                candidate.fileName.equals(record.fileName, ignoreCase = true) &&
                     candidate.sizeBytes == record.sizeBytes &&
                     candidate.mimeType.equals(record.mimeType, ignoreCase = true)
             sameRemoteMedia || sameFallbackIdentity ||
