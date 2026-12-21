@@ -1676,16 +1676,8 @@ object TelegramEngine {
                         folderId = record.folderId,
                         deletedAt = record.deletedAt
                     )
-                    runCatching {
-                        val index = localIndex()
-                        index.upsert(playable)
-                        publishLocalIndex(index, "Referensi video diperbarui dari pesan Telegram.")
-                    }.onFailure { error ->
-                        mutableState.value = mutableState.value.copy(
-                            previewMessage = error.message ?: "Referensi video gagal diperbarui."
-                        )
-                        return@send
-                    }
+                    // Preview is read-only: use the freshly resolved TDLib file reference
+                    // for playback, but never mutate the channel index from this path.
                     mutableState.value = mutableState.value.copy(
                         previewImagePath = null, previewVideoFileId = playable.telegramFileId,
                         previewVideoSizeBytes = playable.sizeBytes, previewVideoChatId = chatId,
@@ -1737,14 +1729,8 @@ object TelegramEngine {
                     folderId = record.folderId,
                     deletedAt = record.deletedAt
                 )
-                runCatching {
-                    val index = localIndex()
-                    index.upsert(playable)
-                    publishLocalIndex(index, "Referensi file diperbarui dari pesan Telegram.")
-                }.onFailure { error ->
-                    finishDownloadFailure(error.message ?: "Referensi file gagal diperbarui.")
-                    return@send
-                }
+                // Preview is read-only: use the freshly resolved TDLib file reference
+                // for downloading, but never re-index the same Telegram message here.
                 if (target.isFile && target.length() > 0L && playable.sizeBytes > 0L && target.length() == playable.sizeBytes) {
                     mutableState.value = mutableState.value.copy(
                         isDownloadingFile = false, downloadProgress = 100,
