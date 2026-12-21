@@ -103,13 +103,33 @@ class LocalFileIndexTest {
     }
 
     @Test
-    fun filesWithoutRemoteUniqueIdAreNotDeduplicatedByNameOrSize() {
+    fun exactNameSizeAndMimeFallbackDeduplicatesWhenRemoteIdentityIsMissing() {
         val index = newIndex()
-        index.upsert(record())
-        index.upsert(record().copy(
+        index.upsert(record(remoteUniqueId = ""))
+        index.upsert(record(remoteUniqueId = "tdlib-remote-new").copy(
             id = "telegram:1:11",
             telegramMessageId = 11L,
-            telegramFileId = 99
+            telegramFileId = 99,
+            durationSeconds = null
+        ))
+
+        val indexed = index.all(includeTrash = true)
+        assertEquals(1, indexed.size)
+        assertEquals("telegram:1:11", indexed.single().id)
+        assertEquals(11L, indexed.single().telegramMessageId)
+        assertEquals(125, indexed.single().durationSeconds)
+        assertEquals("tdlib-remote-new", indexed.single().remoteUniqueId)
+    }
+
+    @Test
+    fun filesWithDifferentNamesAreNotDeduplicatedOnlyBecauseSizeMatches() {
+        val index = newIndex()
+        index.upsert(record(remoteUniqueId = ""))
+        index.upsert(record(remoteUniqueId = "").copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            telegramFileId = 99,
+            fileName = "video-lain.jpg"
         ))
 
         assertEquals(2, index.all(includeTrash = true).size)
