@@ -122,6 +122,20 @@ class LocalFileIndexTest {
     }
 
     @Test
+    fun sameNameAndSizeWithDifferentKnownDurationsRemainSeparate() {
+        val index = newIndex()
+        index.upsert(record(remoteUniqueId = "tdlib-remote-a"))
+        index.upsert(record(remoteUniqueId = "tdlib-remote-b").copy(
+            id = "telegram:1:11",
+            telegramMessageId = 11L,
+            telegramFileId = 99,
+            durationSeconds = 40
+        ))
+
+        assertEquals(2, index.all(includeTrash = true).size)
+    }
+
+    @Test
     fun filesWithDifferentNamesAreNotDeduplicatedOnlyBecauseSizeMatches() {
         val index = newIndex()
         index.upsert(record(remoteUniqueId = ""))
