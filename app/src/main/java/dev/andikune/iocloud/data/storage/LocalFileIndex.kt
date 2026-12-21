@@ -118,13 +118,24 @@ class LocalFileIndex(context: Context) {
         val validBackupIdentity = record.backupSourceId
             ?.takeIf { record.backupVersion != null && record.backupSha256?.matches(Regex("[a-fA-F0-9]{64}")) == true }
         val duplicateRecords = records.filter { candidate ->
-            candidate.id != record.id && (
-                (!record.remoteUniqueId.isNullOrBlank() && candidate.remoteUniqueId == record.remoteUniqueId) ||
-                    (validBackupIdentity != null &&
-                        candidate.backupSourceId == validBackupIdentity &&
-                        candidate.backupVersion == record.backupVersion &&
-                        candidate.backupSha256.equals(record.backupSha256, ignoreCase = true))
-                )
+            if (candidate.id == record.id) return@filter false
+            val sameRemoteMedia = !record.remoteUniqueId.isNullOrBlank() &&
+                !candidate.remoteUniqueId.isNullOrBlank() &&
+                candidate.remoteUniqueId == record.remoteUniqueId
+            // Older TDLib message representations can omit remote.uniqueId (for example,
+            // the same upload may be exposed once as a document and once as a video).
+            // Fall back only when at least one side lacks that identity and all visible
+            // file attributes match exactly. Different nonblank remote IDs remain distinct.
+            val sameFallbackIdentity =
+                (record.remoteUniqueId.isNullOrBlank() || candidate.remoteUniqueId.isNullOrBlank()) &&
+                    candidate.fileName.equals(record.fileName, ignoreCase = true) &&
+                    candidate.sizeBytes == record.sizeBytes &&
+                    candidate.mimeType.equals(record.mimeType, ignoreCase = true)
+            sameRemoteMedia || sameFallbackIdentity ||
+                (validBackupIdentity != null &&
+                    candidate.backupSourceId == validBackupIdentity &&
+                    candidate.backupVersion == record.backupVersion &&
+                    candidate.backupSha256.equals(record.backupSha256, ignoreCase = true))
         }
         val prior = existing ?: duplicateRecords.maxByOrNull { it.telegramMessageId }
         // TDLib remote.uniqueId identifies the same underlying media across distinct
