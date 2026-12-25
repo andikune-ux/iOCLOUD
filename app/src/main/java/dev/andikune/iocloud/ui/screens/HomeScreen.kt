@@ -78,6 +78,8 @@ import dev.andikune.iocloud.data.backup.AutoBackupDatabase
 import dev.andikune.iocloud.data.telegram.TelegramEngine
 import dev.andikune.iocloud.data.storage.CloudFileRecord
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCategory: (String) -> Unit, onOpenSettings: () -> Unit) {
@@ -111,8 +113,11 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             if (cloudId != null && !localPath.isNullOrBlank()) cloudId to localPath else null
         }.toMap()
     }
-    val highlightGroups = remember(activeFiles, highlightLocalPaths) {
-        HighlightsGrouping.build(activeFiles, highlightLocalPaths)
+    var highlightGroups by remember { mutableStateOf<List<HighlightGroup>>(emptyList()) }
+    LaunchedEffect(activeFiles, highlightLocalPaths) {
+        highlightGroups = withContext(Dispatchers.IO) {
+            HighlightsGrouping.build(activeFiles, highlightLocalPaths)
+        }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
         val mime = file.mimeType.lowercase()
