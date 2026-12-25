@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * Telegram channel; the old SharedPreferences JSON is imported once by LocalFileIndex.
  * No external database dependency is required, preserving Android API 23 support.
  */
-internal class LocalFileIndexDatabase(context: Context) :
+internal class LocalFileIndexDatabase private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, databasePath(context), null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -209,6 +209,31 @@ internal class LocalFileIndexDatabase(context: Context) :
     companion object {
         private const val DATABASE_NAME = "iocloud_file_index.db"
         private const val DATABASE_VERSION = 3
+
+        // SQLiteOpenHelper coordinates opening only within one helper instance.
+        // Reusing one helper per application context prevents parallel instances
+        // from racing while SQLite applies PRAGMA journal_mode to the same file.
+        @Volatile
+        private var sharedInstance: LocalFileIndexDatabase? = null
+
+        @Volatile
+        private var sharedContext: Context? = null
+
+        fun getInstance(context: Context): LocalFileIndexDatabase {
+            val appContext = context.applicationContext
+            return synchronized(this) {
+                val current = sharedInstance
+                if (current != null && sharedContext === appContext) {
+                    current
+                } else {
+                    current?.close()
+                    LocalFileIndexDatabase(appContext).also {
+                        sharedContext = appContext
+                        sharedInstance = it
+                    }
+                }
+            }
+        }
 
         /**
          * The local cloud index is a rebuildable cache: file/folder metadata is
