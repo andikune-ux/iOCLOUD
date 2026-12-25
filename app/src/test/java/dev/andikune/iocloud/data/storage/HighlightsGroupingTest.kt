@@ -1,0 +1,56 @@
+package dev.andikune.iocloud.data.storage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HighlightsGroupingTest {
+    @Test
+    fun groupsPhotoAndVideoFromSameDay() {
+        val files = listOf(
+            file("photo-1", "image/jpeg", 1_735_689_600L),
+            file("video-1", "video/mp4", 1_735_690_200L),
+            file("document-1", "application/pdf", 1_735_690_400L)
+        )
+        val groups = HighlightsGrouping.build(files)
+        assertTrue(groups.any { it.kind == HighlightGroup.Kind.DAY && it.files.size == 2 })
+        assertTrue(groups.flatMap { it.files }.none { it.id == "document-1" })
+    }
+
+    @Test
+    fun excludesDeletedFilesAndDoesNotCreateSingleItemMemory() {
+        val files = listOf(
+            file("deleted-1", "image/jpeg", 1_735_689_600L, deletedAt = 1_735_700_000L),
+            file("single-1", "video/mp4", 1_735_690_200L)
+        )
+        assertTrue(HighlightsGrouping.build(files).isEmpty())
+    }
+
+    @Test
+    fun groupsFourMediaItemsByMonth() {
+        val files = listOf(
+            file("a", "image/jpeg", 1_735_689_600L),
+            file("b", "video/mp4", 1_735_690_200L),
+            file("c", "image/jpeg", 1_735_691_000L),
+            file("d", "video/mp4", 1_735_692_000L)
+        )
+        val monthGroup = HighlightsGrouping.build(files).firstOrNull { it.kind == HighlightGroup.Kind.MONTH }
+        assertEquals(4, monthGroup?.files?.size)
+    }
+
+    private fun file(
+        id: String,
+        mime: String,
+        createdAt: Long,
+        deletedAt: Long? = null
+    ) = CloudFileRecord(
+        id = id,
+        telegramMessageId = id.hashCode().toLong().let { kotlin.math.abs(it).coerceAtLeast(1L) },
+        fileName = "$id.${if (mime.startsWith("video/")) "mp4" else if (mime.startsWith("image/")) "jpg" else "pdf"}",
+        mimeType = mime,
+        sizeBytes = 1024L,
+        telegramFileId = 1,
+        deletedAt = deletedAt,
+        createdAt = createdAt
+    )
+}
