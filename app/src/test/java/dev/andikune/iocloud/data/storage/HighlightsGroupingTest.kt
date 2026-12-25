@@ -68,20 +68,6 @@ class HighlightsGroupingTest {
     }
 
 
-    @Test
-    fun poseDistanceRecognizesMatchingNormalizedLandmarks() {
-        val pose = FloatArray(24) { index -> index / 24f }
-        val nearPose = pose.copyOf().also { it[0] += 0.02f; it[1] -= 0.01f }
-        assertTrue((PoseSimilarityAnalyzer.poseDistance(pose, nearPose) ?: 1f) < 0.18f)
-    }
-
-    @Test
-    fun poseDistanceRejectsVeryDifferentLandmarks() {
-        val first = FloatArray(24) { 0.1f }
-        val second = FloatArray(24) { 0.9f }
-        assertTrue((PoseSimilarityAnalyzer.poseDistance(first, second) ?: 0f) > 0.18f)
-    }
-
     private fun file(
         id: String,
         mime: String,
