@@ -614,4 +614,24 @@ class LocalFileIndexTest {
         assertNull(index.all(includeTrash = true).single().deletedAt)
         assertTrue(index.expiredTrashFiles(Long.MAX_VALUE).isEmpty())
     }
+    @Test
+    fun concurrentIndexConstructionUsesOneSafeDatabaseOpenPath() {
+        val start = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val tasks = (0 until 8).map {
+                executor.submit {
+                    check(start.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    repeat(5) {
+                        LocalFileIndex(context).all(includeTrash = true)
+                    }
+                }
+            }
+            start.countDown()
+            tasks.forEach { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
 }
