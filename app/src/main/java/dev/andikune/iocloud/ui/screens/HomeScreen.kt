@@ -106,17 +106,16 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         val filesById = activeFiles.associateBy { it.id }
         telegramState.recentUploadIds.mapNotNull(filesById::get)
     }
-    val highlightLocalPaths = remember(telegramState.transferHistory) {
-        telegramState.transferHistory.mapNotNull { transfer ->
-            val cloudId = transfer.cloudFileId
-            val localPath = transfer.localPath
-            if (cloudId != null && !localPath.isNullOrBlank()) cloudId to localPath else null
-        }.toMap()
-    }
     var highlightGroups by remember { mutableStateOf<List<HighlightGroup>>(emptyList()) }
-    LaunchedEffect(activeFiles, highlightLocalPaths) {
+    LaunchedEffect(activeFiles, telegramState.transferHistory, context) {
         highlightGroups = withContext(Dispatchers.IO) {
-            HighlightsGrouping.build(activeFiles, highlightLocalPaths)
+            val locations = telegramState.transferHistory.mapNotNull { transfer ->
+                if (transfer.direction != "DOWNLOAD" || transfer.status != "COMPLETED") return@mapNotNull null
+                val cloudId = transfer.cloudFileId ?: return@mapNotNull null
+                val uri = transfer.destinationUri ?: return@mapNotNull null
+                HighlightsGrouping.readLocation(context, uri)?.let { cloudId to it }
+            }.toMap()
+            HighlightsGrouping.build(activeFiles, locations)
         }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
