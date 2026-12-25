@@ -128,7 +128,14 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 captureTimes,
                 telegramState.thumbnailPaths
             )
-            metadataGroups.distinctBy { it.id }.take(10)
+            val personGroups = runCatching {
+                FaceSimilarityAnalyzer.buildPersonGroups(
+                    context,
+                    activeFiles,
+                    telegramState.thumbnailPaths
+                )
+            }.getOrDefault(emptyList())
+            (metadataGroups + personGroups).distinctBy { it.id }.take(10)
         }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
