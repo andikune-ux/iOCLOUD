@@ -62,6 +62,21 @@ class HighlightsGroupingTest {
 
 
     @Test
+    fun groupsMediaCapturedWithinSameThirtyMinuteMoment() {
+        val start = 1_735_689_600L
+        val files = listOf(
+            file("moment-photo", "image/jpeg", start),
+            file("moment-video", "video/mp4", start + 12 * 60L),
+            file("later-photo", "image/jpeg", start + 45 * 60L)
+        )
+
+        val moment = HighlightsGrouping.build(files)
+            .firstOrNull { it.kind == HighlightGroup.Kind.MOMENT }
+
+        assertEquals(setOf("moment-photo", "moment-video"), moment?.files?.map { it.id }?.toSet())
+    }
+
+    @Test
     fun visualHashDistanceUsesBitDifferences() {
         assertEquals(0, HighlightsGrouping.hammingDistance(0b1010L, 0b1010L))
         assertEquals(2, HighlightsGrouping.hammingDistance(0b1010L, 0b1001L))
