@@ -35,7 +35,7 @@ class LocalFileIndex(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    private val database = LocalFileIndexDatabase(context.applicationContext)
+    private val database = LocalFileIndexDatabase.getInstance(context.applicationContext)
 
     init {
         migrateLegacyPreferences()
