@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import dev.andikune.iocloud.data.storage.HighlightsGrouping
+import dev.andikune.iocloud.data.storage.PoseSimilarityAnalyzer
 import dev.andikune.iocloud.data.storage.HighlightGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -122,7 +123,22 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 val uri = transfer.destinationUri ?: return@mapNotNull null
                 HighlightsGrouping.readCaptureTime(context, uri)?.let { cloudId to it }
             }.toMap()
-            HighlightsGrouping.build(activeFiles, locations, captureTimes, telegramState.thumbnailPaths)
+            val metadataGroups = HighlightsGrouping.build(
+                activeFiles,
+                locations,
+                captureTimes,
+                telegramState.thumbnailPaths
+            )
+            val poseGroups = PoseSimilarityAnalyzer.buildGroups(
+                context,
+                activeFiles,
+                telegramState.thumbnailPaths
+            )
+            (
+                metadataGroups.filterNot { it.kind == HighlightGroup.Kind.VISUAL } +
+                    poseGroups +
+                    metadataGroups.filter { it.kind == HighlightGroup.Kind.VISUAL }
+                ).distinctBy { it.id }.take(10)
         }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
