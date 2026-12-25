@@ -23,6 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="face" />
         <service android:name=".data.update.UpdateDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".data.transfer.TransferForegroundService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".data.backup.AutoBackupForegroundService" android:exported="false" android:foregroundServiceType="dataSync" />
