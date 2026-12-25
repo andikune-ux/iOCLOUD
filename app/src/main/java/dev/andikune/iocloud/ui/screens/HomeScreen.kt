@@ -109,13 +109,20 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     var highlightGroups by remember { mutableStateOf<List<HighlightGroup>>(emptyList()) }
     LaunchedEffect(activeFiles, telegramState.transferHistory, context) {
         highlightGroups = withContext(Dispatchers.IO) {
-            val locations = telegramState.transferHistory.mapNotNull { transfer ->
-                if (transfer.direction != "DOWNLOAD" || transfer.status != "COMPLETED") return@mapNotNull null
+            val completedDownloads = telegramState.transferHistory.filter {
+                it.direction == "DOWNLOAD" && it.status == "COMPLETED"
+            }
+            val locations = completedDownloads.mapNotNull { transfer ->
                 val cloudId = transfer.cloudFileId ?: return@mapNotNull null
                 val uri = transfer.destinationUri ?: return@mapNotNull null
                 HighlightsGrouping.readLocation(context, uri)?.let { cloudId to it }
             }.toMap()
-            HighlightsGrouping.build(activeFiles, locations)
+            val captureTimes = completedDownloads.mapNotNull { transfer ->
+                val cloudId = transfer.cloudFileId ?: return@mapNotNull null
+                val uri = transfer.destinationUri ?: return@mapNotNull null
+                HighlightsGrouping.readCaptureTime(context, uri)?.let { cloudId to it }
+            }.toMap()
+            HighlightsGrouping.build(activeFiles, locations, captureTimes)
         }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
