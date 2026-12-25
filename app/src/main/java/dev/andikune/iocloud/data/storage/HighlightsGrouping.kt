@@ -41,7 +41,7 @@ object HighlightsGrouping {
             .filterValues { it.size >= 2 }
             .entries
             .sortedByDescending { it.key }
-            .take(4)
+            .take(2)
             .forEach { (key, items) ->
                 val date = java.util.Date(items.maxOf { it.createdAt } * 1000L)
                 groups += HighlightGroup(
@@ -102,13 +102,13 @@ object HighlightsGrouping {
         return groups.distinctBy { it.id }.take(8)
     }
 
-    private fun dayKey(epochSeconds: Long): String {
+    private fun dayKey(epochSeconds: Long): Long {
         val calendar = Calendar.getInstance().apply { timeInMillis = epochSeconds * 1000L }
-        return "${calendar.get(Calendar.YEAR)}-${calendar.get(Calendar.DAY_OF_YEAR)}"
+        return calendar.get(Calendar.YEAR) * 1000L + calendar.get(Calendar.DAY_OF_YEAR)
     }
 
-    private fun monthKey(epochSeconds: Long): String {
+    private fun monthKey(epochSeconds: Long): Long {
         val calendar = Calendar.getInstance().apply { timeInMillis = epochSeconds * 1000L }
-        return "${calendar.get(Calendar.YEAR)}-${calendar.get(Calendar.MONTH)}"
+        return calendar.get(Calendar.YEAR) * 12L + calendar.get(Calendar.MONTH)
     }
 }
