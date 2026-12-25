@@ -1,7 +1,8 @@
 package dev.andikune.iocloud.data.storage
 
+import android.content.Context
+import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -24,9 +25,19 @@ data class HighlightGroup(
 object HighlightsGrouping {
     private val locale = Locale("id", "ID")
 
+    fun readLocation(context: Context, contentUri: String): Pair<Double, Double>? =
+        runCatching {
+            val uri = Uri.parse(contentUri)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val coordinates = ExifInterface(input).latLong ?: return@use null
+                if (coordinates.size < 2) null
+                else coordinates[0].toDouble() to coordinates[1].toDouble()
+            }
+        }.getOrNull()
+
     fun build(
         files: List<CloudFileRecord>,
-        localPathsByCloudId: Map<String, String> = emptyMap()
+        locationsByCloudId: Map<String, Pair<Double, Double>> = emptyMap()
     ): List<HighlightGroup> {
         val media = files.filter {
             it.deletedAt == null &&
@@ -70,19 +81,10 @@ object HighlightsGrouping {
             }
 
         val locationGroups = media.mapNotNull { file ->
-            val path = localPathsByCloudId[file.id] ?: return@mapNotNull null
-            val localFile = File(path)
-            if (!localFile.isFile || !file.mimeType.startsWith("image/")) return@mapNotNull null
-            runCatching {
-                val coordinates = ExifInterface(localFile.absolutePath).latLong ?: return@runCatching null
-                if (coordinates.size < 2) return@runCatching null
-                val latitude = coordinates[0]
-                val longitude = coordinates[1]
-                // Three decimal places group media from roughly the same small area
-                // without exposing exact coordinates in the UI.
-                val key = "${"%.3f".format(Locale.US, latitude)},${"%.3f".format(Locale.US, longitude)}"
-                key to file
-            }.getOrNull()
+            if (!file.mimeType.startsWith("image/")) return@mapNotNull null
+            val coordinates = locationsByCloudId[file.id] ?: return@mapNotNull null
+            val key = "${"%.3f".format(Locale.US, coordinates.first)},${"%.3f".format(Locale.US, coordinates.second)}"
+            key to file
         }.groupBy({ it.first }, { it.second })
 
         locationGroups.entries
