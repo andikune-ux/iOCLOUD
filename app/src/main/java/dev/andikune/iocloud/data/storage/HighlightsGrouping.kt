@@ -22,7 +22,7 @@ data class HighlightGroup(
     val files: List<CloudFileRecord>,
     val kind: Kind
 ) {
-    enum class Kind { DAY, MONTH, LOCATION, VISUAL }
+    enum class Kind { DAY, MONTH, MOMENT, LOCATION, VISUAL }
 }
 
 object HighlightsGrouping {
@@ -103,6 +103,8 @@ object HighlightsGrouping {
                 )
             }
 
+        buildMomentGroups(datedMedia).forEach(groups::add)
+
         val locationGroups = datedMedia.mapNotNull { file ->
             if (!file.mimeType.startsWith("image/")) return@mapNotNull null
             val coordinates = locationsByCloudId[file.id] ?: return@mapNotNull null
@@ -127,6 +129,45 @@ object HighlightsGrouping {
         buildVisualGroups(datedMedia, thumbnailsByCloudId).forEach(groups::add)
 
         return groups.distinctBy { it.id }.take(8)
+    }
+
+    /**
+     * Groups media captured within one short time window. EXIF capture timestamps
+     * are preferred by build(); Telegram message timestamps are the fallback.
+     * The window is anchored to the first item to avoid long chained sessions.
+     */
+    private fun buildMomentGroups(media: List<CloudFileRecord>): List<HighlightGroup> {
+        val sorted = media.sortedBy { it.createdAt }
+        val clusters = mutableListOf<List<CloudFileRecord>>()
+        var current = mutableListOf<CloudFileRecord>()
+        var anchorTime = 0L
+
+        sorted.forEach { file ->
+            if (current.isEmpty()) {
+                current = mutableListOf(file)
+                anchorTime = file.createdAt
+            } else if (file.createdAt - anchorTime <= MOMENT_WINDOW_SECONDS) {
+                current += file
+            } else {
+                if (current.size >= 2) clusters += current.toList()
+                current = mutableListOf(file)
+                anchorTime = file.createdAt
+            }
+        }
+        if (current.size >= 2) clusters += current.toList()
+
+        return clusters.sortedByDescending { cluster -> cluster.last().createdAt }
+            .take(MAX_MOMENT_GROUPS)
+            .map { cluster ->
+                val ordered = cluster.sortedByDescending { it.createdAt }
+                HighlightGroup(
+                    id = "moment:${ordered.last().id}:${ordered.first().id}",
+                    title = "Momen berdekatan",
+                    subtitle = "${ordered.size} foto dan video dalam rentang 30 menit",
+                    files = ordered,
+                    kind = HighlightGroup.Kind.MOMENT
+                )
+            }
     }
 
     /**
@@ -195,6 +236,8 @@ object HighlightsGrouping {
         java.lang.Long.bitCount(first xor second)
 
     private const val VISUAL_DISTANCE_LIMIT = 12
+    private const val MOMENT_WINDOW_SECONDS = 30L * 60L
+    private const val MAX_MOMENT_GROUPS = 3
 
     private fun dayKey(epochSeconds: Long): Long {
         val calendar = Calendar.getInstance().apply { timeInMillis = epochSeconds * 1000L }
