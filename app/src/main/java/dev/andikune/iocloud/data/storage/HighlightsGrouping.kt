@@ -22,7 +22,7 @@ data class HighlightGroup(
     val files: List<CloudFileRecord>,
     val kind: Kind
 ) {
-    enum class Kind { DAY, MONTH, MOMENT, LOCATION, VISUAL }
+    enum class Kind { DAY, MONTH, MOMENT, LOCATION, VISUAL, PERSON }
 }
 
 object HighlightsGrouping {
