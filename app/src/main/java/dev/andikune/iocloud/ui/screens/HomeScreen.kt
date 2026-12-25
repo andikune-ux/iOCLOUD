@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import dev.andikune.iocloud.data.storage.HighlightsGrouping
+import dev.andikune.iocloud.data.storage.FaceSimilarityAnalyzer
 import dev.andikune.iocloud.data.storage.HighlightGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -135,7 +136,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                     telegramState.thumbnailPaths
                 )
             }.getOrDefault(emptyList())
-            (metadataGroups + personGroups).distinctBy { it.id }.take(10)
+            (personGroups + metadataGroups).distinctBy { it.id }.take(10)
         }
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
