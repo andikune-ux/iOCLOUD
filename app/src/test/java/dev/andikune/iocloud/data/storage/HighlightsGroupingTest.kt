@@ -60,6 +60,13 @@ class HighlightsGroupingTest {
         assertEquals(4, monthGroup?.files?.size)
     }
 
+
+    @Test
+    fun visualHashDistanceUsesBitDifferences() {
+        assertEquals(0, HighlightsGrouping.hammingDistance(0b1010L, 0b1010L))
+        assertEquals(2, HighlightsGrouping.hammingDistance(0b1010L, 0b1001L))
+    }
+
     private fun file(
         id: String,
         mime: String,
