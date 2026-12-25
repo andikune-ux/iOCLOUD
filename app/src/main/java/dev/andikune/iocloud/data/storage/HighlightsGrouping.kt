@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.text.SimpleDateFormat
+import java.text.ParsePosition
 import java.util.Calendar
 import java.util.Locale
 
@@ -25,6 +26,21 @@ data class HighlightGroup(
 object HighlightsGrouping {
     private val locale = Locale("id", "ID")
 
+    fun readCaptureTime(context: Context, contentUri: String): Long? =
+        runCatching {
+            val uri = Uri.parse(contentUri)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val exif = ExifInterface(input)
+                val raw = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+                    ?: return@use null
+                val parser = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { isLenient = false }
+                val position = ParsePosition(0)
+                val parsed = parser.parse(raw, position)
+                if (parsed != null && position.index == raw.length) parsed.time / 1000L else null
+            }
+        }.getOrNull()
+
     fun readLocation(context: Context, contentUri: String): Pair<Double, Double>? =
         runCatching {
             val uri = Uri.parse(contentUri)
@@ -37,18 +53,22 @@ object HighlightsGrouping {
 
     fun build(
         files: List<CloudFileRecord>,
-        locationsByCloudId: Map<String, Pair<Double, Double>> = emptyMap()
+        locationsByCloudId: Map<String, Pair<Double, Double>> = emptyMap(),
+        captureTimesByCloudId: Map<String, Long> = emptyMap()
     ): List<HighlightGroup> {
         val media = files.filter {
             it.deletedAt == null &&
                 (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/"))
         }.distinctBy { it.id }
 
+        val datedMedia = media.map { file ->
+            captureTimesByCloudId[file.id]?.takeIf { it > 0L }?.let { file.copy(createdAt = it) } ?: file
+        }
         val groups = mutableListOf<HighlightGroup>()
         val dayFormat = SimpleDateFormat("EEEE, d MMMM yyyy", locale)
         val monthFormat = SimpleDateFormat("MMMM yyyy", locale)
 
-        media.groupBy { dayKey(it.createdAt) }
+        datedMedia.groupBy { dayKey(it.createdAt) }
             .filterValues { it.size >= 2 }
             .entries
             .sortedByDescending { it.key }
@@ -64,7 +84,7 @@ object HighlightsGrouping {
                 )
             }
 
-        media.groupBy { monthKey(it.createdAt) }
+        datedMedia.groupBy { monthKey(it.createdAt) }
             .filterValues { it.size >= 4 }
             .entries
             .sortedByDescending { it.key }
@@ -80,7 +100,7 @@ object HighlightsGrouping {
                 )
             }
 
-        val locationGroups = media.mapNotNull { file ->
+        val locationGroups = datedMedia.mapNotNull { file ->
             if (!file.mimeType.startsWith("image/")) return@mapNotNull null
             val coordinates = locationsByCloudId[file.id] ?: return@mapNotNull null
             val key = "${"%.3f".format(Locale.US, coordinates.first)},${"%.3f".format(Locale.US, coordinates.second)}"
