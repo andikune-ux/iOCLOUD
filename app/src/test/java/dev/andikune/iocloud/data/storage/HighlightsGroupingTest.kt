@@ -27,6 +27,28 @@ class HighlightsGroupingTest {
     }
 
     @Test
+    fun prefersOriginalCaptureTimeWhenExifMetadataExists() {
+        val files = listOf(
+            file("camera-a", "image/jpeg", 1_735_689_600L),
+            file("camera-b", "image/jpeg", 1_735_776_000L)
+        )
+        val captureTimes = mapOf(
+            "camera-a" to 1_735_689_600L,
+            "camera-b" to 1_735_690_200L
+        )
+
+        val groups = HighlightsGrouping.build(
+            files = files,
+            captureTimesByCloudId = captureTimes
+        )
+
+        assertTrue(groups.any {
+            it.kind == HighlightGroup.Kind.DAY &&
+                it.files.map(CloudFileRecord::id).toSet() == setOf("camera-a", "camera-b")
+        })
+    }
+
+    @Test
     fun groupsFourMediaItemsByMonth() {
         val files = listOf(
             file("a", "image/jpeg", 1_735_689_600L),
