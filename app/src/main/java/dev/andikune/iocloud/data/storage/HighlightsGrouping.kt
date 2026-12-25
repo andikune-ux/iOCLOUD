@@ -1,6 +1,8 @@
 package dev.andikune.iocloud.data.storage
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.text.SimpleDateFormat
@@ -20,7 +22,7 @@ data class HighlightGroup(
     val files: List<CloudFileRecord>,
     val kind: Kind
 ) {
-    enum class Kind { DAY, MONTH, LOCATION }
+    enum class Kind { DAY, MONTH, LOCATION, VISUAL }
 }
 
 object HighlightsGrouping {
@@ -54,7 +56,8 @@ object HighlightsGrouping {
     fun build(
         files: List<CloudFileRecord>,
         locationsByCloudId: Map<String, Pair<Double, Double>> = emptyMap(),
-        captureTimesByCloudId: Map<String, Long> = emptyMap()
+        captureTimesByCloudId: Map<String, Long> = emptyMap(),
+        thumbnailsByCloudId: Map<String, String> = emptyMap()
     ): List<HighlightGroup> {
         val media = files.filter {
             it.deletedAt == null &&
@@ -121,8 +124,77 @@ object HighlightsGrouping {
                 )
             }
 
+        buildVisualGroups(datedMedia, thumbnailsByCloudId).forEach(groups::add)
+
         return groups.distinctBy { it.id }.take(8)
     }
+
+    /**
+     * Finds visually similar cached thumbnails only. This is a lightweight visual
+     * similarity signal, not person recognition or a pose classifier.
+     */
+    private fun buildVisualGroups(
+        media: List<CloudFileRecord>,
+        thumbnailsByCloudId: Map<String, String>
+    ): List<HighlightGroup> {
+        val fingerprints = media.asSequence()
+            .filter { it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/") }
+            .mapNotNull { file ->
+                val path = thumbnailsByCloudId[file.id] ?: return@mapNotNull null
+                readDifferenceHash(path)?.let { file to it }
+            }
+            .sortedByDescending { it.first.createdAt }
+            .take(160)
+            .toList()
+
+        val remaining = fingerprints.toMutableList()
+        val result = mutableListOf<HighlightGroup>()
+        while (remaining.isNotEmpty() && result.size < 2) {
+            val seed = remaining.removeAt(0)
+            val matches = remaining.filter { (_, hash) ->
+                hammingDistance(seed.second, hash) <= VISUAL_DISTANCE_LIMIT
+            }
+            if (matches.isEmpty()) continue
+
+            remaining.removeAll(matches.toSet())
+            val items = (listOf(seed.first) + matches.map { it.first })
+                .distinctBy { it.id }
+                .sortedByDescending { it.createdAt }
+            if (items.size < 2) continue
+
+            result += HighlightGroup(
+                id = "visual:${items.first().id}",
+                title = "Momen visual mirip",
+                subtitle = "${items.size} foto dan video dengan tampilan serupa",
+                files = items,
+                kind = HighlightGroup.Kind.VISUAL
+            )
+        }
+        return result
+    }
+
+    private fun readDifferenceHash(path: String): Long? = runCatching {
+        val source = BitmapFactory.decodeFile(path) ?: return null
+        val scaled = Bitmap.createScaledBitmap(source, 9, 8, true)
+        if (scaled !== source) source.recycle()
+        var hash = 0L
+        for (y in 0 until 8) {
+            for (x in 0 until 8) {
+                val left = scaled.getPixel(x, y)
+                val right = scaled.getPixel(x + 1, y)
+                val leftGray = (((left shr 16) and 0xFF) * 299 + ((left shr 8) and 0xFF) * 587 + (left and 0xFF) * 114) / 1000
+                val rightGray = (((right shr 16) and 0xFF) * 299 + ((right shr 8) and 0xFF) * 587 + (right and 0xFF) * 114) / 1000
+                if (leftGray > rightGray) hash = hash or (1L shl (y * 8 + x))
+            }
+        }
+        scaled.recycle()
+        hash
+    }.getOrNull()
+
+    internal fun hammingDistance(first: Long, second: Long): Int =
+        java.lang.Long.bitCount(first xor second)
+
+    private const val VISUAL_DISTANCE_LIMIT = 12
 
     private fun dayKey(epochSeconds: Long): Long {
         val calendar = Calendar.getInstance().apply { timeInMillis = epochSeconds * 1000L }
