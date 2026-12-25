@@ -33,6 +33,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import dev.andikune.iocloud.data.storage.HighlightsGrouping
+import dev.andikune.iocloud.data.storage.HighlightGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Cloud
@@ -97,6 +104,16 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     val recentFiles = remember(telegramState.channelFiles, telegramState.recentUploadIds) {
         val filesById = activeFiles.associateBy { it.id }
         telegramState.recentUploadIds.mapNotNull(filesById::get)
+    }
+    val highlightLocalPaths = remember(telegramState.transferHistory) {
+        telegramState.transferHistory.mapNotNull { transfer ->
+            val cloudId = transfer.cloudFileId
+            val localPath = transfer.localPath
+            if (cloudId != null && !localPath.isNullOrBlank()) cloudId to localPath else null
+        }.toMap()
+    }
+    val highlightGroups = remember(activeFiles, highlightLocalPaths) {
+        HighlightsGrouping.build(activeFiles, highlightLocalPaths)
     }
     fun categoryFiles(category: String): List<CloudFileRecord> = activeFiles.filter { file ->
         val mime = file.mimeType.lowercase()
@@ -343,6 +360,15 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
         }
 
+        if (highlightGroups.isNotEmpty()) {
+            HighlightSection(
+                groups = highlightGroups,
+                thumbnailPaths = telegramState.thumbnailPaths,
+                onRequestThumbnail = TelegramEngine::requestThumbnail,
+                onOpenCategory = onOpenCategory
+            )
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -410,6 +436,164 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
     }
 }
 
+
+@Composable
+private fun HighlightSection(
+    groups: List<HighlightGroup>,
+    thumbnailPaths: Map<String, String>,
+    onRequestThumbnail: (String) -> Unit,
+    onOpenCategory: (String) -> Unit
+) {
+    var selectedGroup by remember { mutableStateOf<HighlightGroup?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Highlight", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "${groups.size} kenangan",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            groups.forEach { group ->
+                HighlightTile(
+                    group = group,
+                    thumbnailPaths = thumbnailPaths,
+                    onRequestThumbnail = onRequestThumbnail,
+                    onClick = { selectedGroup = group }
+                )
+            }
+        }
+    }
+    selectedGroup?.let { group ->
+        AlertDialog(
+            onDismissRequest = { selectedGroup = null },
+            title = { Text(group.title) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text(group.subtitle, style = MaterialTheme.typography.bodySmall)
+                    group.files.forEach { file ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                selectedGroup = null
+                                onOpenCategory(if (file.mimeType.startsWith("video/")) "Video" else "Foto")
+                            }.padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val path = thumbnailPaths[file.id]
+                            val bitmap = remember(path) {
+                                path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                            }
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(homeClayColorForMime(file.mimeType)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (bitmap != null) {
+                                    Image(bitmap, contentDescription = file.fileName, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Icon(
+                                        if (file.mimeType.startsWith("video/")) Icons.Outlined.Movie else Icons.Outlined.Image,
+                                        contentDescription = null
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.fileName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(
+                                    if (file.mimeType.startsWith("video/")) "Video" else "Foto",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = "Buka kategori")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedGroup = null }) { Text("Tutup") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HighlightTile(
+    group: HighlightGroup,
+    thumbnailPaths: Map<String, String>,
+    onRequestThumbnail: (String) -> Unit,
+    onClick: () -> Unit
+) {
+    val samples = group.files.take(4)
+    samples.forEach { file ->
+        LaunchedEffect(file.id, file.thumbnailFileId) {
+            if (file.thumbnailFileId != null) onRequestThumbnail(file.id)
+        }
+    }
+    Card(
+        modifier = Modifier.width(174.dp).height(190.dp)
+            .homeClaySurface(Color(0xFFB8A6FF), RoundedCornerShape(24.dp))
+            .clayPress(onClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                samples.take(2).forEach { file ->
+                    HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize())
+                }
+            }
+            if (samples.size > 2) {
+                Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    samples.drop(2).take(2).forEach { file ->
+                        HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize())
+                    }
+                }
+            }
+            Text(group.title, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(group.subtitle, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun HighlightThumbnail(
+    file: CloudFileRecord,
+    path: String?,
+    modifier: Modifier = Modifier
+) {
+    val bitmap = remember(path) {
+        path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+    }
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(homeClayColorForMime(file.mimeType)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = file.fileName, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Icon(
+                if (file.mimeType.startsWith("video/")) Icons.Outlined.Movie else Icons.Outlined.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
 
 @Composable
 private fun Modifier.homeClaySurface(
