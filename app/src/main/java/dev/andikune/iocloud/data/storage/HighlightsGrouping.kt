@@ -41,7 +41,7 @@ object HighlightsGrouping {
             .filterValues { it.size >= 2 }
             .entries
             .sortedByDescending { it.key }
-            .take(2)
+            .take(3)
             .forEach { (key, items) ->
                 val date = java.util.Date(items.maxOf { it.createdAt } * 1000L)
                 groups += HighlightGroup(
@@ -57,7 +57,7 @@ object HighlightsGrouping {
             .filterValues { it.size >= 4 }
             .entries
             .sortedByDescending { it.key }
-            .take(3)
+            .take(2)
             .forEach { (key, items) ->
                 val date = java.util.Date(items.maxOf { it.createdAt } * 1000L)
                 groups += HighlightGroup(
