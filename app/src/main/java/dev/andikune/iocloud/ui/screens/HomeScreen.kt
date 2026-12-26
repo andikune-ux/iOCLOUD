@@ -151,6 +151,12 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             else -> true
         }
     }.sortedByDescending { it.createdAt }
+    var showTelegramLoginDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(telegramState.stage) {
+        if (telegramState.startupResolved && telegramState.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) {
+            showTelegramLoginDialog = true
+        }
+    }
     DeveloperSelectionContainer(enabled = developerModeEnabled) {
     Column(
         modifier = Modifier
@@ -161,33 +167,6 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
         verticalArrangement = Arrangement.spacedBy(22.dp)
     )
         { 
-        var showTelegramLoginDialog by remember { mutableStateOf(false) }
-        LaunchedEffect(telegramState.stage) {
-            if (telegramState.startupResolved && telegramState.stage == TelegramEngine.AuthStage.NOT_CONFIGURED) showTelegramLoginDialog = true
-        }
-        if (showTelegramLoginDialog) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showTelegramLoginDialog = false },
-                title = { Text("Hubungkan Telegram") },
-                text = {
-                    Text("Masuk ke akun Telegram melalui Pengaturan untuk menghubungkan akun dan menyinkronkan seluruh file channel iOCLOUD.")
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)), 
-                        onClick = {
-                            showTelegramLoginDialog = false
-                            onOpenSettings()
-                        }
-                    ) { Text("Buka Pengaturan") }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)), onClick = { showTelegramLoginDialog = false }) {
-                        Text("Nanti")
-                    }
-                }
-            )
-        }
-
         val isSyncing = telegramState.stage == TelegramEngine.AuthStage.READY &&
             telegramState.channelConnected &&
             (telegramState.isSyncingFiles || !telegramState.initialFileSyncComplete)
@@ -461,6 +440,34 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             }
         }
     }
+    }
+    if (showTelegramLoginDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showTelegramLoginDialog = false },
+            title = { Text("Hubungkan Telegram") },
+            text = {
+                DeveloperSelectionContainer(enabled = developerModeEnabled) {
+                    Text("Masuk ke akun Telegram melalui Pengaturan untuk menghubungkan akun dan menyinkronkan seluruh file channel iOCLOUD.")
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    modifier = Modifier.clayButton(baseColor = Color(0xFF9EC9F0)),
+                    onClick = {
+                        showTelegramLoginDialog = false
+                        onOpenSettings()
+                    }
+                ) { Text("Buka Pengaturan") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    modifier = Modifier.clayButton(baseColor = Color(0xFF7DD4A8)),
+                    onClick = { showTelegramLoginDialog = false }
+                ) {
+                    Text("Nanti")
+                }
+            }
+        )
     }
 }
 
