@@ -65,7 +65,9 @@ object HighlightsGrouping {
         }.distinctBy { it.id }
 
         val datedMedia = media.map { file ->
-            captureTimesByCloudId[file.id]?.takeIf { it > 0L }?.let { file.copy(createdAt = it) } ?: file
+            val originalCaptureTime = captureTimesByCloudId[file.id]
+                ?.takeIf { it > 0L } ?: file.capturedAt?.takeIf { it > 0L }
+            originalCaptureTime?.let { file.copy(createdAt = it) } ?: file
         }
         val groups = mutableListOf<HighlightGroup>()
         val dayFormat = SimpleDateFormat("EEEE, d MMMM yyyy", locale)
