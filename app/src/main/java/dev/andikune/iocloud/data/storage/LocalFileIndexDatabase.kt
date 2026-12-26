@@ -110,6 +110,9 @@ internal class LocalFileIndexDatabase private constructor(context: Context) :
                     folderId = cursor.getString(folder),
                     deletedAt = cursor.getLong(deleted).takeUnless { cursor.isNull(deleted) },
                     createdAt = cursor.getLong(created),
+                    capturedAt = cursor.getLong(cursor.getColumnIndexOrThrow("captured_at")).takeUnless {
+                        cursor.isNull(cursor.getColumnIndexOrThrow("captured_at"))
+                    },
                     backupSourceId = cursor.getString(cursor.getColumnIndexOrThrow("backup_source_id")),
                     backupVersion = cursor.getLong(cursor.getColumnIndexOrThrow("backup_version")).takeUnless {
                         cursor.isNull(cursor.getColumnIndexOrThrow("backup_version"))
