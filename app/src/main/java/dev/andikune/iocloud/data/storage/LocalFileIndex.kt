@@ -23,6 +23,7 @@ data class CloudFileRecord(
     val folderId: String? = null,
     val deletedAt: Long? = null,
     val createdAt: Long,
+    val capturedAt: Long? = null,
     val backupSourceId: String? = null,
     val backupVersion: Long? = null,
     val backupSha256: String? = null,
