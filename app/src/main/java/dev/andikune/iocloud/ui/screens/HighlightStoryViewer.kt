@@ -295,19 +295,19 @@ internal fun HighlightStoryViewer(
                     .fillMaxWidth()
                     .pointerInput(currentFile.id, paused) {
                         detectTapGestures(
+                            onPress = {
+                                tryAwaitRelease()
+                                if (paused) {
+                                    paused = false
+                                    player?.play()
+                                }
+                            },
                             onLongPress = {
                                 paused = true
                                 player?.pause()
                             },
                             onTap = { position ->
-                                if (paused) {
-                                    paused = false
-                                    player?.play()
-                                } else if (position.x < size.width / 2f) {
-                                    previous()
-                                } else {
-                                    next()
-                                }
+                                if (position.x < size.width / 2f) previous() else next()
                             }
                         )
                     },
