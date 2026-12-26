@@ -207,6 +207,7 @@ internal class LocalFileIndexDatabase private constructor(context: Context) :
         if (folderId == null) putNull("folder_id") else put("folder_id", folderId)
         if (deletedAt == null) putNull("deleted_at") else put("deleted_at", deletedAt)
         put("created_at", createdAt)
+        capturedAt?.let { put("captured_at", it) }
         backupSourceId?.let { put("backup_source_id", it) }
         backupVersion?.let { put("backup_version", it) }
         backupSha256?.let { put("backup_sha256", it) }
