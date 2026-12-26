@@ -31,7 +31,8 @@ internal class LocalFileIndexDatabase private constructor(context: Context) :
                 backup_source_id TEXT,
                 backup_version INTEGER,
                 backup_sha256 TEXT,
-                remote_unique_id TEXT
+                remote_unique_id TEXT,
+                captured_at INTEGER
             )
             """.trimIndent()
         )
