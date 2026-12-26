@@ -2231,9 +2231,14 @@ object TelegramEngine {
             return
         }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
+        val existingCaption = pendingUploadCaptions[file.id].orEmpty()
+        val hasOriginalCaptureTime = Regex("(?m)^iOCLOUD_CAPTURE_TIME=\\d+$")
+            .containsMatchIn(existingCaption)
         val captionText = listOfNotNull(
-            pendingUploadCaptions[file.id]?.takeIf { it.isNotBlank() },
-            pendingUploadCaptureTimes[file.id]?.let { "iOCLOUD_CAPTURE_TIME=$it" }
+            existingCaption.takeIf { it.isNotBlank() },
+            pendingUploadCaptureTimes[file.id]
+                ?.takeUnless { hasOriginalCaptureTime }
+                ?.let { "iOCLOUD_CAPTURE_TIME=$it" }
         ).joinToString("\n").takeIf { it.isNotBlank() }
         val caption = captionText?.let { TdApi.FormattedText(it, emptyArray()) }
         runCatching {
