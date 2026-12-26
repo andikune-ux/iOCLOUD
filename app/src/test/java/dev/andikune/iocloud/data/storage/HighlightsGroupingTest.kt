@@ -49,6 +49,20 @@ class HighlightsGroupingTest {
     }
 
     @Test
+    fun groupsByOriginalCaptureTimeInsteadOfTelegramUploadTime() {
+        val files = listOf(
+            file("captured-a", "image/jpeg", 1_735_689_600L).copy(capturedAt = 1_700_000_000L),
+            file("captured-b", "video/mp4", 1_735_776_000L).copy(capturedAt = 1_700_000_300L)
+        )
+
+        val groups = HighlightsGrouping.build(files)
+        val dayGroup = groups.firstOrNull { it.kind == HighlightGroup.Kind.DAY }
+
+        assertEquals(setOf("captured-a", "captured-b"), dayGroup?.files?.map { it.id }?.toSet())
+        assertEquals(1_700_000_300L, dayGroup?.files?.maxOfOrNull { it.createdAt })
+    }
+
+    @Test
     fun groupsFourMediaItemsByMonth() {
         val files = listOf(
             file("a", "image/jpeg", 1_735_689_600L),
