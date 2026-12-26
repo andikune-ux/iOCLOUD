@@ -134,6 +134,8 @@ object TelegramEngine {
     private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadCaptions = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadCaptureTimes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val uploadCaptureTimesByHistoryId = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val captureTimeRecoveryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
     private val autoBackupCaptionsByUri = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupCaptionsByHistoryId = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupHistoryIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
@@ -1228,6 +1230,9 @@ object TelegramEngine {
         uploadPreparationExecutor.execute {
             var stagedFile: File? = null
             try {
+                // Capture metadata from the original URI before the file is staged.
+                runCatching { HighlightsGrouping.readCaptureTime(uploadContext, uri.toString()) }
+                    .getOrNull()?.takeIf { it > 0L }?.let { uploadCaptureTimesByHistoryId[historyId] = it }
                 val resolver = uploadContext.contentResolver
                 var displayName = "file_" + System.currentTimeMillis()
                 var declaredSize = -1L
@@ -1459,7 +1464,8 @@ object TelegramEngine {
         if (folderId != null) pendingUploadFolderIds[file.id] = folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = safeName
-        captureTimeForUpload(localFile)?.let { pendingUploadCaptureTimes[file.id] = it }
+        (uploadCaptureTimesByHistoryId[historyId] ?: captureTimeForUpload(localFile))
+            ?.takeIf { it > 0L }?.let { pendingUploadCaptureTimes[file.id] = it }
         autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         uploadPreparationIds.remove(historyId)
         val remote = file.remote
@@ -1735,6 +1741,7 @@ object TelegramEngine {
                 // Preview is read-only: use the freshly resolved TDLib file reference
                 // for downloading, but never re-index the same Telegram message here.
                 if (target.isFile && target.length() > 0L && playable.sizeBytes > 0L && target.length() == playable.sizeBytes) {
+                    recoverCaptureTimeFromPreview(record.id, target)
                     mutableState.value = mutableState.value.copy(
                         isDownloadingFile = false, downloadProgress = 100,
                         downloadMessage = "Pratinjau dibuka dari cache.",
@@ -1917,6 +1924,10 @@ object TelegramEngine {
                     target.delete()
                     return@Thread
                 }
+                val previewRecordId = mutableState.value.channelFiles.firstOrNull {
+                    it.telegramFileId == file.id
+                }?.id
+                if (previewRecordId != null) recoverCaptureTimeFromPreview(previewRecordId, target)
                 mutableState.value = mutableState.value.copy(
                     isDownloadingFile = false, downloadProgress = 100,
                     downloadMessage = "Pratinjau siap.", previewImagePath = target.absolutePath,
@@ -2317,6 +2328,7 @@ object TelegramEngine {
         pendingUploadNames.remove(file.id)
         pendingUploadCaptions.remove(file.id)
         pendingUploadCaptureTimes.remove(file.id)
+        uploadCaptureTimesByHistoryId.remove(historyId)
         autoBackupCaptionsByHistoryId.remove(historyId)
         uploadSampleBytes.remove(file.id)
         uploadSampleAt.remove(file.id)
@@ -2332,7 +2344,8 @@ object TelegramEngine {
         if (item.folderId != null) pendingUploadFolderIds[file.id] = item.folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = item.fileName
-        captureTimeForUpload(localFile)?.let { pendingUploadCaptureTimes[file.id] = it }
+        (uploadCaptureTimesByHistoryId[historyId] ?: captureTimeForUpload(localFile))
+            ?.takeIf { it > 0L }?.let { pendingUploadCaptureTimes[file.id] = it }
         autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
@@ -2710,6 +2723,7 @@ object TelegramEngine {
                 }
             }
             if (newItem.status == "FAILED" || newItem.status == "CANCELLED") {
+                uploadCaptureTimesByHistoryId.remove(id)
                 autoBackupCaptionsByHistoryId.remove(id)
             }
         }
@@ -2870,6 +2884,70 @@ object TelegramEngine {
             folders = index.folders(),
             syncMessage = message
         )
+        recoverCaptureTimesFromExistingPreviewCache(index)
+    }
+
+    /** Reuses only complete preview files already cached; it never starts Telegram downloads. */
+    private fun recoverCaptureTimesFromExistingPreviewCache(index: LocalFileIndex) {
+        val context = appContext ?: return
+        if (!captureTimeRecoveryInFlight.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val directory = File(context.cacheDir, "iocloud/previews")
+                val cachedFiles = directory.listFiles()?.filter { it.isFile && it.length() > 0L }.orEmpty()
+                if (cachedFiles.isEmpty()) return@Thread
+                val missing = index.all(includeTrash = false).filter {
+                    it.capturedAt == null &&
+                        (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/"))
+                }
+                var changed = false
+                missing.forEach { record ->
+                    val prefix = "${record.id.hashCode()}_${record.telegramMessageId}_"
+                    val cached = cachedFiles.asSequence()
+                        .filter { it.name.startsWith(prefix) }
+                        .maxByOrNull { it.lastModified() } ?: return@forEach
+                    val capturedAt = runCatching {
+                        HighlightsGrouping.readCaptureTime(context, Uri.fromFile(cached).toString())
+                    }.getOrNull()?.takeIf { it > 0L } ?: return@forEach
+                    if (index.updateCapturedAt(record.id, capturedAt)) changed = true
+                }
+                if (changed) mutableState.value = mutableState.value.copy(
+                    channelFiles = index.all(includeTrash = true)
+                )
+            } finally {
+                captureTimeRecoveryInFlight.set(false)
+            }
+        }.start()
+    }
+
+    private fun recoverCaptureTimeFromPreview(recordId: String, previewFile: File) {
+        val context = appContext ?: return
+        Thread {
+            val capturedAt = runCatching {
+                HighlightsGrouping.readCaptureTime(context, Uri.fromFile(previewFile).toString())
+            }.getOrNull()?.takeIf { it > 0L } ?: return@Thread
+            runCatching {
+                val index = localIndex()
+                if (index.updateCapturedAt(recordId, capturedAt)) {
+                    mutableState.value = mutableState.value.copy(channelFiles = index.all(includeTrash = true))
+                }
+            }
+        }.start()
+    }
+
+    /** Persist dates found in files the user has already downloaded. */
+    fun persistRecoveredCaptureTimes(captureTimes: Map<String, Long>) {
+        if (captureTimes.isEmpty()) return
+        runCatching {
+            val index = localIndex()
+            var changed = false
+            captureTimes.forEach { (fileId, timestamp) ->
+                if (index.updateCapturedAt(fileId, timestamp)) changed = true
+            }
+            if (changed) mutableState.value = mutableState.value.copy(
+                channelFiles = index.all(includeTrash = true)
+            )
+        }
     }
 
     private fun metadataActorId(): String {

@@ -91,6 +91,21 @@ class HighlightsGroupingTest {
     }
 
     @Test
+    fun parsesVideoCreationTimeWithUtcAndOffsetFormats() {
+        assertEquals(1_700_000_000L, HighlightsGrouping.parseVideoDate("2023-11-14T22:13:20Z"))
+        assertEquals(1_700_000_000L, HighlightsGrouping.parseVideoDate("2023-11-14T22:13:20+00:00"))
+        assertEquals(1_700_000_000L, HighlightsGrouping.parseVideoDate("UTC 2023-11-14T22:13:20Z"))
+    }
+
+    @Test
+    fun parsesExifOriginalTimeWithTimezoneOffset() {
+        assertEquals(
+            1_700_000_000L,
+            HighlightsGrouping.parseExifDate("2023:11:14 22:13:20", "+00:00", "123")
+        )
+    }
+
+    @Test
     fun visualHashDistanceUsesBitDifferences() {
         assertEquals(0, HighlightsGrouping.hammingDistance(0b1010L, 0b1010L))
         assertEquals(2, HighlightsGrouping.hammingDistance(0b1010L, 0b1001L))

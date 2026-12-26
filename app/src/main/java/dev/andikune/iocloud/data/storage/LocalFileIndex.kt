@@ -107,6 +107,18 @@ class LocalFileIndex(context: Context) {
     fun trash(): List<CloudFileRecord> =
         database.readTrash()
 
+    /** Persist original capture time recovered from a verified local media copy. */
+    @Synchronized
+    fun updateCapturedAt(fileId: String, capturedAt: Long): Boolean {
+        if (fileId.isBlank() || capturedAt <= 0L) return false
+        val records = readAll()
+        val position = records.indexOfFirst { it.id == fileId }
+        if (position < 0 || records[position].capturedAt != null) return false
+        records[position] = records[position].copy(capturedAt = capturedAt)
+        persist(records)
+        return true
+    }
+
     @Synchronized
     fun upsert(record: CloudFileRecord) {
         require(record.id.isNotBlank()) { "ID file tidak boleh kosong." }

@@ -123,6 +123,7 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
                 val uri = transfer.destinationUri ?: return@mapNotNull null
                 HighlightsGrouping.readCaptureTime(context, uri)?.let { cloudId to it }
             }.toMap()
+            TelegramEngine.persistRecoveredCaptureTimes(captureTimes)
             val metadataGroups = HighlightsGrouping.build(
                 activeFiles,
                 locations,

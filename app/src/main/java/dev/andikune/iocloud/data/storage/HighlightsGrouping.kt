@@ -38,7 +38,13 @@ object HighlightsGrouping {
                     ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
                     ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
                     ?: return@use null
-                parseExifDate(raw, exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+                val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED)
+                    ?: exif.getAttribute(ExifInterface.TAG_OFFSET_TIME)
+                val subseconds = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_DIGITIZED)
+                    ?: exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME)
+                parseExifDate(raw, offset, subseconds)
             }
         }.getOrNull()
         if (exifTime != null) return exifTime
@@ -55,19 +61,24 @@ object HighlightsGrouping {
         }.getOrNull()
     }
 
-    private fun parseExifDate(raw: String, offset: String?): Long? {
-        val normalizedOffset = offset?.trim()?.takeIf { it.matches(Regex("[+-]\\d{2}:?\\d{2}")) }
+    @Suppress("UNUSED_PARAMETER")
+    internal fun parseExifDate(raw: String, offset: String?, subseconds: String? = null): Long? {
+        // Camera EXIF timestamps may include fractional seconds or a separate subsecond tag.
+        val cleanRaw = raw.trim().replace(Regex("\\.\\d+$"), "")
+        val normalizedOffset = offset?.trim()
+            ?.takeIf { it.matches(Regex("[+-]\\d{2}:?\\d{2}")) }
             ?.replace(":", "")
-        val value = if (normalizedOffset != null) raw + normalizedOffset else raw
+        val value = if (normalizedOffset != null) cleanRaw + normalizedOffset else cleanRaw
         val format = if (normalizedOffset != null) "yyyy:MM:dd HH:mm:ssZ" else "yyyy:MM:dd HH:mm:ss"
         val parser = SimpleDateFormat(format, Locale.US).apply { isLenient = false }
         val position = ParsePosition(0)
-        val parsed = parser.parse(value, position)
-        return if (parsed != null && position.index == value.length) parsed.time / 1000L else null
+        val parsed = parser.parse(value, position) ?: return null
+        if (position.index != value.length) return null
+        return parsed.time / 1000L
     }
 
-    private fun parseVideoDate(raw: String?): Long? {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    internal fun parseVideoDate(raw: String?): Long? {
+        val value = raw?.trim()?.removePrefix("UTC ")?.takeIf { it.isNotEmpty() } ?: return null
         val normalized = value.replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
         val formats = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
@@ -76,7 +87,8 @@ object HighlightsGrouping {
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
             "yyyyMMdd'T'HHmmss.SSS'Z'",
             "yyyyMMdd'T'HHmmss'Z'",
-            "yyyy-MM-dd HH:mm:ss"
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd"
         )
         for (format in formats) {
             val parser = SimpleDateFormat(format, Locale.US).apply {
