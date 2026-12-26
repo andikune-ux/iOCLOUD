@@ -21,7 +21,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.io.IOException
-import android.media.MediaMetadataRetriever
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -2235,7 +2234,7 @@ object TelegramEngine {
         val captionText = listOfNotNull(
             pendingUploadCaptions[file.id]?.takeIf { it.isNotBlank() },
             pendingUploadCaptureTimes[file.id]?.let { "iOCLOUD_CAPTURE_TIME=$it" }
-        ).joinToString("\\n").takeIf { it.isNotBlank() }
+        ).joinToString("\n").takeIf { it.isNotBlank() }
         val caption = captionText?.let { TdApi.FormattedText(it, emptyArray()) }
         runCatching {
             activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, caption))) { result ->
