@@ -10,6 +10,7 @@ import dev.andikune.iocloud.data.storage.ChannelMetadataEvent
 import dev.andikune.iocloud.data.storage.CloudFileRecord
 import dev.andikune.iocloud.data.storage.DownloadLocationManager
 import dev.andikune.iocloud.data.storage.LocalFileIndex
+import dev.andikune.iocloud.data.storage.HighlightsGrouping
 import dev.andikune.iocloud.data.storage.VirtualFolder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.io.IOException
+import android.media.MediaMetadataRetriever
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -132,6 +134,7 @@ object TelegramEngine {
     private val pendingUploadFolderIds = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val pendingUploadCaptions = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val pendingUploadCaptureTimes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val autoBackupCaptionsByUri = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupCaptionsByHistoryId = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val autoBackupHistoryIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
@@ -1457,6 +1460,7 @@ object TelegramEngine {
         if (folderId != null) pendingUploadFolderIds[file.id] = folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = safeName
+        captureTimeForUpload(localFile)?.let { pendingUploadCaptureTimes[file.id] = it }
         autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         uploadPreparationIds.remove(historyId)
         val remote = file.remote
@@ -2228,7 +2232,11 @@ object TelegramEngine {
             return
         }
         val document = TdApi.InputDocument(TdApi.InputFileId(file.id), null, false)
-        val caption = pendingUploadCaptions[file.id]?.let { TdApi.FormattedText(it, emptyArray()) }
+        val captionText = listOfNotNull(
+            pendingUploadCaptions[file.id]?.takeIf { it.isNotBlank() },
+            pendingUploadCaptureTimes[file.id]?.let { "iOCLOUD_CAPTURE_TIME=$it" }
+        ).joinToString("\\n").takeIf { it.isNotBlank() }
+        val caption = captionText?.let { TdApi.FormattedText(it, emptyArray()) }
         runCatching {
             activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, TdApi.InputMessageDocument(document, caption))) { result ->
                 handleUploadMessageResult(file, historyId, token, chatId, result, deleteStaleMessage = true)
@@ -2238,6 +2246,13 @@ object TelegramEngine {
             updateTransferHistory(historyId, status = "PAUSED",
                 message = "TDLib gagal mengirim pesan (${error.javaClass.simpleName}). File lokal dipertahankan; lanjutkan untuk memeriksa status sebelum mencoba ulang.")
         }
+    }
+
+    private fun captureTimeForUpload(file: File): Long? {
+        val context = appContext ?: return null
+        return runCatching {
+            HighlightsGrouping.readCaptureTime(context, Uri.fromFile(file).toString())
+        }.getOrNull()?.takeIf { it > 0L }
     }
 
     private fun releaseUploadFinalization(fileId: Int, token: Long) {
@@ -2296,6 +2311,7 @@ object TelegramEngine {
         pendingUploadFolderIds.remove(file.id)
         pendingUploadNames.remove(file.id)
         pendingUploadCaptions.remove(file.id)
+        pendingUploadCaptureTimes.remove(file.id)
         autoBackupCaptionsByHistoryId.remove(historyId)
         uploadSampleBytes.remove(file.id)
         uploadSampleAt.remove(file.id)
@@ -2311,6 +2327,7 @@ object TelegramEngine {
         if (item.folderId != null) pendingUploadFolderIds[file.id] = item.folderId
         else pendingUploadFolderIds.remove(file.id)
         pendingUploadNames[file.id] = item.fileName
+        captureTimeForUpload(localFile)?.let { pendingUploadCaptureTimes[file.id] = it }
         autoBackupCaptionsByHistoryId[historyId]?.let { pendingUploadCaptions[file.id] = it }
         val remote = file.remote
         uploadSampleBytes[file.id] = remote?.uploadedSize ?: 0L
@@ -3175,6 +3192,15 @@ object TelegramEngine {
         var backupSourceId: String? = null
         var backupVersion: Long? = null
         var backupSha256: String? = null
+        val mediaCaption = when (content) {
+            is TdApi.MessageDocument -> content.caption?.text
+            is TdApi.MessagePhoto -> content.caption?.text
+            is TdApi.MessageVideo -> content.caption?.text
+            is TdApi.MessageAnimation -> content.caption?.text
+            else -> null
+        }.orEmpty()
+        val capturedAt = Regex("(?m)^iOCLOUD_CAPTURE_TIME=(\\d+)$")
+            .find(mediaCaption)?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
         val (file, name, mimeType, thumbnailId) = when (content) {
             is TdApi.MessageDocument -> {
                 val doc = content.document ?: return null
@@ -3268,6 +3294,7 @@ object TelegramEngine {
                 else -> null
             },
             createdAt = message.date.toLong(),
+            capturedAt = capturedAt,
             backupSourceId = backupSourceId,
             backupVersion = backupVersion,
             backupSha256 = backupSha256
