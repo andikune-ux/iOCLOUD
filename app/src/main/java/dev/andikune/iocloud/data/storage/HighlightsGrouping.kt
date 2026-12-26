@@ -38,7 +38,7 @@ object HighlightsGrouping {
                     ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
                     ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
                     ?: return@use null
-                parseExifDate(raw)
+                parseExifDate(raw, exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
             }
         }.getOrNull()
         if (exifTime != null) return exifTime
@@ -55,11 +55,15 @@ object HighlightsGrouping {
         }.getOrNull()
     }
 
-    private fun parseExifDate(raw: String): Long? {
-        val parser = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { isLenient = false }
+    private fun parseExifDate(raw: String, offset: String?): Long? {
+        val normalizedOffset = offset?.trim()?.takeIf { it.matches(Regex("[+-]\\d{2}:?\\d{2}")) }
+            ?.replace(":", "")
+        val value = if (normalizedOffset != null) raw + normalizedOffset else raw
+        val format = if (normalizedOffset != null) "yyyy:MM:dd HH:mm:ssZ" else "yyyy:MM:dd HH:mm:ss"
+        val parser = SimpleDateFormat(format, Locale.US).apply { isLenient = false }
         val position = ParsePosition(0)
-        val parsed = parser.parse(raw, position)
-        return if (parsed != null && position.index == raw.length) parsed.time / 1000L else null
+        val parsed = parser.parse(value, position)
+        return if (parsed != null && position.index == value.length) parsed.time / 1000L else null
     }
 
     private fun parseVideoDate(raw: String?): Long? {
@@ -68,6 +72,8 @@ object HighlightsGrouping {
         val formats = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
             "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
             "yyyyMMdd'T'HHmmss.SSS'Z'",
             "yyyyMMdd'T'HHmmss'Z'",
             "yyyy-MM-dd HH:mm:ss"
