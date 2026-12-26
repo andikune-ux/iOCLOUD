@@ -62,6 +62,9 @@ internal class LocalFileIndexDatabase private constructor(context: Context) :
             db.execSQL("ALTER TABLE cloud_files ADD COLUMN remote_unique_id TEXT")
             db.execSQL("CREATE INDEX index_cloud_files_remote_unique_id ON cloud_files(remote_unique_id)")
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE cloud_files ADD COLUMN captured_at INTEGER")
+        }
     }
 
     fun readFiles(includeTrash: Boolean = false): MutableList<CloudFileRecord> =
