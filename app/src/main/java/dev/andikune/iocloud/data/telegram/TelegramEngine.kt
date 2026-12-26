@@ -2277,6 +2277,7 @@ object TelegramEngine {
             pendingUploadFolderIds.remove(file.id)
             pendingUploadNames.remove(file.id)
             pendingUploadCaptions.remove(file.id)
+            pendingUploadCaptureTimes.remove(file.id)
             cancelledUploadHistoryIds.remove(historyId)
             return
         }
@@ -2349,6 +2350,7 @@ object TelegramEngine {
             pendingUploadFolderIds.remove(fileId)
             pendingUploadNames.remove(fileId)
             pendingUploadCaptions.remove(fileId)
+            pendingUploadCaptureTimes.remove(fileId)
             uploadSampleBytes.remove(fileId)
             uploadSampleAt.remove(fileId)
         }
