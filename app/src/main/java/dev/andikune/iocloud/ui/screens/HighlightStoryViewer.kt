@@ -345,13 +345,6 @@ internal fun HighlightStoryViewer(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Ketuk kanan/kiri untuk berpindah · Tahan untuk jeda · Geser ke bawah untuk keluar",
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 9.sp
-            )
         }
     }
 }

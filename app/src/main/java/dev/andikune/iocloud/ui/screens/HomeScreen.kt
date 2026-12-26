@@ -41,8 +41,6 @@ import dev.andikune.iocloud.data.storage.HighlightsGrouping
 import dev.andikune.iocloud.data.storage.FaceSimilarityAnalyzer
 import dev.andikune.iocloud.data.storage.HighlightGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
@@ -499,8 +497,6 @@ private fun HighlightSection(
                 HighlightTile(
                     group = group,
                     thumbnailPaths = thumbnailPaths,
-                    muted = isMuted,
-                    onToggleMute = { isMuted = !isMuted },
                     onRequestThumbnail = onRequestThumbnail,
                     onClick = { selectedGroup = group }
                 )
@@ -526,8 +522,6 @@ private fun HighlightSection(
 private fun HighlightTile(
     group: HighlightGroup,
     thumbnailPaths: Map<String, String>,
-    muted: Boolean,
-    onToggleMute: () -> Unit,
     onRequestThumbnail: (String) -> Unit,
     onClick: () -> Unit
 ) {
@@ -548,13 +542,13 @@ private fun HighlightTile(
         Column(modifier = Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 samples.take(2).forEach { file ->
-                    HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize(), muted, onToggleMute)
+                    HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize())
                 }
             }
             if (samples.size > 2) {
                 Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     samples.drop(2).take(2).forEach { file ->
-                        HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize(), muted, onToggleMute)
+                        HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize())
                     }
                 }
             }
@@ -568,9 +562,7 @@ private fun HighlightTile(
 private fun HighlightThumbnail(
     file: CloudFileRecord,
     path: String?,
-    modifier: Modifier = Modifier,
-    muted: Boolean = false,
-    onToggleMute: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val bitmap = remember(path) {
         path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
@@ -587,23 +579,6 @@ private fun HighlightThumbnail(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
-        }
-        if (file.mimeType.startsWith("video/")) {
-            Surface(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(27.dp)
-                    .clip(CircleShape).clickable(onClick = onToggleMute),
-                color = Color.Black.copy(alpha = 0.58f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                        contentDescription = if (muted) "Aktifkan suara" else "Bisukan suara",
-                        modifier = Modifier.size(16.dp),
-                        tint = Color.White
-                    )
-                }
-            }
         }
     }
 }
