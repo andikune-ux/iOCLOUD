@@ -66,7 +66,7 @@ import java.io.File
 
 private const val HIGHLIGHT_PHOTO_DURATION_MS = 5_000L
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 internal fun HighlightStoryViewer(
     group: HighlightGroup,
