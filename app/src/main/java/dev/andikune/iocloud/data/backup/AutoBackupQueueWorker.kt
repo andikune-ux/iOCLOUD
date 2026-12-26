@@ -19,6 +19,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.andikune.iocloud.data.telegram.TelegramEngine
+import dev.andikune.iocloud.data.storage.HighlightsGrouping
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -329,6 +330,9 @@ class AutoBackupQueueWorker(
         append("\nSumber: ").append(record.sourceId)
         append("\nVersi: ").append(record.version)
         append("\nSHA-256: ").append(record.sha256)
+        HighlightsGrouping.readCaptureTime(applicationContext, record.sourceUri)?.let {
+            append("\niOCLOUD_CAPTURE_TIME=").append(it)
+        }
     }
 
     private fun markCompleted(
