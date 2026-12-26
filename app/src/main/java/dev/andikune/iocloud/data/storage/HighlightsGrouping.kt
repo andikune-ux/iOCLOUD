@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import androidx.exifinterface.media.ExifInterface
 import java.text.SimpleDateFormat
 import java.text.ParsePosition
@@ -28,20 +29,60 @@ data class HighlightGroup(
 object HighlightsGrouping {
     private val locale = Locale("id", "ID")
 
-    fun readCaptureTime(context: Context, contentUri: String): Long? =
-        runCatching {
-            val uri = Uri.parse(contentUri)
+    fun readCaptureTime(context: Context, contentUri: String): Long? {
+        val uri = Uri.parse(contentUri)
+        val exifTime = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 val exif = ExifInterface(input)
                 val raw = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
                     ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
                     ?: return@use null
-                val parser = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { isLenient = false }
-                val position = ParsePosition(0)
-                val parsed = parser.parse(raw, position)
-                if (parsed != null && position.index == raw.length) parsed.time / 1000L else null
+                parseExifDate(raw)
             }
         }.getOrNull()
+        if (exifTime != null) return exifTime
+
+        // MP4/MOV creation_time is independent of the Telegram message/upload date.
+        return runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                parseVideoDate(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE))
+            } finally {
+                retriever.release()
+            }
+        }.getOrNull()
+    }
+
+    private fun parseExifDate(raw: String): Long? {
+        val parser = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { isLenient = false }
+        val position = ParsePosition(0)
+        val parsed = parser.parse(raw, position)
+        return if (parsed != null && position.index == raw.length) parsed.time / 1000L else null
+    }
+
+    private fun parseVideoDate(raw: String?): Long? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val normalized = value.replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+        val formats = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyyMMdd'T'HHmmss.SSS'Z'",
+            "yyyyMMdd'T'HHmmss'Z'",
+            "yyyy-MM-dd HH:mm:ss"
+        )
+        for (format in formats) {
+            val parser = SimpleDateFormat(format, Locale.US).apply {
+                isLenient = false
+                if (format.endsWith("'Z'")) timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            val position = ParsePosition(0)
+            val parsed = parser.parse(normalized, position)
+            if (parsed != null && position.index == normalized.length) return parsed.time / 1000L
+        }
+        return null
+    }
 
     fun readLocation(context: Context, contentUri: String): Pair<Double, Double>? =
         runCatching {
