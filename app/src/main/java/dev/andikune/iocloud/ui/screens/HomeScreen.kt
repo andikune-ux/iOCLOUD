@@ -388,8 +388,11 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
             HighlightSection(
                 groups = highlightGroups,
                 thumbnailPaths = telegramState.thumbnailPaths,
+                channelChatId = telegramState.channelChatId,
+                previewImagePath = telegramState.previewImagePath,
+                previewFileName = telegramState.previewFileName,
                 onRequestThumbnail = TelegramEngine::requestThumbnail,
-                onOpenCategory = onOpenCategory
+                onPreviewImage = TelegramEngine::previewMedia
             )
         }
 
@@ -465,10 +468,14 @@ fun HomeScreen(developerModeEnabled: Boolean, onOpenFiles: () -> Unit, onOpenCat
 private fun HighlightSection(
     groups: List<HighlightGroup>,
     thumbnailPaths: Map<String, String>,
+    channelChatId: Long?,
+    previewImagePath: String?,
+    previewFileName: String,
     onRequestThumbnail: (String) -> Unit,
-    onOpenCategory: (String) -> Unit
+    onPreviewImage: (String) -> Unit
 ) {
     var selectedGroup by remember { mutableStateOf<HighlightGroup?>(null) }
+    var isMuted by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -497,59 +504,16 @@ private fun HighlightSection(
         }
     }
     selectedGroup?.let { group ->
-        AlertDialog(
-            onDismissRequest = { selectedGroup = null },
-            title = { Text(group.title) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text(group.subtitle, style = MaterialTheme.typography.bodySmall)
-                    group.files.forEach { file ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                selectedGroup = null
-                                onOpenCategory(if (file.mimeType.startsWith("video/")) "Video" else "Foto")
-                            }.padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            val path = thumbnailPaths[file.id]
-                            val bitmap = remember(path) {
-                                path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
-                            }
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(homeClayColorForMime(file.mimeType)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (bitmap != null) {
-                                    Image(bitmap, contentDescription = file.fileName, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                } else {
-                                    Icon(
-                                        if (file.mimeType.startsWith("video/")) Icons.Outlined.Movie else Icons.Outlined.Image,
-                                        contentDescription = null
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(file.fileName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                Text(
-                                    if (file.mimeType.startsWith("video/")) "Video" else "Foto",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = "Buka kategori")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedGroup = null }) { Text("Tutup") }
-            }
+        HighlightStoryViewer(
+            group = group,
+            channelChatId = channelChatId,
+            thumbnailPaths = thumbnailPaths,
+            previewImagePath = previewImagePath,
+            previewFileName = previewFileName,
+            muted = isMuted,
+            onMutedChange = { isMuted = it },
+            onPreviewImage = onPreviewImage,
+            onDismiss = { selectedGroup = null }
         )
     }
 }
