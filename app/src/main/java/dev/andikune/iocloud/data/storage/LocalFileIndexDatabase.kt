@@ -216,7 +216,7 @@ internal class LocalFileIndexDatabase private constructor(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "iocloud_file_index.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
 
         // SQLiteOpenHelper coordinates opening only within one helper instance.
         // Reusing one helper per application context prevents parallel instances
