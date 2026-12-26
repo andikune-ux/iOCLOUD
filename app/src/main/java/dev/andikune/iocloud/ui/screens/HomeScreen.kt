@@ -554,7 +554,7 @@ private fun HighlightTile(
             if (samples.size > 2) {
                 Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     samples.drop(2).take(2).forEach { file ->
-                        HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize())
+                        HighlightThumbnail(file, thumbnailPaths[file.id], Modifier.weight(1f).fillMaxSize(), muted, onToggleMute)
                     }
                 }
             }
