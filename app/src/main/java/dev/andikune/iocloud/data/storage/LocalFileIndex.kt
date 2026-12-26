@@ -158,6 +158,7 @@ class LocalFileIndex(context: Context) {
             backupSourceId = metadataSources.firstNotNullOfOrNull { it.backupSourceId } ?: selected.backupSourceId,
             backupVersion = metadataSources.firstNotNullOfOrNull { it.backupVersion } ?: selected.backupVersion,
             backupSha256 = metadataSources.firstNotNullOfOrNull { it.backupSha256 } ?: selected.backupSha256,
+            capturedAt = selected.capturedAt ?: metadataSources.firstNotNullOfOrNull { it.capturedAt },
             remoteUniqueId = selected.remoteUniqueId
                 ?: metadataSources.firstNotNullOfOrNull { it.remoteUniqueId }
         )
