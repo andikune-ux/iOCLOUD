@@ -228,6 +228,32 @@ fun DuplicateScreen() {
             }
         }
 
+        if (state.duplicateBusy || state.duplicateTotalMedia > 0) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Progres pemindahan", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("${state.duplicateProgress}%", fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(progress = state.duplicateProgress.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth().height(8.dp))
+                    Text("${state.duplicateMovedMedia} berhasil dari ${state.duplicateTotalMedia} media • ${state.duplicateProcessedMedia} diproses", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.duplicateCurrentMedia.isNotBlank()) Text("Sedang diproses: ${state.duplicateCurrentMedia}", fontSize = 11.sp, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Dilewati: ${state.duplicateSkippedMedia}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Gagal: ${state.duplicateFailedMedia}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Estimasi per media: ${formatDuplicateDuration(state.duplicatePerFileSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Durasi keseluruhan: ${formatDuplicateDuration(state.duplicateElapsedSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.duplicateBusy) {
+                        Text("Perkiraan sisa: ${formatDuplicateDuration(state.duplicateRemainingSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (state.duplicateEtaTimestamp > 0L) Text("Estimasi selesai: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(state.duplicateEtaTimestamp)), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    } else if (state.duplicateEtaTimestamp > 0L) {
+                        Text("Selesai: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(state.duplicateEtaTimestamp)), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
         Button(
             onClick = { TelegramEngine.startDuplicate() },
             modifier = Modifier.fillMaxWidth(),
@@ -301,5 +327,18 @@ private fun SourceAvatar(path: String?, title: String) {
         ) {
             Text(title.trim().take(1).uppercase(), fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun formatDuplicateDuration(seconds: Long): String {
+    val value = seconds.coerceAtLeast(0L)
+    val hours = value / 3600
+    val minutes = (value % 3600) / 60
+    val remainingSeconds = value % 60
+    return when {
+        hours > 0 -> String.format(Locale.getDefault(), "%dj %02dm %02dd", hours, minutes, remainingSeconds)
+        minutes > 0 -> String.format(Locale.getDefault(), "%dm %02dd", minutes, remainingSeconds)
+        else -> "${remainingSeconds}d"
     }
 }
