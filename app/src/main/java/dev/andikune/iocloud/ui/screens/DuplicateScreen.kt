@@ -151,19 +151,19 @@ fun DuplicateScreen() {
                 Text("Analisis media sumber", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("${state.duplicateTotalMedia}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("${state.duplicateAnalysisPhotoCount + state.duplicateAnalysisVideoCount}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         Text("Total media", fontSize = 11.sp)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("—", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("${state.duplicateAnalysisVideoCount}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         Text("Video", fontSize = 11.sp)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("—", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("${state.duplicateAnalysisPhotoCount}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         Text("Foto", fontSize = 11.sp)
                     }
                 }
-                Text("Jumlah terperiksa akan diperbarui saat proses dimulai.", fontSize = 11.sp)
+                Text(if (state.duplicateAnalysisBusy) "Menganalisis sumber ${state.duplicateAnalysisScannedSources}/${state.duplicateSelectedSourceIds.size}…" else if (state.duplicateSelectedSourceIds.isEmpty()) "Pilih sumber untuk menghitung media." else "Analisis ${state.duplicateAnalysisScannedSources} sumber selesai.", fontSize = 11.sp)
             }
         }
 
@@ -336,7 +336,7 @@ fun DuplicateScreen() {
         Button(
             onClick = { TelegramEngine.startDuplicate() },
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            enabled = !state.duplicateBusy &&
+            enabled = !state.duplicateBusy && !state.duplicateAnalysisBusy &&
                 state.duplicateSelectedSourceIds.isNotEmpty() &&
                 state.duplicateDestinationId != null
         ) {
