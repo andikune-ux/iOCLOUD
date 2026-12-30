@@ -228,28 +228,36 @@ fun DuplicateScreen() {
             }
         }
 
-        if (state.duplicateBusy || state.duplicateTotalMedia > 0) {
+        if (state.duplicateStarted) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Progres pemindahan", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("PROGRES MASTER", fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text("${state.duplicateProgress}%", fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress = state.duplicateProgress.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth().height(8.dp))
-                    Text("${state.duplicateMovedMedia} berhasil dari ${state.duplicateTotalMedia} media • ${state.duplicateProcessedMedia} diproses", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (state.duplicateCurrentMedia.isNotBlank()) Text("Sedang diproses: ${state.duplicateCurrentMedia}", fontSize = 11.sp, maxLines = 1)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Dilewati: ${state.duplicateSkippedMedia}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Gagal: ${state.duplicateFailedMedia}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${state.duplicateProcessedMedia}/${state.duplicateTotalMedia} media", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("✓ ${state.duplicateMovedMedia}   ↷ ${state.duplicateSkippedMedia}   ! ${state.duplicateFailedMedia}", fontSize = 11.sp)
                     }
-                    Text("Estimasi per media: ${formatDuplicateDuration(state.duplicatePerFileSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Durasi keseluruhan: ${formatDuplicateDuration(state.duplicateElapsedSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (state.duplicateBusy) {
-                        Text("Perkiraan sisa: ${formatDuplicateDuration(state.duplicateRemainingSeconds)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (state.duplicateEtaTimestamp > 0L) Text("Estimasi selesai: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(state.duplicateEtaTimestamp)), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    } else if (state.duplicateEtaTimestamp > 0L) {
-                        Text("Selesai: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(state.duplicateEtaTimestamp)), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    if (state.duplicateBusy && state.duplicateCurrentMedia.isNotBlank()) {
+                        androidx.compose.material3.HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.duplicateCurrentMedia, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text("FILE", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("◉ ${formatDuplicateSize(state.duplicateCurrentSizeBytes)}", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            Text("⏱ ${formatDuplicateDuration(state.duplicateElapsedSeconds)}", fontSize = 11.sp)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (state.duplicateBusy) "Sisa ± ${formatDuplicateDuration(state.duplicateRemainingSeconds)}" else "Selesai", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        if (state.duplicateEtaTimestamp > 0L && state.duplicateBusy) {
+                            Text(SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(state.duplicateEtaTimestamp)), fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -374,6 +382,13 @@ private fun SourceAvatar(path: String?, title: String) {
             Text(title.trim().take(1).uppercase(), fontWeight = FontWeight.Bold)
         }
     }
+}
+
+private fun formatDuplicateSize(bytes: Long): String {
+    if (bytes <= 0L) return "Ukuran tidak tersedia"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) String.format(Locale.getDefault(), "%.2f GB", mb / 1024.0)
+    else String.format(Locale.getDefault(), "%.1f MB", mb)
 }
 
 @Composable
