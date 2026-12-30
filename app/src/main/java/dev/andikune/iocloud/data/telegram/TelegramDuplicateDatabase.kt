@@ -70,6 +70,32 @@ internal class TelegramDuplicateDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     @Synchronized
+    fun upsertAll(records: List<Record>) {
+        if (records.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            records.forEach { record ->
+                val values = ContentValues().apply {
+                    put("source_chat_id", record.sourceChatId)
+                    put("source_message_id", record.sourceMessageId)
+                    put("destination_chat_id", record.destinationChatId)
+                    put("destination_message_id", record.destinationMessageId)
+                    put("edit_date", record.editDate)
+                    put("album_id", record.albumId)
+                    put("updated_at", System.currentTimeMillis())
+                }
+                check(db.insertWithOnConflict(
+                    "duplicate_messages", null, values, SQLiteDatabase.CONFLICT_REPLACE
+                ) != -1L) { "Pemetaan pesan duplikat gagal ditulis." }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun remove(sourceChatId: Long, sourceMessageId: Long, destinationChatId: Long) {
         writableDatabase.delete(
             "duplicate_messages",
