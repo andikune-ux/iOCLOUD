@@ -82,7 +82,7 @@ fun DuplicateScreen() {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Duplikat", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Salin foto dan video dari chat akun Telegram ke channel tujuan.",
+                    "Download foto dan video, lalu upload otomatis ke channel tujuan.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -139,6 +139,31 @@ fun DuplicateScreen() {
                         Icon(Icons.Outlined.Add, contentDescription = null)
                     }
                 }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Analisis media sumber", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${state.duplicateTotalMedia}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("Total media", fontSize = 11.sp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("—", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("Video", fontSize = 11.sp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("—", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("Foto", fontSize = 11.sp)
+                    }
+                }
+                Text("Jumlah terperiksa akan diperbarui saat proses dimulai.", fontSize = 11.sp)
             }
         }
 
@@ -322,7 +347,7 @@ fun DuplicateScreen() {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
             }
-            Text(if (state.duplicateBusy) "Memproses…" else "Duplikat")
+            Text(if (state.duplicateBusy) "Download & upload…" else "Download lalu upload")
         }
         Text(
             state.duplicateMessage,
