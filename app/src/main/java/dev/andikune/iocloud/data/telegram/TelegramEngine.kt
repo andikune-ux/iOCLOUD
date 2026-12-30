@@ -3690,8 +3690,8 @@ object TelegramEngine {
                                 duplicateCurrentMedia = label, duplicatePerFileSeconds = average, duplicateElapsedSeconds = elapsed,
                                 duplicateRemainingSeconds = remaining, duplicateEtaTimestamp = if (remaining > 0L) now + remaining * 1000L else now,
                                 duplicateMessage = "Memindahkan media…")
+                            processTask(taskIndex + 1)
                         }
-                        processTask(taskIndex + 1)
                     }
                     processTask(0)
                     return
