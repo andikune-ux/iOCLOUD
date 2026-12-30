@@ -91,6 +91,7 @@ object TelegramEngine {
         val duplicateProcessedMedia: Int = 0,
         val duplicateSkippedMedia: Int = 0,
         val duplicateFailedMedia: Int = 0,
+        val duplicateErrorDetails: List<String> = emptyList(),
         val duplicateCurrentMedia: String = "",
         val duplicatePerFileSeconds: Long = 0L,
         val duplicateElapsedSeconds: Long = 0L,
@@ -908,14 +909,31 @@ object TelegramEngine {
                 (error.localizedMessage ?: "kesalahan TDLib"))
         }
     }
-    private fun verifyPublishPermission(chatId: Long, callback: (Boolean) -> Unit) {
-        val activeClient = client ?: return callback(false)
-        val userId = currentUserId ?: return callback(false)
+    private fun verifyPublishPermission(chatId: Long, callback: (Boolean, String?) -> Unit) {
+        val activeClient = client ?: return callback(false, "Koneksi TDLib tidak tersedia.")
+        val userId = currentUserId ?: return callback(false, "ID akun Telegram belum tersedia.")
         activeClient.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId))) { result ->
-            val status = (result as? TdApi.ChatMember)?.status
-            callback(status is TdApi.ChatMemberStatusCreator ||
-                (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canPostMessages == true)
+            val member = result as? TdApi.ChatMember
+            if (member == null) {
+                val error = result as? TdApi.Error
+                callback(false, error?.let { "Pemeriksaan izin channel gagal (${it.code}): ${it.message}" }
+                    ?: "Pemeriksaan izin channel menerima respons ${result.javaClass.simpleName}.")
+                return@send
+            }
+            val status = member.status
+            val allowed = status is TdApi.ChatMemberStatusCreator ||
+                (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canPostMessages == true
+            callback(allowed, if (allowed) null else "Akun tidak memiliki izin mengirim pesan ke channel tujuan.")
         }
+    }
+
+    private fun recordDuplicateError(detail: String) {
+        Log.e("iOCLOUD-Duplicate", detail)
+        val current = mutableState.value
+        mutableState.value = current.copy(
+            duplicateErrorDetails = (current.duplicateErrorDetails + detail).distinct().takeLast(5),
+            duplicateMessage = detail
+        )
     }
 
     /** Indexes newly received channel messages without waiting for a manual refresh. */
@@ -3641,9 +3659,9 @@ object TelegramEngine {
             mutableState.value = initial.copy(duplicateMessage = "Channel tujuan tidak ditemukan. Muat ulang daftar chat.")
             return
         }
-        verifyPublishPermission(destinationId) { allowed ->
+        verifyPublishPermission(destinationId) { allowed, permissionError ->
             if (!allowed) {
-                mutableState.value = mutableState.value.copy(duplicateMessage = "Akun tidak memiliki izin mengirim pesan ke channel tujuan.")
+                recordDuplicateError(permissionError ?: "Pemeriksaan izin channel tujuan gagal tanpa detail dari TDLib.")
                 return@verifyPublishPermission
             }
             val database = runCatching { TelegramDuplicateDatabase(checkNotNull(appContext)) }.getOrElse {
@@ -3653,7 +3671,7 @@ object TelegramEngine {
             var startedAt = System.currentTimeMillis()
             mutableState.value = mutableState.value.copy(duplicateBusy = true, duplicateProgress = 0, duplicateTotalMedia = 0,
                 duplicateMovedMedia = 0, duplicateProcessedMedia = 0, duplicateSkippedMedia = 0, duplicateFailedMedia = 0,
-                duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
+                duplicateErrorDetails = emptyList(), duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
                 duplicateRemainingSeconds = 0L, duplicateEtaTimestamp = 0L, duplicateMessage = "Memeriksa seluruh sumber…")
             val work = mutableListOf<DuplicateWorkBatch>()
             fun collectSource(index: Int) {
@@ -3700,7 +3718,7 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(duplicateMessage = "Memeriksa sumber ${index + 1}/${sources.size}…")
                 collectDuplicateMessages(sources[index]) { messages, error ->
                     if (error != null) {
-                        mutableState.value = mutableState.value.copy(duplicateMessage = "Sumber ${index + 1} gagal dibaca: $error")
+                        recordDuplicateError("Sumber ${index + 1} (chat ${sources[index]}) gagal dibaca: $error")
                         collectSource(index + 1)
                     } else {
                         val media = messages.filter { it.content is TdApi.MessagePhoto || it.content is TdApi.MessageVideo }.sortedBy { it.id }
@@ -3777,10 +3795,8 @@ object TelegramEngine {
                 val properties = propertiesResult as? TdApi.MessageProperties
                 if (properties == null) {
                     val error = propertiesResult as? TdApi.Error
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = error?.let { "Pemeriksaan izin gagal (${it.code}): ${it.message}" }
-                            ?: "Pemeriksaan izin salin gagal untuk pesan #${source.id}."
-                    )
+                    recordDuplicateError(error?.let { "GetMessageProperties gagal untuk chat $sourceChatId pesan ${source.id} (${it.code}): ${it.message}" }
+                        ?: "GetMessageProperties mengembalikan ${propertiesResult.javaClass.simpleName} untuk chat $sourceChatId pesan ${source.id}.")
                     onBatchComplete(0, 0, toCopy.size, label)
                     processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                 } else {
@@ -3815,10 +3831,8 @@ object TelegramEngine {
                 }
                 if (failed > 0) {
                     val error = result as? TdApi.Error
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = error?.let { "Penyalinan gagal (${it.code}): ${it.message}" }
-                            ?: "Telegram tidak mengembalikan salinan untuk ${failed} media."
-                    )
+                    recordDuplicateError(error?.let { "ForwardMessages gagal untuk chat $sourceChatId ke $destinationChatId (${it.code}): ${it.message}" }
+                        ?: "ForwardMessages mengembalikan ${result.javaClass.simpleName}; ${failed} dari ${toCopy.size} media tidak mendapat pesan tujuan.")
                 }
                 onBatchComplete(moved, alreadyPresent, failed, label)
                 processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
@@ -3837,10 +3851,8 @@ object TelegramEngine {
                     copyBatch()
                 } else {
                     val error = result as? TdApi.Error
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = error?.let { "Versi lama tidak dapat diperbarui (${it.code}): ${it.message}" }
-                            ?: "Versi lama tidak dapat diperbarui."
-                    )
+                    recordDuplicateError(error?.let { "DeleteMessages gagal di channel tujuan $destinationChatId (${it.code}): ${it.message}" }
+                        ?: "DeleteMessages mengembalikan ${result.javaClass.simpleName} saat mengganti media lama.")
                     onBatchComplete(0, 0, batch.size, label)
                     processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                 }
