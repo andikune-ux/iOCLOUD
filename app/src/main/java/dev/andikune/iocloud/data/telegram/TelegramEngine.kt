@@ -3844,18 +3844,24 @@ object TelegramEngine {
                     when (val content = message.content) {
                         is TdApi.MessagePhoto -> {
                             val photoSize = content.photo.sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                            val inputPhoto = TdApi.InputPhoto(
+                                TdApi.InputFileLocal(localFile.absolutePath), null, null, null,
+                                photoSize?.width ?: 0, photoSize?.height ?: 0
+                            )
                             TdApi.InputMessagePhoto(
-                                TdApi.InputFileLocal(localFile.absolutePath), null, intArrayOf(),
-                                photoSize?.width ?: 0, photoSize?.height ?: 0, content.caption,
-                                content.showCaptionAboveMedia, null, content.hasSpoiler
+                                inputPhoto, content.caption, content.showCaptionAboveMedia, null, content.hasSpoiler
                             )
                         }
-                        is TdApi.MessageVideo -> TdApi.InputMessageVideo(
-                            TdApi.InputFileLocal(localFile.absolutePath), null, null, 0, intArrayOf(),
-                            content.video.duration, content.video.width, content.video.height,
-                            content.video.supportsStreaming, content.caption,
-                            content.showCaptionAboveMedia, null, content.hasSpoiler
-                        )
+                        is TdApi.MessageVideo -> {
+                            val inputVideo = TdApi.InputVideo(
+                                TdApi.InputFileLocal(localFile.absolutePath), null, null, 0, null,
+                                content.video.duration, content.video.width, content.video.height,
+                                content.video.supportsStreaming
+                            )
+                            TdApi.InputMessageVideo(
+                                inputVideo, content.caption, content.showCaptionAboveMedia, null, content.hasSpoiler
+                            )
+                        }
                         else -> throw IllegalArgumentException("Jenis media sumber tidak didukung.")
                     }
                 }.toTypedArray()
