@@ -707,7 +707,7 @@ object TelegramEngine {
             activeClient.send(TdApi.GetChat(savedId)) { result ->
                 val chat = result as? TdApi.Chat
                 if (chat != null && isExactChannel(chat)) {
-                    verifyPublishPermission(chat.id) { allowed ->
+                    verifyPublishPermission(chat.id) { allowed, _ ->
                         channelCheckInProgress = false
                         if (allowed) saveConnectedChannel(chat.id)
                         else {
@@ -789,7 +789,7 @@ object TelegramEngine {
             else if (!isExactChannel(chat)) {
                 verifyDiscoveredCandidates(activeClient, ids, index + 1, onFound, onNotFound, onFailure)
             } else {
-                verifyPublishPermission(chat.id) { allowed ->
+                verifyPublishPermission(chat.id) { allowed, _ ->
                     if (allowed) onFound(chat.id)
                     else onFailure("Channel iOCLOUD ditemukan, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file. Tidak dibuat channel duplikat.")
                 }
@@ -813,7 +813,7 @@ object TelegramEngine {
                 verifyCandidateChannels(ids, index + 1)
                 return@send
             }
-            verifyPublishPermission(chat.id) { allowed ->
+            verifyPublishPermission(chat.id) { allowed, _ ->
                 if (allowed) saveConnectedChannel(chat.id)
                 else setChannelUnavailable("Channel iOCLOUD ditemukan, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file.")
             }
@@ -854,7 +854,7 @@ object TelegramEngine {
                 inspectBeforeCreate(ids, index + 1, create)
                 return@send
             }
-            verifyPublishPermission(chat.id) { allowed ->
+            verifyPublishPermission(chat.id) { allowed, _ ->
                 if (allowed) saveConnectedChannel(chat.id)
                 else finishCreateFailure("Channel iOCLOUD sudah ada, tetapi akun ini tidak memiliki izin pemilik/admin untuk mengunggah file. Tidak dibuat channel duplikat.")
             }
@@ -881,7 +881,7 @@ object TelegramEngine {
                 finishCreateFailure("Telegram mengembalikan ruang yang tidak sesuai. Channel tidak akan digunakan.")
                 return@send
             }
-            verifyPublishPermission(chat.id) { allowed ->
+            verifyPublishPermission(chat.id) { allowed, _ ->
                 if (allowed) saveConnectedChannel(chat.id)
                 else finishCreateFailure("Channel dibuat, tetapi izin pemilik untuk mengirim file belum dapat diverifikasi.")
             }
@@ -3097,7 +3097,7 @@ object TelegramEngine {
                 )
                 return@send
             }
-            verifyPublishPermission(chatId) { allowed ->
+            verifyPublishPermission(chatId) { allowed, _ ->
                 if (!allowed) {
                     metadataSendInFlight = false
                     mutableState.value = mutableState.value.copy(
