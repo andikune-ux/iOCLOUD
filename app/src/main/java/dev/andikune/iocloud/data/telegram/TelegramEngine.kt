@@ -92,6 +92,7 @@ object TelegramEngine {
         val duplicateSkippedMedia: Int = 0,
         val duplicateFailedMedia: Int = 0,
         val duplicateErrorDetails: List<String> = emptyList(),
+        val duplicateSkipDetails: List<String> = emptyList(),
         val duplicateCurrentMedia: String = "",
         val duplicatePerFileSeconds: Long = 0L,
         val duplicateElapsedSeconds: Long = 0L,
@@ -933,6 +934,14 @@ object TelegramEngine {
         mutableState.value = current.copy(
             duplicateErrorDetails = (current.duplicateErrorDetails + detail).distinct().takeLast(5),
             duplicateMessage = detail
+        )
+    }
+
+    private fun recordDuplicateSkip(detail: String) {
+        Log.i("iOCLOUD-Duplicate", "DILEWATI: $detail")
+        val current = mutableState.value
+        mutableState.value = current.copy(
+            duplicateSkipDetails = (current.duplicateSkipDetails + detail).distinct().takeLast(8)
         )
     }
 
@@ -3671,7 +3680,7 @@ object TelegramEngine {
             var startedAt = System.currentTimeMillis()
             mutableState.value = mutableState.value.copy(duplicateBusy = true, duplicateProgress = 0, duplicateTotalMedia = 0,
                 duplicateMovedMedia = 0, duplicateProcessedMedia = 0, duplicateSkippedMedia = 0, duplicateFailedMedia = 0,
-                duplicateErrorDetails = emptyList(), duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
+                duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(), duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
                 duplicateRemainingSeconds = 0L, duplicateEtaTimestamp = 0L, duplicateMessage = "Memeriksa seluruh sumber…")
             val work = mutableListOf<DuplicateWorkBatch>()
             fun collectSource(index: Int) {
@@ -3758,6 +3767,7 @@ object TelegramEngine {
         val label = batch.firstOrNull()?.let { (if (it.content is TdApi.MessageVideo) "Video" else "Foto") + " #${it.id}" } ?: "Media"
         val alreadyCopied = existing.all { it != null } && !changed
         if (alreadyCopied) {
+            recordDuplicateSkip("$label dilewati: semua pesan pada sumber $sourceChatId sudah tercatat pernah berhasil disalin ke channel tujuan ini.")
             onBatchComplete(0, batch.size, 0, label)
             processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
             return
@@ -3780,9 +3790,7 @@ object TelegramEngine {
         fun checkCopyPermission(position: Int, allAllowed: Boolean) {
             if (position >= toCopy.size) {
                 if (!allAllowed) {
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = "Album/media dilewati: Telegram tidak mengizinkan penyalinan salah satu pesan sumber."
-                    )
+                    recordDuplicateSkip("$label dilewati: Telegram menandai setidaknya satu pesan di chat $sourceChatId tidak dapat disalin (canBeCopied=false). Konten yang dilindungi atau dibatasi Telegram tidak dapat disalin melalui fitur ini.")
                     onBatchComplete(0, toCopy.size, 0, label)
                     processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                     return
@@ -3800,6 +3808,9 @@ object TelegramEngine {
                     onBatchComplete(0, 0, toCopy.size, label)
                     processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                 } else {
+                    if (!properties.canBeCopied) {
+                        recordDuplicateSkip("Pesan ${source.id} di chat $sourceChatId: Telegram menyatakan pesan ini tidak dapat disalin (canBeCopied=false).")
+                    }
                     checkCopyPermission(position + 1, allAllowed && properties.canBeCopied)
                 }
             }
