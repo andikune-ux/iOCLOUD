@@ -3469,7 +3469,7 @@ object TelegramEngine {
                             duplicateMessage = (result as? TdApi.Error)?.message ?: "Daftar chat Telegram tidak dapat dibaca."
                         )
                     } else {
-                        chats.chatIds.orEmpty().forEach { chatId -> ids.add(chatId) }
+                        chats.chatIds.forEach { chatId -> ids.add(chatId) }
                         done()
                     }
                 }
@@ -3729,7 +3729,7 @@ object TelegramEngine {
             }
             val activeClient = client ?: run { onComplete(); return }
             val ids = toCopy.map { it.id }.toLongArray()
-            activeClient.send(TdApi.ForwardMessages(destinationChatId, 0L, sourceChatId, ids, null, true, false)) { result ->
+            activeClient.send(TdApi.ForwardMessages(destinationChatId, null, sourceChatId, ids, null, true, false)) { result ->
                 val copied = (result as? TdApi.Messages)?.messages
                 if (copied != null) {
                     toCopy.forEachIndexed { position, source ->
