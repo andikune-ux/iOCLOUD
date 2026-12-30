@@ -3650,7 +3650,7 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(duplicateMessage = it.message ?: "Database duplikasi gagal dibuka.")
                 return@verifyPublishPermission
             }
-            val startedAt = System.currentTimeMillis()
+            var startedAt = System.currentTimeMillis()
             mutableState.value = mutableState.value.copy(duplicateBusy = true, duplicateProgress = 0, duplicateTotalMedia = 0,
                 duplicateMovedMedia = 0, duplicateProcessedMedia = 0, duplicateSkippedMedia = 0, duplicateFailedMedia = 0,
                 duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
@@ -3659,6 +3659,7 @@ object TelegramEngine {
             fun collectSource(index: Int) {
                 if (index >= sources.size) {
                     val total = work.sumOf { it.messages.size }
+                    startedAt = System.currentTimeMillis()
                     mutableState.value = mutableState.value.copy(duplicateTotalMedia = total,
                         duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan $total media…")
                     if (total == 0) {
