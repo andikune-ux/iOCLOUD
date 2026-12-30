@@ -3739,40 +3739,115 @@ object TelegramEngine {
         val changed = existing.anyIndexed { position, record -> record != null && record.editDate != batch[position].editDate }
         val label = batch.firstOrNull()?.let { (if (it.content is TdApi.MessageVideo) "Video" else "Foto") + " #${it.id}" } ?: "Media"
         val alreadyCopied = existing.all { it != null } && !changed
-        if (alreadyCopied) { onBatchComplete(0, batch.size, 0, label); processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete); return }
-        val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
-        val alreadyPresent = if (changed) 0 else existing.count { it != null }
-        fun forward() {
-            val toCopy = if (changed) batch else batch.filterIndexed { position, _ -> existing[position] == null }
-            if (toCopy.isEmpty()) { onBatchComplete(0, alreadyPresent, 0, label); processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete); return }
-            val activeClient = client ?: run { onBatchComplete(0, alreadyPresent, toCopy.size, label); return }
-            activeClient.send(TdApi.ForwardMessages(destinationChatId, null, sourceChatId, toCopy.map { it.id }.toLongArray(), null, true, false)) { result ->
+        if (alreadyCopied) {
+            onBatchComplete(0, batch.size, 0, label)
+            processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+            return
+        }
+
+        val toCopy = if (changed) batch else batch.filterIndexed { position, _ -> existing[position] == null }
+        if (toCopy.isEmpty()) {
+            onBatchComplete(0, existing.count { it != null }, 0, label)
+            processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+            return
+        }
+        val activeClient = client ?: run {
+            onBatchComplete(0, 0, toCopy.size, label)
+            return
+        }
+
+        // Check TDLib's authoritative per-message copy permission before touching the
+        // destination. Keep albums intact: if any member is protected, skip the batch.
+        fun checkCopyPermission(position: Int, allAllowed: Boolean) {
+            if (position >= toCopy.size) {
+                if (!allAllowed) {
+                    mutableState.value = mutableState.value.copy(
+                        duplicateMessage = "Album/media dilewati: Telegram tidak mengizinkan penyalinan salah satu pesan sumber."
+                    )
+                    onBatchComplete(0, toCopy.size, 0, label)
+                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+                    return
+                }
+                replaceOldAndCopy()
+                return
+            }
+            val source = toCopy[position]
+            activeClient.send(TdApi.GetMessageProperties(sourceChatId, source.id)) { propertiesResult ->
+                val properties = propertiesResult as? TdApi.MessageProperties
+                if (properties == null) {
+                    val error = propertiesResult as? TdApi.Error
+                    mutableState.value = mutableState.value.copy(
+                        duplicateMessage = error?.let { "Pemeriksaan izin gagal (${it.code}): ${it.message}" }
+                            ?: "Pemeriksaan izin salin gagal untuk pesan #${source.id}."
+                    )
+                    onBatchComplete(0, 0, toCopy.size, label)
+                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+                } else {
+                    checkCopyPermission(position + 1, allAllowed && properties.canBeCopied)
+                }
+            }
+        }
+
+        fun copyBatch() {
+            val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
+            val alreadyPresent = if (changed) 0 else existing.count { it != null }
+            activeClient.send(TdApi.ForwardMessages(
+                destinationChatId, null, sourceChatId, toCopy.map { it.id }.toLongArray(), null, true, false
+            )) { result ->
                 val copied = (result as? TdApi.Messages)?.messages
                 var moved = 0
                 var failed = 0
                 if (copied != null) {
                     toCopy.forEachIndexed { position, source ->
                         val destination = copied.getOrNull(position)
-                        if (destination != null) { database.upsert(TelegramDuplicateDatabase.Record(sourceChatId, source.id, destinationChatId, destination.id, source.editDate, source.mediaAlbumId)); moved++ }
-                        else failed++
+                        if (destination != null) {
+                            database.upsert(TelegramDuplicateDatabase.Record(
+                                sourceChatId, source.id, destinationChatId, destination.id, source.editDate, source.mediaAlbumId
+                            ))
+                            moved++
+                        } else {
+                            failed++
+                        }
                     }
-                } else failed = toCopy.size
-                if (failed > 0) mutableState.value = mutableState.value.copy(duplicateMessage = (result as? TdApi.Error)?.let { "Penyalinan gagal (${it.code}): ${it.message}" } ?: "Sebagian media tidak berhasil disalin.")
+                } else {
+                    failed = toCopy.size
+                }
+                if (failed > 0) {
+                    val error = result as? TdApi.Error
+                    mutableState.value = mutableState.value.copy(
+                        duplicateMessage = error?.let { "Penyalinan gagal (${it.code}): ${it.message}" }
+                            ?: "Telegram tidak mengembalikan salinan untuk ${failed} media."
+                    )
+                }
                 onBatchComplete(moved, alreadyPresent, failed, label)
                 processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
             }
         }
-        if (oldDestinationIds.isNotEmpty()) {
-            val activeClient = client ?: run { onBatchComplete(0, 0, batch.size, label); return }
+
+        fun deleteOldThenCopy() {
+            val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
+            if (oldDestinationIds.isEmpty()) {
+                copyBatch()
+                return
+            }
             activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { result ->
-                if (result is TdApi.Ok) { batch.forEach { database.remove(sourceChatId, it.id, destinationChatId) }; forward() }
-                else {
-                    mutableState.value = mutableState.value.copy(duplicateMessage = (result as? TdApi.Error)?.let { "Versi lama tidak dapat diperbarui (${it.code}): ${it.message}" } ?: "Versi lama tidak dapat diperbarui.")
+                if (result is TdApi.Ok) {
+                    batch.forEach { database.remove(sourceChatId, it.id, destinationChatId) }
+                    copyBatch()
+                } else {
+                    val error = result as? TdApi.Error
+                    mutableState.value = mutableState.value.copy(
+                        duplicateMessage = error?.let { "Versi lama tidak dapat diperbarui (${it.code}): ${it.message}" }
+                            ?: "Versi lama tidak dapat diperbarui."
+                    )
                     onBatchComplete(0, 0, batch.size, label)
                     processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                 }
             }
-        } else forward()
+        }
+
+        fun replaceOldAndCopy() = deleteOldThenCopy()
+        checkCopyPermission(0, true)
     }
 
     private inline fun <T> List<T>.anyIndexed(predicate: (Int, T) -> Boolean): Boolean {
