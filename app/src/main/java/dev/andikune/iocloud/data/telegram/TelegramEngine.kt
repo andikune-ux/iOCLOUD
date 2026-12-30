@@ -85,6 +85,17 @@ object TelegramEngine {
         val duplicateSelectedSourceIds: Set<Long> = emptySet(),
         val duplicateDestinationId: Long? = null,
         val duplicateBusy: Boolean = false,
+        val duplicateProgress: Int = 0,
+        val duplicateTotalMedia: Int = 0,
+        val duplicateMovedMedia: Int = 0,
+        val duplicateProcessedMedia: Int = 0,
+        val duplicateSkippedMedia: Int = 0,
+        val duplicateFailedMedia: Int = 0,
+        val duplicateCurrentMedia: String = "",
+        val duplicatePerFileSeconds: Long = 0L,
+        val duplicateElapsedSeconds: Long = 0L,
+        val duplicateRemainingSeconds: Long = 0L,
+        val duplicateEtaTimestamp: Long = 0L,
         val duplicateMessage: String = "Pilih sumber dan channel tujuan."
     )
 
@@ -3611,22 +3622,23 @@ object TelegramEngine {
         }
     }
 
+    private data class DuplicateWorkBatch(val sourceChatId: Long, val messages: List<TdApi.Message>)
+
     fun startDuplicate() {
-        val state = mutableState.value
-        val destinationId = state.duplicateDestinationId
-        val sources = state.duplicateSelectedSourceIds.toList()
-        if (state.stage != AuthStage.READY || state.duplicateBusy) return
+        val initial = mutableState.value
+        val destinationId = initial.duplicateDestinationId
+        val sources = initial.duplicateSelectedSourceIds.toList()
+        if (initial.stage != AuthStage.READY || initial.duplicateBusy) return
         if (destinationId != null && destinationId in sources) {
-            mutableState.value = state.copy(duplicateMessage = "Channel tujuan tidak boleh dipilih sebagai sumber.")
+            mutableState.value = initial.copy(duplicateMessage = "Channel tujuan tidak boleh dipilih sebagai sumber.")
             return
         }
         if (destinationId == null || sources.isEmpty()) {
-            mutableState.value = state.copy(duplicateMessage = "Pilih minimal satu sumber dan satu channel tujuan.")
+            mutableState.value = initial.copy(duplicateMessage = "Pilih minimal satu sumber dan satu channel tujuan.")
             return
         }
-        val destination = state.duplicateDestinations.firstOrNull { it.chatId == destinationId }
-        if (destination == null) {
-            mutableState.value = state.copy(duplicateMessage = "Channel tujuan tidak ditemukan. Muat ulang daftar chat.")
+        if (initial.duplicateDestinations.none { it.chatId == destinationId }) {
+            mutableState.value = initial.copy(duplicateMessage = "Channel tujuan tidak ditemukan. Muat ulang daftar chat.")
             return
         }
         verifyPublishPermission(destinationId) { allowed ->
@@ -3634,136 +3646,129 @@ object TelegramEngine {
                 mutableState.value = mutableState.value.copy(duplicateMessage = "Akun tidak memiliki izin mengirim pesan ke channel tujuan.")
                 return@verifyPublishPermission
             }
-            mutableState.value = mutableState.value.copy(
-                duplicateBusy = true,
-                duplicateMessage = "Memeriksa riwayat sumber…"
-            )
             val database = runCatching { TelegramDuplicateDatabase(checkNotNull(appContext)) }.getOrElse {
-                mutableState.value = mutableState.value.copy(duplicateBusy = false, duplicateMessage = it.message ?: "Database duplikasi gagal dibuka.")
+                mutableState.value = mutableState.value.copy(duplicateMessage = it.message ?: "Database duplikasi gagal dibuka.")
                 return@verifyPublishPermission
             }
-            fun runSource(index: Int) {
+            val startedAt = System.currentTimeMillis()
+            mutableState.value = mutableState.value.copy(duplicateBusy = true, duplicateProgress = 0, duplicateTotalMedia = 0,
+                duplicateMovedMedia = 0, duplicateProcessedMedia = 0, duplicateSkippedMedia = 0, duplicateFailedMedia = 0,
+                duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
+                duplicateRemainingSeconds = 0L, duplicateEtaTimestamp = 0L, duplicateMessage = "Memeriksa seluruh sumber…")
+            val work = mutableListOf<DuplicateWorkBatch>()
+            fun collectSource(index: Int) {
                 if (index >= sources.size) {
-                    database.close()
-                    mutableState.value = mutableState.value.copy(
-                        duplicateBusy = false,
-                        duplicateMessage = "Duplikasi selesai. Media lama yang sudah tercatat dilewati."
-                    )
+                    val total = work.sumOf { it.messages.size }
+                    mutableState.value = mutableState.value.copy(duplicateTotalMedia = total,
+                        duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan $total media…")
+                    if (total == 0) {
+                        database.close()
+                        mutableState.value = mutableState.value.copy(duplicateBusy = false, duplicateProgress = 100)
+                        return
+                    }
+                    fun processTask(taskIndex: Int) {
+                        if (taskIndex >= work.size) {
+                            database.close()
+                            val final = mutableState.value
+                            mutableState.value = final.copy(duplicateBusy = false, duplicateProgress = 100, duplicateCurrentMedia = "",
+                                duplicateRemainingSeconds = 0L, duplicateEtaTimestamp = System.currentTimeMillis(),
+                                duplicateMessage = "Selesai: ${final.duplicateMovedMedia} media dipindahkan, ${final.duplicateSkippedMedia} dilewati, ${final.duplicateFailedMedia} gagal.")
+                            return
+                        }
+                        val task = work[taskIndex]
+                        processDuplicateBatches(task.sourceChatId, destinationId, listOf(task.messages), 0, database) { moved, skipped, failed, label ->
+                            val now = System.currentTimeMillis()
+                            val old = mutableState.value
+                            val processed = (old.duplicateProcessedMedia + moved + skipped + failed).coerceAtMost(old.duplicateTotalMedia)
+                            val elapsed = ((now - startedAt) / 1000L).coerceAtLeast(0L)
+                            val average = if (processed > 0) (elapsed.toDouble() / processed).toLong().coerceAtLeast(1L) else 0L
+                            val remaining = (old.duplicateTotalMedia - processed).coerceAtLeast(0) * average
+                            mutableState.value = old.copy(duplicateMovedMedia = old.duplicateMovedMedia + moved,
+                                duplicateProcessedMedia = processed, duplicateSkippedMedia = old.duplicateSkippedMedia + skipped,
+                                duplicateFailedMedia = old.duplicateFailedMedia + failed,
+                                duplicateProgress = (processed * 100 / old.duplicateTotalMedia).coerceIn(0, 100),
+                                duplicateCurrentMedia = label, duplicatePerFileSeconds = average, duplicateElapsedSeconds = elapsed,
+                                duplicateRemainingSeconds = remaining, duplicateEtaTimestamp = if (remaining > 0L) now + remaining * 1000L else now,
+                                duplicateMessage = "Memindahkan media…")
+                        }
+                        processTask(taskIndex + 1)
+                    }
+                    processTask(0)
                     return
                 }
-                val sourceId = sources[index]
-                mutableState.value = mutableState.value.copy(
-                    duplicateMessage = "Memeriksa sumber ${index + 1}/${sources.size}…"
-                )
-                collectDuplicateMessages(sourceId) { messages, error ->
+                mutableState.value = mutableState.value.copy(duplicateMessage = "Memeriksa sumber ${index + 1}/${sources.size}…")
+                collectDuplicateMessages(sources[index]) { messages, error ->
                     if (error != null) {
-                        mutableState.value = mutableState.value.copy(duplicateMessage = "Sumber gagal dibaca: $error")
-                        runSource(index + 1)
+                        mutableState.value = mutableState.value.copy(duplicateMessage = "Sumber ${index + 1} gagal dibaca: $error")
+                        collectSource(index + 1)
                     } else {
-                        val media = messages.filter { it.content is TdApi.MessagePhoto || it.content is TdApi.MessageVideo }
-                            .sortedBy { it.id }
-                        val batches = media.groupBy { message ->
-                            message.mediaAlbumId.takeIf { it != 0L } ?: -message.id
-                        }.values.sortedBy { batch -> batch.minOfOrNull { it.id } ?: Long.MAX_VALUE }
-                        processDuplicateBatches(sourceId, destinationId, batches, 0, database) {
-                            runSource(index + 1)
-                        }
+                        val media = messages.filter { it.content is TdApi.MessagePhoto || it.content is TdApi.MessageVideo }.sortedBy { it.id }
+                        val batches = media.groupBy { it.mediaAlbumId.takeIf { album -> album != 0L } ?: -it.id }
+                            .values.sortedBy { batch -> batch.minOfOrNull { it.id } ?: Long.MAX_VALUE }
+                        batches.forEach { batch -> work += DuplicateWorkBatch(sources[index], batch) }
+                        collectSource(index + 1)
                     }
                 }
             }
-            runSource(0)
+            collectSource(0)
         }
     }
 
-    private fun collectDuplicateMessages(
-        sourceChatId: Long,
-        callback: (List<TdApi.Message>, String?) -> Unit
-    ) {
+    private fun collectDuplicateMessages(sourceChatId: Long, callback: (List<TdApi.Message>, String?) -> Unit) {
         val activeClient = client ?: return callback(emptyList(), "Koneksi Telegram tidak tersedia.")
         val collected = mutableListOf<TdApi.Message>()
         fun page(cursor: Long) {
             activeClient.send(TdApi.GetChatHistory(sourceChatId, cursor, 0, 100, false)) { result ->
                 val messages = (result as? TdApi.Messages)?.messages?.filterNotNull()
-                if (messages == null) {
-                    callback(emptyList(), (result as? TdApi.Error)?.message ?: "Riwayat pesan tidak dapat dibaca.")
-                    return@send
-                }
+                if (messages == null) { callback(emptyList(), (result as? TdApi.Error)?.message ?: "Riwayat pesan tidak dapat dibaca."); return@send }
                 collected += messages
                 val next = messages.minOfOrNull { it.id } ?: 0L
-                if (messages.size < 100 || next == 0L || (cursor != 0L && next >= cursor)) {
-                    callback(collected.distinctBy { it.id }, null)
-                } else {
-                    page(next)
-                }
+                if (messages.size < 100 || next == 0L || (cursor != 0L && next >= cursor)) callback(collected.distinctBy { it.id }, null)
+                else page(next)
             }
         }
         page(0L)
     }
 
-    private fun processDuplicateBatches(
-        sourceChatId: Long,
-        destinationChatId: Long,
-        batches: List<List<TdApi.Message>>,
-        index: Int,
-        database: TelegramDuplicateDatabase,
-        onComplete: () -> Unit
-    ) {
-        if (index >= batches.size) { onComplete(); return }
+    private fun processDuplicateBatches(sourceChatId: Long, destinationChatId: Long, batches: List<List<TdApi.Message>>,
+        index: Int, database: TelegramDuplicateDatabase, onBatchComplete: (Int, Int, Int, String) -> Unit) {
+        if (index >= batches.size) return
         val batch = batches[index].sortedBy { it.id }
         val existing = batch.map { database.get(sourceChatId, it.id, destinationChatId) }
-        val changed = existing.anyIndexed { position, record ->
-            record != null && record.editDate != batch[position].editDate
-        }
+        val changed = existing.anyIndexed { position, record -> record != null && record.editDate != batch[position].editDate }
+        val label = batch.firstOrNull()?.let { (if (it.content is TdApi.MessageVideo) "Video" else "Foto") + " #${it.id}" } ?: "Media"
         val alreadyCopied = existing.all { it != null } && !changed
-        if (alreadyCopied) {
-            processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onComplete)
-            return
-        }
-        val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray()
-            else longArrayOf()
+        if (alreadyCopied) { onBatchComplete(0, batch.size, 0, label); processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete); return }
+        val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
+        val alreadyPresent = if (changed) 0 else existing.count { it != null }
         fun forward() {
             val toCopy = if (changed) batch else batch.filterIndexed { position, _ -> existing[position] == null }
-            if (toCopy.isEmpty()) {
-                processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onComplete)
-                return
-            }
-            val activeClient = client ?: run { onComplete(); return }
-            val ids = toCopy.map { it.id }.toLongArray()
-            activeClient.send(TdApi.ForwardMessages(destinationChatId, null, sourceChatId, ids, null, true, false)) { result ->
+            if (toCopy.isEmpty()) { onBatchComplete(0, alreadyPresent, 0, label); processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete); return }
+            val activeClient = client ?: run { onBatchComplete(0, alreadyPresent, toCopy.size, label); return }
+            activeClient.send(TdApi.ForwardMessages(destinationChatId, null, sourceChatId, toCopy.map { it.id }.toLongArray(), null, true, false)) { result ->
                 val copied = (result as? TdApi.Messages)?.messages
+                var moved = 0
+                var failed = 0
                 if (copied != null) {
                     toCopy.forEachIndexed { position, source ->
                         val destination = copied.getOrNull(position)
-                        if (destination != null) {
-                            database.upsert(
-                                TelegramDuplicateDatabase.Record(
-                                    sourceChatId, source.id, destinationChatId, destination.id,
-                                    source.editDate, source.mediaAlbumId
-                                )
-                            )
-                        }
+                        if (destination != null) { database.upsert(TelegramDuplicateDatabase.Record(sourceChatId, source.id, destinationChatId, destination.id, source.editDate, source.mediaAlbumId)); moved++ }
+                        else failed++
                     }
-                } else {
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = (result as? TdApi.Error)?.let { "Penyalinan gagal (${it.code}): ${it.message}" }
-                            ?: "Telegram tidak mengembalikan hasil penyalinan."
-                    )
-                }
-                processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onComplete)
+                } else failed = toCopy.size
+                if (failed > 0) mutableState.value = mutableState.value.copy(duplicateMessage = (result as? TdApi.Error)?.let { "Penyalinan gagal (${it.code}): ${it.message}" } ?: "Sebagian media tidak berhasil disalin.")
+                onBatchComplete(moved, alreadyPresent, failed, label)
+                processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
             }
         }
         if (oldDestinationIds.isNotEmpty()) {
-            val activeClient = client ?: run { onComplete(); return }
+            val activeClient = client ?: run { onBatchComplete(0, 0, batch.size, label); return }
             activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { result ->
-                if (result is TdApi.Ok) {
-                    batch.forEach { database.remove(sourceChatId, it.id, destinationChatId) }
-                    forward()
-                } else {
-                    mutableState.value = mutableState.value.copy(
-                        duplicateMessage = (result as? TdApi.Error)?.let { "Versi lama tidak dapat diperbarui (${it.code}): ${it.message}" }
-                            ?: "Versi lama tidak dapat diperbarui."
-                    )
-                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onComplete)
+                if (result is TdApi.Ok) { batch.forEach { database.remove(sourceChatId, it.id, destinationChatId) }; forward() }
+                else {
+                    mutableState.value = mutableState.value.copy(duplicateMessage = (result as? TdApi.Error)?.let { "Versi lama tidak dapat diperbarui (${it.code}): ${it.message}" } ?: "Versi lama tidak dapat diperbarui.")
+                    onBatchComplete(0, 0, batch.size, label)
+                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
                 }
             }
         } else forward()
