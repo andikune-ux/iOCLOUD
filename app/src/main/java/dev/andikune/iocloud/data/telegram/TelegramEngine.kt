@@ -3861,7 +3861,7 @@ object TelegramEngine {
                                 photoSize?.width ?: 0, photoSize?.height ?: 0
                             )
                             TdApi.InputMessagePhoto(
-                                inputPhoto, content.caption, content.showCaptionAboveMedia, null, content.hasSpoiler
+                                inputPhoto, null, false, null, content.hasSpoiler
                             )
                         }
                         is TdApi.MessageVideo -> {
@@ -3871,7 +3871,7 @@ object TelegramEngine {
                                 content.video.supportsStreaming
                             )
                             TdApi.InputMessageVideo(
-                                inputVideo, content.caption, content.showCaptionAboveMedia, null, content.hasSpoiler
+                                inputVideo, null, false, null, content.hasSpoiler
                             )
                         }
                         else -> throw IllegalArgumentException("Jenis media sumber tidak didukung.")
