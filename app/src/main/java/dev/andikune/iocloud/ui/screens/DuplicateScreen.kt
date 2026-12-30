@@ -62,8 +62,9 @@ fun DuplicateScreen() {
     }
 
     val filteredSources = remember(state.duplicateSources, query) {
-        if (query.isBlank()) state.duplicateSources
-        else state.duplicateSources.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        val searchText = query.trim()
+        if (searchText.isBlank()) emptyList()
+        else state.duplicateSources.filter { it.title.contains(searchText, ignoreCase = true) }
     }
     val selectedDestination = state.duplicateDestinations.firstOrNull {
         it.chatId == state.duplicateDestinationId
@@ -164,6 +165,29 @@ fun DuplicateScreen() {
                 Spacer(Modifier.height(8.dp))
                 Text(state.duplicateMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        } else if (query.isBlank()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Ketik nama grup, channel, atau bot",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Rekomendasi akan muncul saat kamu mulai mengetik.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -191,8 +215,7 @@ fun DuplicateScreen() {
                 if (filteredSources.isEmpty()) {
                     item {
                         Text(
-                            if (query.isBlank()) "Belum ada grup, channel, atau bot yang tersedia."
-                            else "Tidak ada sumber yang cocok dengan pencarian.",
+                            "Tidak ada grup, channel, atau bot yang cocok dengan pencarian.",
                             modifier = Modifier.fillMaxWidth().padding(18.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
