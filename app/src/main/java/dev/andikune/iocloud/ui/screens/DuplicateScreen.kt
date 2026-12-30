@@ -256,7 +256,7 @@ fun DuplicateScreen() {
         }
         Button(
             onClick = { TelegramEngine.startDuplicate() },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             enabled = !state.duplicateBusy &&
                 state.duplicateSelectedSourceIds.isNotEmpty() &&
                 state.duplicateDestinationId != null
@@ -337,8 +337,8 @@ private fun formatDuplicateDuration(seconds: Long): String {
     val minutes = (value % 3600) / 60
     val remainingSeconds = value % 60
     return when {
-        hours > 0 -> String.format(Locale.getDefault(), "%dj %02dm %02dd", hours, minutes, remainingSeconds)
-        minutes > 0 -> String.format(Locale.getDefault(), "%dm %02dd", minutes, remainingSeconds)
-        else -> "${remainingSeconds}d"
+        hours > 0 -> String.format(Locale.getDefault(), "%d jam %02d mnt %02d dtk", hours, minutes, remainingSeconds)
+        minutes > 0 -> String.format(Locale.getDefault(), "%d mnt %02d dtk", minutes, remainingSeconds)
+        else -> "${remainingSeconds} dtk"
     }
 }
