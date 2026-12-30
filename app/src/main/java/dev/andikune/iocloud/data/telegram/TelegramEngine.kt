@@ -149,6 +149,7 @@ object TelegramEngine {
     private val connectionRecoveryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private val pendingProfilePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Triple<Long, Long, String>>()
     private val pendingDuplicatePhotoFiles = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val pendingDuplicateDownloads = java.util.concurrent.ConcurrentHashMap<Int, (TdApi.File) -> Unit>()
     @Volatile private var channelCheckInProgress = false
     @Volatile private var authorizationReadyGeneration = -1L
     private val pendingUploadPaths = java.util.concurrent.ConcurrentHashMap<Int, File>()
@@ -440,6 +441,7 @@ object TelegramEngine {
             handleDownloadFileUpdate(update.file)
             handleProfilePhotoFile(update.file)
             handleDuplicatePhotoFile(update.file)
+            handleDuplicateDownloadFile(update.file)
             return
         }
         if (update is TdApi.UpdateUser) {
@@ -3585,6 +3587,16 @@ object TelegramEngine {
         }
     }
 
+    private fun handleDuplicateDownloadFile(file: TdApi.File) {
+        val completion = pendingDuplicateDownloads[file.id] ?: return
+        val local = file.local ?: return
+        if (local.isDownloadingCompleted) {
+            if (pendingDuplicateDownloads.remove(file.id, completion)) completion(file)
+        } else if (!local.canBeDownloaded && !local.isDownloadingActive) {
+            if (pendingDuplicateDownloads.remove(file.id, completion)) completion(file)
+        }
+    }
+
     private fun handleDuplicatePhotoFile(file: TdApi.File) {
         val chatId = pendingDuplicatePhotoFiles[file.id] ?: return
         val local = file.local ?: return
@@ -3893,34 +3905,41 @@ object TelegramEngine {
 
                 fun saveNewMappings() {
                     try {
-                        toCopy.forEachIndexed { position, source ->
+                        val records = toCopy.mapIndexed { position, source ->
                             val destination = destinationMessages[position]
-                            database.upsert(TelegramDuplicateDatabase.Record(
+                            TelegramDuplicateDatabase.Record(
                                 sourceChatId, source.id, destinationChatId, destination.id,
                                 source.editDate, source.mediaAlbumId
-                            ))
+                            )
                         }
+                        database.upsertAll(records)
                     } catch (error: Exception) {
-                        recordDuplicateError("$label berhasil diunggah, tetapi database pemetaan gagal disimpan: ${error.localizedMessage ?: error.javaClass.simpleName}.")
+                        val uploadedIds = destinationMessages.map { it.id }.toLongArray()
+                        if (uploadedIds.isNotEmpty()) activeClient.send(TdApi.DeleteMessages(destinationChatId, uploadedIds, true)) { }
+                        failBatch(
+                            "$label sudah diunggah, tetapi pemetaan database gagal disimpan: ${error.localizedMessage ?: error.javaClass.simpleName}. Salinan baru dibersihkan agar tidak menjadi duplikat saat percobaan berikutnya.",
+                            false
+                        )
+                        return
                     }
-                    continueWithNextBatch(toCopy.size, 0, 0)
+                    if (oldDestinationIds.isEmpty()) {
+                        continueWithNextBatch(toCopy.size, 0, 0)
+                    } else {
+                        activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { deleteResult ->
+                            if (deleteResult !is TdApi.Ok) {
+                                val error = deleteResult as? TdApi.Error
+                                recordDuplicateError(error?.let {
+                                    "Media baru $label sudah tersimpan, tetapi salinan lama gagal dihapus (${it.code}): ${it.message}"
+                                } ?: "Media baru $label sudah tersimpan, tetapi Telegram gagal mengonfirmasi penghapusan salinan lama.")
+                            }
+                            continueWithNextBatch(toCopy.size, 0, 0)
+                        }
+                    }
                 }
 
-                // Upload first. Remove the previous destination copy only after Telegram
-                // confirms the replacement. The original source messages are never deleted.
-                if (oldDestinationIds.isEmpty()) {
-                    saveNewMappings()
-                } else {
-                    activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { deleteResult ->
-                        if (deleteResult !is TdApi.Ok) {
-                            val error = deleteResult as? TdApi.Error
-                            recordDuplicateError(error?.let {
-                                "Media baru $label sudah diunggah, tetapi salinan lama gagal dihapus (${it.code}): ${it.message}"
-                            } ?: "Media baru $label sudah diunggah, tetapi Telegram gagal mengonfirmasi penghapusan salinan lama.")
-                        }
-                        saveNewMappings()
-                    }
-                }
+                // Upload first, persist the new mapping, then remove the previous destination
+                // copy. The original source messages are never deleted.
+                saveNewMappings()
             }
         }
 
@@ -3983,9 +4002,14 @@ object TelegramEngine {
                             true
                         )
                     } else {
+                        val completion: (TdApi.File) -> Unit = { downloadedFile ->
+                            copyDownloadedFile(downloadedFile)
+                        }
+                        pendingDuplicateDownloads[sourceFile.id] = completion
                         activeClient.send(TdApi.DownloadFile(sourceFile.id, 32, 0L, 0L, true)) { downloadResult ->
                             val downloadedFile = downloadResult as? TdApi.File
                             if (downloadedFile == null) {
+                                pendingDuplicateDownloads.remove(sourceFile.id, completion)
                                 val error = downloadResult as? TdApi.Error
                                 failBatch(
                                     error?.let { "Unduhan pesan ${source.id} gagal (${it.code}): ${it.message}" }
@@ -3993,7 +4017,9 @@ object TelegramEngine {
                                     false
                                 )
                             } else {
-                                copyDownloadedFile(downloadedFile)
+                                // DownloadFile may return before the file is complete.
+                                // Wait for UpdateFile before copying it into the temporary cache.
+                                handleDuplicateDownloadFile(downloadedFile)
                             }
                         }
                     }
