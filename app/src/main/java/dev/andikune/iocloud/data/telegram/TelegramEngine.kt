@@ -85,6 +85,7 @@ object TelegramEngine {
         val duplicateSelectedSourceIds: Set<Long> = emptySet(),
         val duplicateDestinationId: Long? = null,
         val duplicateBusy: Boolean = false,
+        val duplicateStarted: Boolean = false,
         val duplicateProgress: Int = 0,
         val duplicateTotalMedia: Int = 0,
         val duplicateMovedMedia: Int = 0,
@@ -94,6 +95,7 @@ object TelegramEngine {
         val duplicateErrorDetails: List<String> = emptyList(),
         val duplicateSkipDetails: List<String> = emptyList(),
         val duplicateCurrentMedia: String = "",
+        val duplicateCurrentSizeBytes: Long = 0L,
         val duplicatePerFileSeconds: Long = 0L,
         val duplicateElapsedSeconds: Long = 0L,
         val duplicateRemainingSeconds: Long = 0L,
@@ -3668,19 +3670,27 @@ object TelegramEngine {
             mutableState.value = initial.copy(duplicateMessage = "Channel tujuan tidak ditemukan. Muat ulang daftar chat.")
             return
         }
+        mutableState.value = initial.copy(
+            duplicateStarted = true, duplicateBusy = true, duplicateProgress = 0,
+            duplicateTotalMedia = 0, duplicateMovedMedia = 0, duplicateProcessedMedia = 0,
+            duplicateSkippedMedia = 0, duplicateFailedMedia = 0, duplicateCurrentMedia = "",
+            duplicateCurrentSizeBytes = 0L, duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(),
+            duplicateMessage = "Memeriksa sumber…"
+        )
         verifyPublishPermission(destinationId) { allowed, permissionError ->
             if (!allowed) {
+                mutableState.value = mutableState.value.copy(duplicateBusy = false)
                 recordDuplicateError(permissionError ?: "Pemeriksaan izin channel tujuan gagal tanpa detail dari TDLib.")
                 return@verifyPublishPermission
             }
             val database = runCatching { TelegramDuplicateDatabase(checkNotNull(appContext)) }.getOrElse {
-                mutableState.value = mutableState.value.copy(duplicateMessage = it.message ?: "Database duplikasi gagal dibuka.")
+                mutableState.value = mutableState.value.copy(duplicateBusy = false, duplicateMessage = it.message ?: "Database duplikasi gagal dibuka.")
                 return@verifyPublishPermission
             }
             var startedAt = System.currentTimeMillis()
             mutableState.value = mutableState.value.copy(duplicateBusy = true, duplicateProgress = 0, duplicateTotalMedia = 0,
                 duplicateMovedMedia = 0, duplicateProcessedMedia = 0, duplicateSkippedMedia = 0, duplicateFailedMedia = 0,
-                duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(), duplicateCurrentMedia = "", duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
+                duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(), duplicateCurrentMedia = "", duplicateCurrentSizeBytes = 0L, duplicatePerFileSeconds = 0L, duplicateElapsedSeconds = 0L,
                 duplicateRemainingSeconds = 0L, duplicateEtaTimestamp = 0L, duplicateMessage = "Memeriksa seluruh sumber…")
             val work = mutableListOf<DuplicateWorkBatch>()
             fun collectSource(index: Int) {
@@ -3764,7 +3774,16 @@ object TelegramEngine {
         val batch = batches[index].sortedBy { it.id }
         val existing = batch.map { database.get(sourceChatId, it.id, destinationChatId) }
         val changed = existing.anyIndexed { position, record -> record != null && record.editDate != batch[position].editDate }
-        val label = batch.firstOrNull()?.let { (if (it.content is TdApi.MessageVideo) "Video" else "Foto") + " #${it.id}" } ?: "Media"
+        val firstMedia = batch.firstOrNull()
+        val label = firstMedia?.let { (if (it.content is TdApi.MessageVideo) "Video" else "Foto") + " #" + it.id } ?: "Media"
+        val sizeBytes = batch.sumOf { message ->
+            when (val content = message.content) {
+                is TdApi.MessageVideo -> content.video.video.size.toLong()
+                is TdApi.MessagePhoto -> content.photo.sizes.maxOfOrNull { it.photo.size.toLong() } ?: 0L
+                else -> 0L
+            }
+        }
+        mutableState.value = mutableState.value.copy(duplicateCurrentMedia = label, duplicateCurrentSizeBytes = sizeBytes)
         val alreadyCopied = existing.all { it != null } && !changed
         if (alreadyCopied) {
             recordDuplicateSkip("$label dilewati: semua pesan pada sumber $sourceChatId sudah tercatat pernah berhasil disalin ke channel tujuan ini.")
