@@ -3616,6 +3616,10 @@ object TelegramEngine {
         val destinationId = state.duplicateDestinationId
         val sources = state.duplicateSelectedSourceIds.toList()
         if (state.stage != AuthStage.READY || state.duplicateBusy) return
+        if (destinationId != null && destinationId in sources) {
+            mutableState.value = state.copy(duplicateMessage = "Channel tujuan tidak boleh dipilih sebagai sumber.")
+            return
+        }
         if (destinationId == null || sources.isEmpty()) {
             mutableState.value = state.copy(duplicateMessage = "Pilih minimal satu sumber dan satu channel tujuan.")
             return
