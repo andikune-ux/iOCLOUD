@@ -87,6 +87,12 @@ object TelegramEngine {
         val duplicateAnalysisPhotoCount: Int = 0,
         val duplicateAnalysisVideoCount: Int = 0,
         val duplicateAnalysisScannedSources: Int = 0,
+        val duplicateDownloadCompleted: Int = 0,
+        val duplicateUploadCompleted: Int = 0,
+        val duplicateDownloadBusy: Boolean = false,
+        val duplicateUploadBusy: Boolean = false,
+        val duplicateDownloadCurrent: String = "",
+        val duplicateUploadCurrent: String = "",
         val duplicateDestinationId: Long? = null,
         val duplicateBusy: Boolean = false,
         val duplicateStarted: Boolean = false,
@@ -3741,6 +3747,9 @@ object TelegramEngine {
             duplicateStarted = true, duplicateBusy = true, duplicateProgress = 0,
             duplicateTotalMedia = 0, duplicateMovedMedia = 0, duplicateProcessedMedia = 0,
             duplicateSkippedMedia = 0, duplicateFailedMedia = 0, duplicateCurrentMedia = "",
+            duplicateDownloadCompleted = 0, duplicateUploadCompleted = 0,
+            duplicateDownloadBusy = false, duplicateUploadBusy = false,
+            duplicateDownloadCurrent = "", duplicateUploadCurrent = "",
             duplicateCurrentSizeBytes = 0L, duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(),
             duplicateMessage = "Memeriksa sumber…"
         )
@@ -3764,8 +3773,12 @@ object TelegramEngine {
                 if (index >= sources.size) {
                     val total = work.sumOf { it.messages.size }
                     startedAt = System.currentTimeMillis()
-                    mutableState.value = mutableState.value.copy(duplicateTotalMedia = total,
-                        duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan $total media…")
+                    mutableState.value = mutableState.value.copy(
+                        duplicateTotalMedia = total,
+                        duplicateDownloadCompleted = 0,
+                        duplicateUploadCompleted = 0,
+                        duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan antrean $total media…"
+                    )
                     if (total == 0) {
                         database.close()
                         mutableState.value = mutableState.value.copy(duplicateBusy = false, duplicateProgress = 100)
@@ -3897,11 +3910,20 @@ object TelegramEngine {
         }
 
         fun failBatch(detail: String, skipped: Boolean) {
+            mutableState.value = mutableState.value.copy(
+                duplicateDownloadBusy = false, duplicateUploadBusy = false,
+                duplicateDownloadCurrent = "", duplicateUploadCurrent = ""
+            )
             if (skipped) recordDuplicateSkip(detail) else recordDuplicateError(detail)
             continueWithNextBatch(0, if (skipped) toCopy.size else 0, if (skipped) 0 else toCopy.size)
         }
 
         fun sendCachedMedia() {
+            mutableState.value = mutableState.value.copy(
+                duplicateDownloadBusy = false, duplicateDownloadCurrent = "",
+                duplicateUploadBusy = true, duplicateUploadCurrent = label,
+                duplicateMessage = "Mengunggah media dari cache ke channel tujuan…"
+            )
             if (cachedMedia.size != toCopy.size) {
                 failBatch("$label gagal: jumlah file cache tidak sesuai dengan jumlah media sumber.", false)
                 return
@@ -3977,6 +3999,11 @@ object TelegramEngine {
                         )
                         return
                     }
+                    mutableState.value = mutableState.value.copy(
+                        duplicateUploadCompleted = (mutableState.value.duplicateUploadCompleted + toCopy.size)
+                            .coerceAtMost(mutableState.value.duplicateTotalMedia),
+                        duplicateUploadBusy = false, duplicateUploadCurrent = ""
+                    )
                     if (oldDestinationIds.isEmpty()) {
                         continueWithNextBatch(toCopy.size, 0, 0)
                     } else {
@@ -3998,6 +4025,11 @@ object TelegramEngine {
             }
         }
 
+        mutableState.value = mutableState.value.copy(
+            duplicateDownloadBusy = true, duplicateUploadBusy = false,
+            duplicateDownloadCurrent = label, duplicateUploadCurrent = "",
+            duplicateMessage = "Mengunduh media ke cache sementara…"
+        )
         lateinit var downloadNext: (Int) -> Unit
         downloadNext = { position ->
             if (position >= toCopy.size) {
@@ -4039,6 +4071,13 @@ object TelegramEngine {
                             check(target.isFile && target.length() > 0L) { "Salinan cache sementara kosong." }
                             temporaryFiles += target
                             cachedMedia += source to target
+                            val current = mutableState.value
+                            mutableState.value = current.copy(
+                                duplicateDownloadCompleted = (current.duplicateDownloadCompleted + 1).coerceAtMost(current.duplicateTotalMedia),
+                                duplicateDownloadBusy = true,
+                                duplicateDownloadCurrent = "Unduhan selesai: ${source.id}",
+                                duplicateMessage = "Mengunduh media ke cache sementara…"
+                            )
                             downloadNext(position + 1)
                         }.onFailure { error ->
                             failBatch(
