@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -56,6 +57,7 @@ import dev.andikune.iocloud.data.storage.TrashCleanupScheduler
 import dev.andikune.iocloud.ui.components.DeveloperSelectionToastHost
 import dev.andikune.iocloud.ui.components.claySurface
 import dev.andikune.iocloud.ui.screens.FilesScreen
+import dev.andikune.iocloud.ui.screens.DuplicateScreen
 import dev.andikune.iocloud.ui.screens.HomeScreen
 import dev.andikune.iocloud.ui.screens.IOGalleryScreen
 import dev.andikune.iocloud.ui.screens.SettingsScreen
@@ -77,6 +79,7 @@ private data class Destination(
 private val destinations = listOf(
     Destination("iogallery", "iOGaleri", Icons.Outlined.PhotoLibrary),
     Destination("home", "Beranda", Icons.Outlined.Home),
+    Destination("duplicate", "Duplikat", Icons.Outlined.ContentCopy),
     Destination("files", "File", Icons.Outlined.Folder),
     Destination("transfer", "Transfer", Icons.Outlined.SwapVert),
     Destination("settings", "Pengaturan", Icons.Outlined.Settings)
@@ -254,6 +257,7 @@ fun IoCloudApp() {
                                         "iogallery" -> Color(0xFFF5B8D0)
                                         "home" -> Color(0xFFF5D77A)
                                         "files" -> Color(0xFFB8A6FF)
+                                        "duplicate" -> Color(0xFFF5B8D0)
                                         "transfer" -> Color(0xFF9EC9F0)
                                         else -> Color(0xFF7DD4A8)
                                     }
@@ -322,6 +326,7 @@ fun IoCloudApp() {
                                 onOpenSettings = { navController.navigate("settings") }
                             )
                         }
+                        composable("duplicate") { DuplicateScreen() }
                         composable("files") { FilesScreen(developerModeEnabled = developerModeEnabled) }
                         composable("files/{category}", arguments = listOf(navArgument("category") { type = NavType.StringType })) { entry ->
                             FilesScreen(
