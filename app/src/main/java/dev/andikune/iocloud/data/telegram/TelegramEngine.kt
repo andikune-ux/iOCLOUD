@@ -89,6 +89,7 @@ object TelegramEngine {
         val duplicateAnalysisScannedSources: Int = 0,
         val duplicateDownloadCompleted: Int = 0,
         val duplicateUploadCompleted: Int = 0,
+        val duplicateQueueTotal: Int = 0,
         val duplicateDownloadBusy: Boolean = false,
         val duplicateUploadBusy: Boolean = false,
         val duplicateDownloadCurrent: String = "",
@@ -3747,7 +3748,7 @@ object TelegramEngine {
             duplicateStarted = true, duplicateBusy = true, duplicateProgress = 0,
             duplicateTotalMedia = 0, duplicateMovedMedia = 0, duplicateProcessedMedia = 0,
             duplicateSkippedMedia = 0, duplicateFailedMedia = 0, duplicateCurrentMedia = "",
-            duplicateDownloadCompleted = 0, duplicateUploadCompleted = 0,
+            duplicateDownloadCompleted = 0, duplicateUploadCompleted = 0, duplicateQueueTotal = 0,
             duplicateDownloadBusy = false, duplicateUploadBusy = false,
             duplicateDownloadCurrent = "", duplicateUploadCurrent = "",
             duplicateCurrentSizeBytes = 0L, duplicateErrorDetails = emptyList(), duplicateSkipDetails = emptyList(),
@@ -3772,12 +3773,19 @@ object TelegramEngine {
             fun collectSource(index: Int) {
                 if (index >= sources.size) {
                     val total = work.sumOf { it.messages.size }
+                    val transferTotal = work.sumOf { task ->
+                        task.messages.count { message ->
+                            val saved = database.get(task.sourceChatId, message.id, destinationId)
+                            saved == null || saved.editDate != message.editDate
+                        }
+                    }
                     startedAt = System.currentTimeMillis()
                     mutableState.value = mutableState.value.copy(
                         duplicateTotalMedia = total,
+                        duplicateQueueTotal = transferTotal,
                         duplicateDownloadCompleted = 0,
                         duplicateUploadCompleted = 0,
-                        duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan antrean $total media…"
+                        duplicateMessage = if (total == 0) "Tidak ada foto atau video pada sumber terpilih." else "Menyiapkan antrean $transferTotal media baru atau berubah dari $total media sumber…"
                     )
                     if (total == 0) {
                         database.close()
