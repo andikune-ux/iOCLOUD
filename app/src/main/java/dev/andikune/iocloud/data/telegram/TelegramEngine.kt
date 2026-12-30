@@ -3469,7 +3469,7 @@ object TelegramEngine {
                             duplicateMessage = (result as? TdApi.Error)?.message ?: "Daftar chat Telegram tidak dapat dibaca."
                         )
                     } else {
-                        chats.chatIds.orEmpty().forEach(ids::add)
+                        chats.chatIds.orEmpty().forEach { chatId -> ids.add(chatId) }
                         done()
                     }
                 }
