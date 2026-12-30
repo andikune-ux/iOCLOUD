@@ -3784,8 +3784,7 @@ object TelegramEngine {
             }
         }
         mutableState.value = mutableState.value.copy(duplicateCurrentMedia = label, duplicateCurrentSizeBytes = sizeBytes)
-        val alreadyCopied = existing.all { it != null } && !changed
-        if (alreadyCopied) {
+        if (existing.all { it != null } && !changed) {
             recordDuplicateSkip("$label dilewati: semua pesan pada sumber $sourceChatId sudah tercatat pernah berhasil disalin ke channel tujuan ini.")
             onBatchComplete(0, batch.size, 0, label)
             processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
@@ -3802,95 +3801,227 @@ object TelegramEngine {
             onBatchComplete(0, 0, toCopy.size, label)
             return
         }
+        val context = appContext ?: run {
+            recordDuplicateError("Cache sementara tidak tersedia untuk $label.")
+            onBatchComplete(0, 0, toCopy.size, label)
+            processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+            return
+        }
 
-        // Check TDLib's authoritative per-message copy permission before touching the
-        // destination. Keep albums intact: if any member is protected, skip the batch.
-        lateinit var replaceOldAndCopy: () -> Unit
-        fun checkCopyPermission(position: Int, allAllowed: Boolean) {
-            if (position >= toCopy.size) {
-                if (!allAllowed) {
-                    recordDuplicateSkip("$label dilewati: Telegram menandai setidaknya satu pesan di chat $sourceChatId tidak dapat disalin (canBeCopied=false). Konten yang dilindungi atau dibatasi Telegram tidak dapat disalin melalui fitur ini.")
-                    onBatchComplete(0, toCopy.size, 0, label)
-                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
-                    return
+        val temporaryFiles = mutableListOf<File>()
+        val cachedMedia = mutableListOf<Pair<TdApi.Message, File>>()
+        val alreadyPresent = if (changed) 0 else existing.count { it != null }
+        val oldDestinationIds = if (changed) existing.filterNotNull()
+            .map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
+
+        fun cleanupTemporaryFiles() {
+            temporaryFiles.forEach { file ->
+                if (file.exists() && !file.delete()) {
+                    Log.w("iOCLOUD-Duplicate", "Cache sementara belum terhapus: ${file.absolutePath}")
                 }
-                replaceOldAndCopy()
+            }
+            temporaryFiles.clear()
+        }
+
+        fun continueWithNextBatch(moved: Int, skipped: Int, failed: Int) {
+            cleanupTemporaryFiles()
+            onBatchComplete(moved, alreadyPresent + skipped, failed, label)
+            processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+        }
+
+        fun failBatch(detail: String, skipped: Boolean) {
+            if (skipped) recordDuplicateSkip(detail) else recordDuplicateError(detail)
+            continueWithNextBatch(0, if (skipped) toCopy.size else 0, if (skipped) 0 else toCopy.size)
+        }
+
+        fun sendCachedMedia() {
+            if (cachedMedia.size != toCopy.size) {
+                failBatch("$label gagal: jumlah file cache tidak sesuai dengan jumlah media sumber.", false)
                 return
             }
-            val source = toCopy[position]
-            activeClient.send(TdApi.GetMessageProperties(sourceChatId, source.id)) { propertiesResult ->
-                val properties = propertiesResult as? TdApi.MessageProperties
-                if (properties == null) {
-                    val error = propertiesResult as? TdApi.Error
-                    recordDuplicateError(error?.let { "GetMessageProperties gagal untuk chat $sourceChatId pesan ${source.id} (${it.code}): ${it.message}" }
-                        ?: "GetMessageProperties mengembalikan ${propertiesResult.javaClass.simpleName} untuk chat $sourceChatId pesan ${source.id}.")
-                    onBatchComplete(0, 0, toCopy.size, label)
-                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
-                } else {
-                    if (!properties.canBeCopied) {
-                        recordDuplicateSkip("Pesan ${source.id} di chat $sourceChatId: Telegram menyatakan pesan ini tidak dapat disalin (canBeCopied=false).")
+            val inputContents = try {
+                cachedMedia.map { (message, localFile) ->
+                    when (val content = message.content) {
+                        is TdApi.MessagePhoto -> {
+                            val photoSize = content.photo.sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                            TdApi.InputMessagePhoto(
+                                TdApi.InputFileLocal(localFile.absolutePath), null, intArrayOf(),
+                                photoSize?.width ?: 0, photoSize?.height ?: 0, content.caption,
+                                content.showCaptionAboveMedia, null, content.hasSpoiler
+                            )
+                        }
+                        is TdApi.MessageVideo -> TdApi.InputMessageVideo(
+                            TdApi.InputFileLocal(localFile.absolutePath), null, null, 0, intArrayOf(),
+                            content.video.duration, content.video.width, content.video.height,
+                            content.video.supportsStreaming, content.caption,
+                            content.showCaptionAboveMedia, null, content.hasSpoiler
+                        )
+                        else -> throw IllegalArgumentException("Jenis media sumber tidak didukung.")
                     }
-                    checkCopyPermission(position + 1, allAllowed && properties.canBeCopied)
+                }.toTypedArray()
+            } catch (error: Exception) {
+                failBatch("$label gagal menyiapkan media untuk upload: ${error.localizedMessage ?: error.javaClass.simpleName}.", false)
+                return
+            }
+
+            val sendFunction: TdApi.Function<*> = if (inputContents.size in 2..10) {
+                TdApi.SendMessageAlbum(destinationChatId, null, null, null, inputContents)
+            } else {
+                TdApi.SendMessage(destinationChatId, null, null, null, null, inputContents.first())
+            }
+            activeClient.send(sendFunction) { sendResult ->
+                val destinationMessages = when (sendResult) {
+                    is TdApi.Messages -> sendResult.messages?.filterNotNull().orEmpty()
+                    is TdApi.Message -> listOf(sendResult)
+                    else -> emptyList()
+                }
+                if (destinationMessages.size != toCopy.size) {
+                    val error = sendResult as? TdApi.Error
+                    val reason = error?.let { "Telegram (${it.code}): ${it.message}" }
+                        ?: "Telegram hanya mengembalikan ${destinationMessages.size} dari ${toCopy.size} pesan tujuan."
+                    val sentIds = destinationMessages.map { it.id }.toLongArray()
+                    if (sentIds.isNotEmpty()) activeClient.send(TdApi.DeleteMessages(destinationChatId, sentIds, true)) { }
+                    failBatch("$label gagal diunggah ke channel tujuan: $reason", false)
+                    return@send
+                }
+
+                fun saveNewMappings() {
+                    try {
+                        toCopy.forEachIndexed { position, source ->
+                            val destination = destinationMessages[position]
+                            database.upsert(TelegramDuplicateDatabase.Record(
+                                sourceChatId, source.id, destinationChatId, destination.id,
+                                source.editDate, source.mediaAlbumId
+                            ))
+                        }
+                    } catch (error: Exception) {
+                        recordDuplicateError("$label berhasil diunggah, tetapi database pemetaan gagal disimpan: ${error.localizedMessage ?: error.javaClass.simpleName}.")
+                    }
+                    continueWithNextBatch(toCopy.size, 0, 0)
+                }
+
+                // Upload first. Remove the previous destination copy only after Telegram
+                // confirms the replacement. The original source messages are never deleted.
+                if (oldDestinationIds.isEmpty()) {
+                    saveNewMappings()
+                } else {
+                    activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { deleteResult ->
+                        if (deleteResult !is TdApi.Ok) {
+                            val error = deleteResult as? TdApi.Error
+                            recordDuplicateError(error?.let {
+                                "Media baru $label sudah diunggah, tetapi salinan lama gagal dihapus (${it.code}): ${it.message}"
+                            } ?: "Media baru $label sudah diunggah, tetapi Telegram gagal mengonfirmasi penghapusan salinan lama.")
+                        }
+                        saveNewMappings()
+                    }
                 }
             }
         }
 
-        fun copyBatch() {
-            val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
-            val alreadyPresent = if (changed) 0 else existing.count { it != null }
-            activeClient.send(TdApi.ForwardMessages(
-                destinationChatId, null, sourceChatId, toCopy.map { it.id }.toLongArray(), null, true, false
-            )) { result ->
-                val copied = (result as? TdApi.Messages)?.messages
-                var moved = 0
-                var failed = 0
-                if (copied != null) {
-                    toCopy.forEachIndexed { position, source ->
-                        val destination = copied.getOrNull(position)
-                        if (destination != null) {
-                            database.upsert(TelegramDuplicateDatabase.Record(
-                                sourceChatId, source.id, destinationChatId, destination.id, source.editDate, source.mediaAlbumId
-                            ))
-                            moved++
-                        } else {
-                            failed++
+        lateinit var downloadNext: (Int) -> Unit
+        downloadNext = { position ->
+            if (position >= toCopy.size) {
+                sendCachedMedia()
+            } else {
+                val source = toCopy[position]
+                val sourceFile = when (val content = source.content) {
+                    is TdApi.MessagePhoto -> content.photo.sizes.maxByOrNull {
+                        it.width.toLong() * it.height.toLong()
+                    }?.photo
+                    is TdApi.MessageVideo -> content.video.video
+                    else -> null
+                }
+                if (sourceFile == null || sourceFile.id == 0) {
+                    failBatch("$label gagal: Telegram tidak menyediakan file foto/video untuk pesan ${source.id}.", false)
+                } else {
+                    fun copyDownloadedFile(downloadedFile: TdApi.File) {
+                        val local = downloadedFile.local
+                        val sourcePath = local?.path?.takeIf { it.isNotBlank() }
+                        val downloaded = sourcePath?.let(::File)
+                        if (local?.isDownloadingCompleted != true || downloaded?.isFile != true || downloaded.length() <= 0L) {
+                            failBatch(
+                                "$label gagal diunduh: Telegram belum menyediakan file lokal lengkap untuk pesan ${source.id}.",
+                                local?.canBeDownloaded == false
+                            )
+                            return
+                        }
+                        runCatching {
+                            val directory = File(context.cacheDir, "iocloud/duplicate-temp")
+                            check(directory.exists() || directory.mkdirs()) { "Folder cache sementara gagal dibuat." }
+                            val extension = when (val content = source.content) {
+                                is TdApi.MessageVideo -> content.video.fileName.orEmpty()
+                                    .substringAfterLast('.', "mp4").lowercase()
+                                    .takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp4"
+                                else -> "jpg"
+                            }
+                            val target = File(directory, "duplicate_${sourceChatId}_${source.id}_${UUID.randomUUID()}.$extension")
+                            downloaded.copyTo(target, overwrite = false)
+                            check(target.isFile && target.length() > 0L) { "Salinan cache sementara kosong." }
+                            temporaryFiles += target
+                            cachedMedia += source to target
+                            downloadNext(position + 1)
+                        }.onFailure { error ->
+                            failBatch(
+                                "$label gagal menyiapkan cache pesan ${source.id}: ${error.localizedMessage ?: error.javaClass.simpleName}.",
+                                false
+                            )
                         }
                     }
-                } else {
-                    failed = toCopy.size
-                }
-                if (failed > 0) {
-                    val error = result as? TdApi.Error
-                    recordDuplicateError(error?.let { "ForwardMessages gagal untuk chat $sourceChatId ke $destinationChatId (${it.code}): ${it.message}" }
-                        ?: "ForwardMessages mengembalikan ${result.javaClass.simpleName}; ${failed} dari ${toCopy.size} media tidak mendapat pesan tujuan.")
-                }
-                onBatchComplete(moved, alreadyPresent, failed, label)
-                processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
-            }
-        }
 
-        fun deleteOldThenCopy() {
-            val oldDestinationIds = if (changed) existing.filterNotNull().map { it.destinationMessageId }.distinct().toLongArray() else longArrayOf()
-            if (oldDestinationIds.isEmpty()) {
-                copyBatch()
-                return
-            }
-            activeClient.send(TdApi.DeleteMessages(destinationChatId, oldDestinationIds, true)) { result ->
-                if (result is TdApi.Ok) {
-                    batch.forEach { database.remove(sourceChatId, it.id, destinationChatId) }
-                    copyBatch()
-                } else {
-                    val error = result as? TdApi.Error
-                    recordDuplicateError(error?.let { "DeleteMessages gagal di channel tujuan $destinationChatId (${it.code}): ${it.message}" }
-                        ?: "DeleteMessages mengembalikan ${result.javaClass.simpleName} saat mengganti media lama.")
-                    onBatchComplete(0, 0, batch.size, label)
-                    processDuplicateBatches(sourceChatId, destinationChatId, batches, index + 1, database, onBatchComplete)
+                    val local = sourceFile.local
+                    if (local?.isDownloadingCompleted == true && local.path.isNotBlank()) {
+                        copyDownloadedFile(sourceFile)
+                    } else if (local?.canBeDownloaded != true) {
+                        failBatch(
+                            "Pesan ${source.id} di chat $sourceChatId dilewati: Telegram tidak mengizinkan file ini diunduh (canBeDownloaded=false).",
+                            true
+                        )
+                    } else {
+                        activeClient.send(TdApi.DownloadFile(sourceFile.id, 32, 0L, 0L, true)) { downloadResult ->
+                            val downloadedFile = downloadResult as? TdApi.File
+                            if (downloadedFile == null) {
+                                val error = downloadResult as? TdApi.Error
+                                failBatch(
+                                    error?.let { "Unduhan pesan ${source.id} gagal (${it.code}): ${it.message}" }
+                                        ?: "Unduhan pesan ${source.id} gagal: respons TDLib ${downloadResult.javaClass.simpleName}.",
+                                    false
+                                )
+                            } else {
+                                copyDownloadedFile(downloadedFile)
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        replaceOldAndCopy = { deleteOldThenCopy() }
-        checkCopyPermission(0, true)
+        lateinit var checkCopyPermission: (Int) -> Unit
+        checkCopyPermission = { position ->
+            if (position >= toCopy.size) {
+                downloadNext(0)
+            } else {
+                val source = toCopy[position]
+                activeClient.send(TdApi.GetMessageProperties(sourceChatId, source.id)) { propertiesResult ->
+                    val properties = propertiesResult as? TdApi.MessageProperties
+                    if (properties == null) {
+                        val error = propertiesResult as? TdApi.Error
+                        failBatch(error?.let {
+                            "Pemeriksaan izin pesan ${source.id} gagal (${it.code}): ${it.message}"
+                        } ?: "Pemeriksaan izin pesan ${source.id} mengembalikan ${propertiesResult.javaClass.simpleName}.", false)
+                    } else if (!properties.canBeCopied) {
+                        // Respect Telegram content protection: never use download/re-upload
+                        // to bypass a message marked as non-copyable by Telegram.
+                        failBatch(
+                            "Pesan ${source.id} di chat $sourceChatId dilewati: Telegram menyatakan pesan ini tidak dapat disalin (canBeCopied=false).",
+                            true
+                        )
+                    } else {
+                        checkCopyPermission(position + 1)
+                    }
+                }
+            }
+        }
+        checkCopyPermission(0)
     }
 
     private inline fun <T> List<T>.anyIndexed(predicate: (Int, T) -> Boolean): Boolean {
