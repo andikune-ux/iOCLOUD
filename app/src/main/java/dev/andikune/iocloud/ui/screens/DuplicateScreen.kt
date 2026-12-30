@@ -254,6 +254,31 @@ fun DuplicateScreen() {
                 }
             }
         }
+        if (state.duplicateErrorDetails.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        "Detail kegagalan dari Telegram",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    state.duplicateErrorDetails.forEach { detail ->
+                        Text(
+                            detail,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+        }
         Button(
             onClick = { TelegramEngine.startDuplicate() },
             modifier = Modifier.fillMaxWidth().height(56.dp),
