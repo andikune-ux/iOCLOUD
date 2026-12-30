@@ -75,7 +75,7 @@ fun DuplicateScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 124.dp),
+        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 150.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
