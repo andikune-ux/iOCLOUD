@@ -83,6 +83,10 @@ object TelegramEngine {
         val duplicateSources: List<DuplicateChatItem> = emptyList(),
         val duplicateDestinations: List<DuplicateChatItem> = emptyList(),
         val duplicateSelectedSourceIds: Set<Long> = emptySet(),
+        val duplicateAnalysisBusy: Boolean = false,
+        val duplicateAnalysisPhotoCount: Int = 0,
+        val duplicateAnalysisVideoCount: Int = 0,
+        val duplicateAnalysisScannedSources: Int = 0,
         val duplicateDestinationId: Long? = null,
         val duplicateBusy: Boolean = false,
         val duplicateStarted: Boolean = false,
@@ -3616,6 +3620,8 @@ object TelegramEngine {
         )
     }
 
+    private var duplicateAnalysisGeneration = 0
+
     fun setDuplicateSourceSelected(chatId: Long, selected: Boolean) {
         val next = mutableState.value.duplicateSelectedSourceIds.toMutableSet().apply {
             if (selected) add(chatId) else remove(chatId)
@@ -3623,6 +3629,55 @@ object TelegramEngine {
         mutableState.value = mutableState.value.copy(duplicateSelectedSourceIds = next)
         appContext?.getSharedPreferences("iocloud_duplicate", Context.MODE_PRIVATE)
             ?.edit()?.putStringSet("sources", next.map(Long::toString).toSet())?.apply()
+        analyzeDuplicateSources(next)
+    }
+
+    private fun analyzeDuplicateSources(sourceIds: Set<Long>) {
+        val generation = ++duplicateAnalysisGeneration
+        if (sourceIds.isEmpty()) {
+            mutableState.value = mutableState.value.copy(
+                duplicateAnalysisBusy = false, duplicateAnalysisPhotoCount = 0,
+                duplicateAnalysisVideoCount = 0, duplicateAnalysisScannedSources = 0
+            )
+            return
+        }
+        mutableState.value = mutableState.value.copy(
+            duplicateAnalysisBusy = true, duplicateAnalysisPhotoCount = 0,
+            duplicateAnalysisVideoCount = 0, duplicateAnalysisScannedSources = 0,
+            duplicateMessage = "Menganalisis media dari sumber terpilih…"
+        )
+        val sources = sourceIds.toList()
+        var photos = 0
+        var videos = 0
+        fun scan(index: Int) {
+            if (generation != duplicateAnalysisGeneration) return
+            if (index >= sources.size) {
+                mutableState.value = mutableState.value.copy(
+                    duplicateAnalysisBusy = false,
+                    duplicateAnalysisPhotoCount = photos,
+                    duplicateAnalysisVideoCount = videos,
+                    duplicateAnalysisScannedSources = sources.size,
+                    duplicateMessage = "Analisis selesai: ${photos + videos} media ditemukan."
+                )
+                return
+            }
+            collectDuplicateMessages(sources[index]) { messages, error ->
+                if (generation != duplicateAnalysisGeneration) return@collectDuplicateMessages
+                if (error == null) {
+                    photos += messages.count { it.content is TdApi.MessagePhoto }
+                    videos += messages.count { it.content is TdApi.MessageVideo }
+                } else {
+                    recordDuplicateError("Analisis sumber ${sources[index]} gagal: $error")
+                }
+                mutableState.value = mutableState.value.copy(
+                    duplicateAnalysisPhotoCount = photos,
+                    duplicateAnalysisVideoCount = videos,
+                    duplicateAnalysisScannedSources = index + 1
+                )
+                scan(index + 1)
+            }
+        }
+        scan(0)
     }
 
     fun setDuplicateDestination(chatId: Long) {
