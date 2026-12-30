@@ -3461,7 +3461,7 @@ object TelegramEngine {
             loadChatListPages(activeClient, chatList, label, { message ->
                 mutableState.value = mutableState.value.copy(duplicateBusy = false, duplicateMessage = message)
             }) {
-                activeClient.send(TdApi.GetChats(chatList, Long.MAX_VALUE, 0L, 2000)) { result ->
+                activeClient.send(TdApi.GetChats(chatList, 2000)) { result ->
                     val chats = result as? TdApi.Chats
                     if (chats == null) {
                         mutableState.value = mutableState.value.copy(
