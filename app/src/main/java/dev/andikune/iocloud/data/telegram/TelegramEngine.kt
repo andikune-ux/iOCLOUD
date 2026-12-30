@@ -3758,6 +3758,7 @@ object TelegramEngine {
 
         // Check TDLib's authoritative per-message copy permission before touching the
         // destination. Keep albums intact: if any member is protected, skip the batch.
+        lateinit var replaceOldAndCopy: () -> Unit
         fun checkCopyPermission(position: Int, allAllowed: Boolean) {
             if (position >= toCopy.size) {
                 if (!allAllowed) {
@@ -3846,7 +3847,7 @@ object TelegramEngine {
             }
         }
 
-        fun replaceOldAndCopy() = deleteOldThenCopy()
+        replaceOldAndCopy = { deleteOldThenCopy() }
         checkCopyPermission(0, true)
     }
 
