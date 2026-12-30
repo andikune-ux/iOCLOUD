@@ -254,6 +254,27 @@ fun DuplicateScreen() {
                 }
             }
         }
+        if (state.duplicateSkipDetails.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        "Alasan media dilewati",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    state.duplicateSkipDetails.forEach { detail ->
+                        Text(detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
+                }
+            }
+        }
         if (state.duplicateErrorDetails.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
