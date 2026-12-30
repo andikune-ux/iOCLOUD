@@ -266,6 +266,31 @@ fun DuplicateScreen() {
                         Text("${state.duplicateProcessedMedia}/${state.duplicateTotalMedia} media", fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text("✓ ${state.duplicateMovedMedia}   ↷ ${state.duplicateSkippedMedia}   ! ${state.duplicateFailedMedia}", fontSize = 11.sp)
                     }
+                    androidx.compose.material3.HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("DOWNLOAD", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text("${state.duplicateDownloadCompleted}/${state.duplicateTotalMedia}", fontSize = 11.sp)
+                            if (state.duplicateDownloadBusy) CircularProgressIndicator(Modifier.padding(start = 6.dp).size(13.dp), strokeWidth = 2.dp)
+                        }
+                        LinearProgressIndicator(
+                            progress = if (state.duplicateTotalMedia > 0) (state.duplicateDownloadCompleted.toFloat() / state.duplicateTotalMedia).coerceIn(0f, 1f) else 0f,
+                            modifier = Modifier.fillMaxWidth().height(5.dp)
+                        )
+                        Text(state.duplicateDownloadCurrent.ifBlank { "Antrean download" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("UPLOAD", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text("${state.duplicateUploadCompleted}/${state.duplicateTotalMedia}", fontSize = 11.sp)
+                            if (state.duplicateUploadBusy) CircularProgressIndicator(Modifier.padding(start = 6.dp).size(13.dp), strokeWidth = 2.dp)
+                        }
+                        LinearProgressIndicator(
+                            progress = if (state.duplicateTotalMedia > 0) (state.duplicateUploadCompleted.toFloat() / state.duplicateTotalMedia).coerceIn(0f, 1f) else 0f,
+                            modifier = Modifier.fillMaxWidth().height(5.dp)
+                        )
+                        Text(state.duplicateUploadCurrent.ifBlank { "Antrean upload" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
                     if (state.duplicateBusy && state.duplicateCurrentMedia.isNotBlank()) {
                         androidx.compose.material3.HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
