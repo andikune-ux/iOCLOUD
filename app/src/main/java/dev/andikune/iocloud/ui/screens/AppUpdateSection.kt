@@ -52,9 +52,9 @@ private data class UpdateHistoryItem(
 )
 
 private object UpdateManager {
-    private const val API="https://api.github.com/repos/andikune-ux/iOCLOUD/releases/latest"
-    private const val FEED="https://raw.githubusercontent.com/andikune-ux/iOCLOUD/update-feed/latest.json"
-    private const val PREFIX="v0.1.5-build."
+    private const val API="https://api.github.com/repos/andikune-ux/dev.andikune-apps/releases?per_page=100"
+    private const val FEED="https://raw.githubusercontent.com/andikune-ux/dev.andikune-apps/update-feed/iocloud/latest.json"
+    private const val PREFIX="iocloud-v0.1.5-build."
     fun installedAbi(c:Context):String? {
         val apks=buildList { add(c.applicationInfo.sourceDir); c.applicationInfo.splitSourceDirs?.let{addAll(it)} }.distinct()
         val abis=apks.flatMap { path -> runCatching { ZipFile(path).use { z -> z.entries().asSequence().mapNotNull { e ->
@@ -92,7 +92,18 @@ private object UpdateManager {
             } finally { connection.disconnect() }
         }
         val release=try {
-            JSONObject(request(API,"application/vnd.github+json"))
+            val releases=JSONArray(request(API,"application/vnd.github+json"))
+            (0 until releases.length())
+                .mapNotNull { releases.optJSONObject(it) }
+                .filter { candidate ->
+                    val candidateTag=candidate.optString("tag_name")
+                    candidateTag.startsWith(PREFIX) &&
+                        !candidate.optBoolean("draft",true) &&
+                        !candidate.optBoolean("prerelease",false)
+                }
+                .maxByOrNull { candidate ->
+                    candidate.optString("tag_name").removePrefix(PREFIX).toLongOrNull() ?: -1L
+                } ?: error("Belum ada rilis iOCLOUD pada distribusi pusat.")
         } catch(apiFailure:Exception) {
             val apiMessage=apiFailure.message ?: apiFailure.javaClass.simpleName
             try {
@@ -116,7 +127,7 @@ private object UpdateManager {
         val exact="app-"+abi+"-release.apk"
         val asset=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}.firstOrNull{it.optString("name")==exact} ?: error("Rilis tidak menyediakan $exact.")
         val uri=Uri.parse(asset.optString("browser_download_url")); val hash=asset.optString("digest")
-        check(uri.scheme=="https" && uri.host=="github.com" && uri.path.orEmpty().startsWith("/andikune-ux/iOCLOUD/releases/download/") && hash.matches(Regex("^sha256:[0-9a-fA-F]{64}$"))){"URL/checksum rilis tidak valid."}
+        check(uri.scheme=="https" && uri.host=="github.com" && uri.path.orEmpty().startsWith("/andikune-ux/dev.andikune-apps/releases/download/") && hash.matches(Regex("^sha256:[0-9a-fA-F]{64}$"))){"URL/checksum rilis tidak valid."}
         UpdateRelease(latestBuild,abi,uri.toString(),hash.removePrefix("sha256:").lowercase(),asset.optLong("size",-1),release.optString("name",tag),release.optString("body"))
     }
     @Suppress("DEPRECATION")
